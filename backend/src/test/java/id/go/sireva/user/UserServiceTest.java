@@ -39,7 +39,8 @@ class UserServiceTest {
     void createHashesPasswordAndReturnsSafeResponse() {
         SaveUserRequest request = new SaveUserRequest(null, "alice", "secret", "Alice", "Unit A", 2, "admin");
         when(passwordEncoder.encode("secret")).thenReturn("password-hash");
-        when(userRepository.create("alice", "password-hash", "Alice", "Unit A", 2, "admin"))
+        when(userRepository.findRoleName(2)).thenReturn(Optional.of("Pimpinan"));
+        when(userRepository.create("alice", "password-hash", "Alice", "Unit A", 2, "pimpinan"))
                 .thenReturn(Optional.of(user("password-hash")));
 
         UserResponse response = userService.save(request);
@@ -55,13 +56,27 @@ class UserServiceTest {
     @Test
     void editWithoutPasswordKeepsExistingPassword() {
         SaveUserRequest request = new SaveUserRequest(1L, "alice", "", "Alice Updated", "Unit A", 2, "admin");
-        when(userRepository.update(1L, "alice", null, "Alice Updated", "Unit A", 2, "admin"))
+        when(userRepository.findRoleName(2)).thenReturn(Optional.of("Pimpinan"));
+        when(userRepository.update(1L, "alice", null, "Alice Updated", "Unit A", 2, "pimpinan"))
                 .thenReturn(Optional.of(user("password-hash")));
 
         userService.save(request);
 
         verify(passwordEncoder, never()).encode("secret");
-        verify(userRepository).update(1L, "alice", null, "Alice Updated", "Unit A", 2, "admin");
+        verify(userRepository).update(1L, "alice", null, "Alice Updated", "Unit A", 2, "pimpinan");
+    }
+
+    @Test
+    void unknownRoleIdIsRejected() {
+        SaveUserRequest request = new SaveUserRequest(null, "alice", "secret", "Alice", "Unit A", 99, "admin");
+        when(passwordEncoder.encode("secret")).thenReturn("password-hash");
+        when(userRepository.findRoleName(99)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> userService.save(request));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(userRepository, never()).create("alice", "password-hash", "Alice", "Unit A", 99, "admin");
     }
 
     @Test
