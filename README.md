@@ -1,75 +1,58 @@
-# Nuxt Minimal Starter
+# SIREVA
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+SIREVA is split into a Nuxt frontend, a Spring Boot API, and PostgreSQL database tooling.
 
-## Setup
+## Project layout
 
-Make sure to install dependencies:
+- `frontend/`: Nuxt 4 and Vue 3 application.
+- `backend/`: Spring Boot API, built with Maven and Java 21.
+- `database/`: Drizzle schema and SQL migrations. The application API uses Spring JDBC.
+- `deploy/`: Nginx example configuration.
+- `_archive/`: old scripts and artifacts retained for reference; not part of builds.
 
-```bash
-# npm
-npm install
+## Local development
 
-# pnpm
-pnpm install
+Requirements: Node.js with npm, Java 21, Maven, and PostgreSQL/Supabase access.
 
-# yarn
-yarn install
+Install frontend dependencies:
 
-# bun
-bun install
+```powershell
+npm install --prefix frontend
 ```
 
-## Development Server
+Set `DATABASE_URL` in the root `.env` file. Keep credentials out of source control. The backend launcher reads this file and starts Spring Boot on port `8081`.
 
-Start the development server on `http://localhost:3000`:
+Run the API and frontend in separate terminals from the repository root:
 
-```bash
-# npm
+```powershell
+npm run backend:build
+npm run backend
+```
+
+```powershell
 npm run dev
-
-# pnpm
-pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
 ```
 
-## Production
+Open `http://localhost:3000`. Nuxt forwards `/api/**` to Spring Boot at `http://localhost:8081` during development.
 
-Build the application for production:
+## Database tools
 
-```bash
-# npm
-npm run build
+Install the optional Drizzle tooling with `npm install --prefix database`. The root `.env` must contain `DATABASE_URL`.
 
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
+```powershell
+npm run db:generate
+npm run db:migrate
 ```
 
-Locally preview production build:
+Review generated migrations before applying them to a shared or production database.
 
-```bash
-# npm
-npm run preview
+## Production deployment
 
-# pnpm
-pnpm preview
+Build the static frontend and backend:
 
-# yarn
-yarn preview
-
-# bun
-bun run preview
+```powershell
+npm run generate
+npm run backend:build
 ```
 
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+Copy `frontend/.output/public` to the Nginx document root, then run the Spring Boot JAR on port `8081`. Configure the production database variables in the service environment and use `deploy/nginx.conf.example` to proxy `/api/` to Spring. Keep port `8081` private and expose the site through HTTPS at the reverse proxy.
