@@ -2,7 +2,7 @@ server {
     listen 80;
     server_name sireva.example.go.id;
 
-    # Contents of .output/public produced by `pnpm generate`
+    # Contents of frontend/.output/public produced by `npm run generate`
     root /var/www/sireva;
     index index.html;
 
