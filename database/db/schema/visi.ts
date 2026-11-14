@@ -6,6 +6,7 @@ import { periode } from "./periode";
 export const visi = appSchema.table("visi", {
   id: serial("id").primaryKey().notNull(),
   periodeId: integer("periode_id"),
+  kode: text("kode"),
   visiText: text("visi_text").notNull(),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`),
 }, (table) => [
