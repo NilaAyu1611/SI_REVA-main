@@ -9,7 +9,21 @@ if (-not (Test-Path -LiteralPath $environmentFile)) {
 }
 
 if (-not (Test-Path -LiteralPath $applicationJar)) {
-    throw "Backend JAR was not found: $applicationJar"
+    throw "Backend JAR was not found: $applicationJar. Run: npm run backend:build"
+}
+
+$jarInfo = Get-Item -LiteralPath $applicationJar
+# JAR tipis (~250 KB) = mvn package gagal/terputus (biasanya backend masih jalan saat rebuild).
+if ($jarInfo.Length -lt 5MB) {
+    throw @"
+Backend JAR tidak lengkap (ukuran $($jarInfo.Length) byte; butuh JAR Spring Boot ~20+ MB).
+Penyebab umum: 'mvn package' gagal karena file JAR masih terkunci proses Java lama.
+
+Langkah:
+  1. npm run backend:stop
+  2. npm run backend:build
+  3. npm run backend
+"@
 }
 
 $databaseLine = Get-Content -LiteralPath $environmentFile |
