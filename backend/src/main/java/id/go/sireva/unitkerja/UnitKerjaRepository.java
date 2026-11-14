@@ -1,7 +1,9 @@
 package id.go.sireva.unitkerja;
 
+import java.sql.Array;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.StringJoiner;
@@ -13,7 +15,9 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class UnitKerjaRepository {
-    private static final String COLUMNS = "id, nama, level, parent_id, created_at, updated_at";
+    private static final String COLUMNS = """
+            id, nama, level, parent_id, kode, allowed_role_kodes, created_at, updated_at
+            """;
     private static final RowMapper<UnitKerja> ROW_MAPPER = (result, rowNumber) -> {
         int level = result.getInt("level");
         Integer nullableLevel = result.wasNull() ? null : level;
@@ -26,9 +30,26 @@ public class UnitKerjaRepository {
                 result.getString("nama"),
                 nullableLevel,
                 nullableParentId,
+                result.getString("kode"),
+                readAllowedRoleKodes(result.getArray("allowed_role_kodes")),
                 createdAt == null ? null : createdAt.toLocalDateTime(),
                 updatedAt == null ? null : updatedAt.toLocalDateTime());
     };
+
+    private static List<String> readAllowedRoleKodes(Array sqlArray) {
+        if (sqlArray == null) {
+            return List.of("pimpinan", "unit_kerja");
+        }
+        try {
+            Object raw = sqlArray.getArray();
+            if (raw instanceof String[] values) {
+                return values.length == 0 ? List.of("pimpinan", "unit_kerja") : Arrays.asList(values);
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        return List.of("pimpinan", "unit_kerja");
+    }
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -93,6 +114,24 @@ public class UnitKerjaRepository {
                 WHERE id = ?
                 RETURNING %s
                 """.formatted(assignments, COLUMNS), ROW_MAPPER, parameters.toArray()).stream().findFirst();
+    }
+
+    public int countChildren(long unitId) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sireva.unit_kerja WHERE parent_id = ?", Integer.class, unitId);
+        return count == null ? 0 : count;
+    }
+
+    public int countUserReferences(long unitId) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sireva.users WHERE unit_kerja_id = ?", Integer.class, unitId);
+        return count == null ? 0 : count;
+    }
+
+    public int countRoleAssignmentReferences(long unitId) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sireva.user_roles WHERE unit_kerja_id = ?", Integer.class, unitId);
+        return count == null ? 0 : count;
     }
 
     public Optional<UnitKerja> deleteById(Long id) {
