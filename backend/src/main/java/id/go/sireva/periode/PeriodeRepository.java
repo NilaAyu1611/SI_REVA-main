@@ -58,4 +58,8 @@ public class PeriodeRepository {
         return jdbcTemplate.query("DELETE FROM sireva.periode WHERE id = ? RETURNING " + COLUMNS,
                 ROW_MAPPER, id);
     }
+
+    public void clearActiveFlag() {
+        jdbcTemplate.update("UPDATE sireva.periode SET is_active = false WHERE is_active = true");
+    }
 }

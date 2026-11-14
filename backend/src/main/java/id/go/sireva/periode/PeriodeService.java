@@ -19,8 +19,24 @@ public class PeriodeService {
     }
 
     public List<Periode> save(PeriodeRequest request) {
+        validatePeriodeSpan(request);
+        if (Boolean.TRUE.equals(request.isActive())) {
+            repository.clearActiveFlag();
+        }
         var saved = request.id() == null ? repository.create(request) : repository.update(request);
         return saved.map(List::of).orElseGet(List::of);
+    }
+
+    private static void validatePeriodeSpan(PeriodeRequest request) {
+        if (request.tahunMulai() == null || request.tahunSelesai() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "tahun_mulai dan tahun_selesai wajib diisi.");
+        }
+        int span = request.tahunSelesai() - request.tahunMulai();
+        if (span != 4) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Satu periode Renstra harus tepat 5 tahun (mis. 2025–2029).");
+        }
     }
 
     public List<Periode> delete(Long id) {

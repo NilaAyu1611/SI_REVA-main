@@ -29,10 +29,15 @@ public class PemantauanRencanaAksiRepository {
 
     public List<Map<String, Object>> findAll() {
         return jdbcTemplate.query("""
-                SELECT lra.id, ra.nama_rencana_aksi AS rencana_aksi_nama, ik.nama_iku AS indikator_nama,
-                       lra.capaian AS realisasi, ra.target AS target_value, sk.pengampu AS unit_kerja,
-                       sp.pengampu AS program_unit_kerja, lra.keterangan_rencana_aksi AS keterangan
-                """ + FROM + " ORDER BY lra.id", JdbcRows.CAMEL_MAP);
+                SELECT lra.id, lra.rencana_aksi_id, ra.nama_rencana_aksi AS rencana_aksi_nama,
+                       ik.nama_iku AS indikator_nama, sk.nama_sk AS sasaran_text, sk.kode_sk AS kode,
+                       lra.capaian AS realisasi, ra.target AS target_value,
+                       COALESCE(uk.nama, sk.pengampu) AS unit_kerja,
+                       sp.nama_sp AS sasaran_program_nama, lra.keterangan_rencana_aksi AS keterangan
+                """ + FROM + """
+                LEFT JOIN sireva.unit_kerja uk ON sk.unit_kerja_id = uk.id
+                ORDER BY lra.id
+                """, JdbcRows.CAMEL_MAP);
     }
 
     public Optional<Map<String, Object>> findById(long id) {
