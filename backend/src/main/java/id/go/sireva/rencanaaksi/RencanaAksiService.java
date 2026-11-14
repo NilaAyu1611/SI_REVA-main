@@ -23,19 +23,35 @@ public class RencanaAksiService {
         if (id == null) {
             return repository.findAllWithLabels();
         }
-        return repository.findById(id).map(List::of).orElseGet(List::of);
+        return repository.findByIdWithLabels(id).map(List::of).orElseGet(List::of);
     }
 
     public Map<String, Object> create(JsonNode body) {
-        long indikatorId = JsonValues.requireLong(body, "indikatorId", "indikatorId wajib diisi.");
         String nama = JsonValues.requireText(body, "Nama rencana aksi wajib diisi.", "namaAksi", "namaRencanaAksi");
         List<Object> numbers = new ArrayList<>();
         for (String column : RencanaAksiRepository.NUMERIC_COLUMNS) {
             numbers.add(JsonValues.decimalOrZero(body, column));
         }
-        return repository.insert(indikatorId, nama, numbers)
+        Long indikatorKinerjaId = JsonValues.longValue(body, "indikatorKinerjaId");
+        long skId;
+        if (indikatorKinerjaId != null && indikatorKinerjaId > 0) {
+            skId = repository.resolveSkIdForIndikatorKinerja(indikatorKinerjaId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Indikator kinerja tidak ditemukan."));
+        } else {
+            skId = JsonValues.requireLong(body, "indikatorId", "indikatorId atau indikatorKinerjaId wajib diisi.");
+            indikatorKinerjaId = null;
+        }
+        Map<String, Object> saved = repository.insert(skId, indikatorKinerjaId, nama, numbers)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                         "Gagal menyimpan Rencana Aksi."));
+        Object rawId = saved.get("id");
+        if (rawId == null) {
+            return saved;
+        }
+        long newId = Long.parseLong(String.valueOf(rawId));
+        return repository.findByIdWithLabels(newId)
+                .orElse(saved);
     }
 
     public Map<String, Object> update(JsonNode body) {
@@ -43,10 +59,21 @@ public class RencanaAksiService {
         List<String> columns = new ArrayList<>();
         List<Object> values = new ArrayList<>();
 
-        Long indikatorId = JsonValues.longValue(body, "indikatorId");
-        if (indikatorId != null) {
+        Long indikatorKinerjaId = JsonValues.longValue(body, "indikatorKinerjaId");
+        if (indikatorKinerjaId != null) {
+            columns.add("indikator_kinerja_id");
+            values.add(indikatorKinerjaId);
+            long skId = repository.resolveSkIdForIndikatorKinerja(indikatorKinerjaId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Indikator kinerja tidak ditemukan."));
             columns.add("indikator_id");
-            values.add(indikatorId);
+            values.add(skId);
+        } else {
+            Long indikatorId = JsonValues.longValue(body, "indikatorId");
+            if (indikatorId != null) {
+                columns.add("indikator_id");
+                values.add(indikatorId);
+            }
         }
         String nama = JsonValues.firstText(body, "namaAksi", "namaRencanaAksi");
         if (nama != null && !nama.isBlank()) {
