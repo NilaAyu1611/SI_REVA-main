@@ -2,6 +2,7 @@ package id.go.sireva.visimisitujuan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -35,7 +36,7 @@ class VisiMisiTujuanServiceTest {
 
     @Test
     void findVisiReturnsRowsFromRepository() {
-        List<Visi> visions = List.of(new Visi(1L, 2, "Visi", null));
+        List<Visi> visions = List.of(new Visi(1L, 2, "V.01", "Visi", null));
         when(visiRepository.find(null)).thenReturn(visions);
 
         assertEquals(visions, service.findVisi(null));
@@ -44,7 +45,7 @@ class VisiMisiTujuanServiceTest {
     @Test
     void saveVisiRejectsBlankText() {
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                () -> service.saveVisi(new VisiRequest(null, 2, " ")));
+                () -> service.saveVisi(new VisiRequest(null, 2, " ", null)));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
     }
@@ -56,6 +57,18 @@ class VisiMisiTujuanServiceTest {
         when(misiRepository.save(request)).thenReturn(missions);
 
         assertEquals(missions, service.saveMisi(request));
+    }
+
+    @Test
+    void saveMisiGeneratesKodeFromVisiInduk() {
+        when(visiRepository.find(2L)).thenReturn(List.of(new Visi(2L, null, "V.02", "Visi dua", null)));
+        when(misiRepository.nextMisiSequenceForVisi(2, 2, null)).thenReturn(1);
+        when(misiRepository.save(argThat(r -> "V.02.01".equals(r.kode()) && r.visiId() == 2)))
+                .thenReturn(List.of(new Misi(9L, 2, "V.02.01", "Misi baru")));
+
+        List<Misi> saved = service.saveMisi(new MisiRequest(null, 2, null, "Misi baru"));
+
+        assertEquals("V.02.01", saved.get(0).kode());
     }
 
     @Test
