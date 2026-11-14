@@ -55,9 +55,11 @@ import {
   IconSitemap,
   IconDatabase,
   IconUser,
+  IconLock,
   IconLogout,
   IconReport,
-  IconSettings
+  IconSettings,
+  IconCalendarEvent,
 } from '@tabler/icons-vue';
 
 const iconMap = {
@@ -75,9 +77,11 @@ const iconMap = {
   IconSitemap,
   IconDatabase,
   IconUser,
+  IconLock,
   IconLogout,
   IconReport,
-  IconSettings
+  IconSettings,
+  IconCalendarEvent,
 };
 
 
