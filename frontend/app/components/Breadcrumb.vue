@@ -22,50 +22,77 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { detectKinerjaScopeFromPath } from '@/constants/kinerjaModules'
 
 interface BreadcrumbItem {
-  label: string;
-  path: string;
+  label: string
+  path: string
 }
 
-const route = useRoute();
+const route = useRoute()
 
 const labelMap: Record<string, string> = {
   dashboard: 'Dashboard',
+  perencanaan: 'Perencanaan',
   'visi-misi-tujuan': 'Visi, Misi, dan Tujuan',
-  'sasaran-strategis': 'Sasaran Strategis',
+  'sasaran-strategis': 'Perencanaan Sasaran Strategis',
+  'master-sasaran-strategis': 'Master Sasaran Strategis',
   'perjanjian-kinerja': 'Perjanjian Kinerja',
   'sasaran-program': 'Sasaran Program',
+  'master-sasaran-program': 'Master Sasaran Program',
   'sasaran-kegiatan': 'Sasaran Kegiatan',
+  'master-sasaran-kegiatan': 'Master Sasaran Kegiatan',
   cascading: 'Cascading',
-  'rencana-aksi': 'Rencana Aksi',
+  'rencana-aksi': 'Master Rencana Aksi',
+  'pemantauan-kinerja': 'Pemantauan',
   laporan: 'Laporan',
   'master-unit-kerja': 'Master Unit Kerja',
   'master-user': 'Master User',
-};
+  'kelola-periode': 'Kelola Periode',
+  'master-visi-misi-tujuan': 'Master Visi, Misi, Tujuan',
+}
 
-function titleFromSegment(segment: string) {
-  if (labelMap[segment]) return labelMap[segment];
+function titleFromSegment(segment: string, fullPath: string, index: number, segments: string[]) {
+  if (index > 0 && segments[index - 1] === 'perencanaan' && segment === 'rencana-aksi') {
+    return 'Perencanaan Rencana Aksi'
+  }
+  if (index > 0 && segments[index - 1] === 'pemantauan-kinerja' && segment === 'rencana-aksi') {
+    return 'Pemantauan Rencana Aksi'
+  }
+  if (segment === 'rencana-aksi') {
+    const scope = detectKinerjaScopeFromPath(fullPath, 'rencana-aksi')
+    if (scope === 'perencanaan') return 'Perencanaan Rencana Aksi'
+    if (scope === 'pemantauan') return 'Pemantauan Rencana Aksi'
+    return 'Master Rencana Aksi'
+  }
+  if (segment === 'sasaran-strategis') {
+    const scope = detectKinerjaScopeFromPath(fullPath, 'sasaran-strategis')
+    if (scope === 'master') return 'Master Sasaran Strategis'
+    if (scope === 'pemantauan') return 'Pemantauan Sasaran Strategis'
+    return labelMap[segment] ?? 'Perencanaan Sasaran Strategis'
+  }
+  if (labelMap[segment]) return labelMap[segment]
   return segment
     .split('-')
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
+    .join(' ')
 }
 
 const breadcrumbs = computed<BreadcrumbItem[]>(() => {
-  const slugParam = String(route.params.slug || '').toLowerCase();
-  if (!slugParam) return [];
+  const slugParam = String(route.params.slug || '').toLowerCase()
+  if (!slugParam) return []
 
-  const segments = route.path.split('/').filter(Boolean);
+  const segments = route.path.split('/').filter(Boolean)
+  const fullPath = route.path
   return segments.map((segment, index) => {
-    const label = index === 0 ? slugParam.toUpperCase() : titleFromSegment(segment);
+    const label = index === 0 ? slugParam.toUpperCase() : titleFromSegment(segment, fullPath, index, segments)
     return {
       label,
       path: `/${segments.slice(0, index + 1).join('/')}`,
-    };
-  });
-});
+    }
+  })
+})
 </script>
