@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
+@import "nuxt-notify/styles";
 
 body, html {
 	font-family: 'Poppins', sans-serif !important;
@@ -12,4 +13,137 @@ body, html {
 
 .font-inter {
 	font-family: 'Poppins', sans-serif !important;
+}
+
+/* Tombol aksi halaman master (Tambah data, Simpan, dll.) */
+:root {
+	--sv-brand-900: #164a7a;
+	--sv-brand-800: #1d5691;
+	--sv-brand-700: #2c78c8;
+	--sv-brand-100: #cbdeec;
+	--sv-brand-50: #f3f8fc;
+}
+
+.btn-page-primary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	border: 1px solid var(--sv-brand-800);
+	background: var(--sv-brand-800);
+	color: #fff !important;
+	font-weight: 600;
+	text-decoration: none;
+	transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-page-primary:hover {
+	background: var(--sv-brand-900);
+	border-color: var(--sv-brand-900);
+	color: #fff !important;
+	box-shadow: 0 2px 8px rgb(29 86 145 / 0.35);
+}
+
+.btn-page-primary:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+	box-shadow: none;
+}
+
+.btn-outline-page {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--sv-brand-100);
+	background: #fff;
+	color: var(--sv-brand-800);
+	font-weight: 600;
+	transition: background 0.15s ease;
+}
+
+.btn-outline-page:hover:not(:disabled) {
+	background: var(--sv-brand-50);
+}
+
+/** Tombol sekunder ber-warna brand (Kembali ke daftar, Batal) — lebih terlihat dari outline putih saja */
+.btn-brand-soft {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	border: 1px solid var(--sv-brand-700);
+	background: linear-gradient(180deg, var(--sv-brand-50) 0%, #e3eef8 100%);
+	color: var(--sv-brand-900);
+	font-weight: 600;
+	text-decoration: none;
+	box-shadow: 0 2px 8px rgb(44 120 200 / 0.22);
+	transition:
+		background 0.15s ease,
+		border-color 0.15s ease,
+		box-shadow 0.15s ease,
+		color 0.15s ease;
+}
+
+.btn-brand-soft:hover:not(:disabled) {
+	background: linear-gradient(180deg, var(--sv-brand-100) 0%, var(--sv-brand-50) 100%);
+	border-color: var(--sv-brand-800);
+	color: var(--sv-brand-900);
+	box-shadow: 0 4px 14px rgb(29 86 145 / 0.3);
+}
+
+.btn-secondary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0.5rem 1rem;
+	border-radius: 0.5rem;
+	border: 1px solid #cbd5e1;
+	background: #fff;
+	font-size: 0.875rem;
+	font-weight: 600;
+	color: #475569;
+}
+
+.btn-secondary:hover:not(:disabled) {
+	background: #f8fafc;
+}
+
+.btn-secondary:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.btn-danger {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0.5rem 1rem;
+	border-radius: 0.5rem;
+	border: 1px solid #b91c1c;
+	background: #dc2626;
+	font-size: 0.875rem;
+	font-weight: 600;
+	color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+	background: #b91c1c;
+}
+
+.btn-danger:disabled {
+	opacity: 0.55;
+	cursor: wait;
+}
+
+/* Nomenklatur VMT & nama indikator master sasaran — satu gaya (selaras kolom misi) */
+.master-nomenklatur-text {
+	font-size: 0.8125rem;
+	font-weight: 400;
+	line-height: 1.45;
+	color: #1e293b;
+	word-break: break-word;
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
 }
