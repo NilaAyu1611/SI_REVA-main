@@ -4,6 +4,7 @@ import java.util.Map;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -16,7 +17,7 @@ public class DashboardController {
     }
 
     @GetMapping("/stats")
-    public Map<String, Object> stats() {
-        return service.stats();
+    public Map<String, Object> stats(@RequestParam(name = "tahun", required = false) Integer tahun) {
+        return service.stats(tahun);
     }
 }
