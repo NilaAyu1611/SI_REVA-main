@@ -36,6 +36,12 @@ public class SasaranProgramController {
         return service.findForUnit(unitId);
     }
 
+    @GetMapping("/next-kode")
+    public Map<String, String> nextKode(@RequestParam(name = "ss_id") long ssId,
+            @RequestParam(required = false) String pengampu) {
+        return service.suggestNextSpKode(ssId, pengampu);
+    }
+
     @GetMapping("/{id}")
     public SasaranProgram findByPath(@PathVariable Long id) {
         return service.findById(id);

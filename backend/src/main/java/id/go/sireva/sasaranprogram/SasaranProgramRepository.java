@@ -44,8 +44,11 @@ public class SasaranProgramRepository {
 
     public List<Map<String, Object>> findFlattened(Long id, Integer ssId, Long indicatorId) {
         return jdbcTemplate.query("""
-                SELECT sp.id, sp.ss_id, sp.ikss_id, isg.nama AS is_nama, sp.nomor_urut, sp.kode_sp,
-                       sp.nama_sp, sp.pengampu, ip.id AS indikator_id, ip.kode AS kode_iku,
+                SELECT sp.id, sp.ss_id, sp.unit_kerja_id, sp.ikss_id, isg.nama AS is_nama,
+                       ss.kode_ss AS ss_kode, ss.nama_ss AS ss_nama,
+                       sp.nomor_urut, sp.kode_sp,
+                       sp.nama_sp, sp.pengampu, COALESCE(uk_sp.nama, sp.pengampu) AS unit_nama,
+                       ip.id AS indikator_id, ip.kode AS kode_iku,
                        ip.nama AS indikator_nama, ip.satuan,
                        MAX(CASE WHEN tip.tahun = 2025 THEN tip.target::text END) AS target_1,
                        MAX(CASE WHEN tip.tahun = 2026 THEN tip.target::text END) AS target_2,
@@ -53,6 +56,8 @@ public class SasaranProgramRepository {
                        MAX(CASE WHEN tip.tahun = 2028 THEN tip.target::text END) AS target_4,
                        MAX(CASE WHEN tip.tahun = 2029 THEN tip.target::text END) AS target_5
                 FROM sireva.sasaran_program sp
+                LEFT JOIN sireva.sasaran_strategis ss ON ss.id = sp.ss_id AND ss.deleted_at IS NULL
+                LEFT JOIN sireva.unit_kerja uk_sp ON uk_sp.id = sp.unit_kerja_id
                 LEFT JOIN sireva.indikator_program ip ON ip.sasaran_program_id = sp.id
                 LEFT JOIN sireva.indikator_strategis isg ON isg.id = sp.ikss_id
                 LEFT JOIN sireva.target_indikator_program tip ON tip.indikator_id = ip.id
@@ -60,8 +65,8 @@ public class SasaranProgramRepository {
                                     AND (CAST(? AS BIGINT) IS NULL OR sp.id = CAST(? AS BIGINT))
                                     AND (CAST(? AS INTEGER) IS NULL OR sp.ss_id = CAST(? AS INTEGER))
                                     AND (CAST(? AS BIGINT) IS NULL OR ip.id = CAST(? AS BIGINT))
-                GROUP BY sp.id, sp.ss_id, sp.ikss_id, isg.nama, sp.nomor_urut, sp.kode_sp,
-                         sp.nama_sp, sp.pengampu, ip.id, ip.kode, ip.nama, ip.satuan
+                GROUP BY sp.id, sp.ss_id, sp.unit_kerja_id, sp.ikss_id, isg.nama, ss.kode_ss, ss.nama_ss,
+                         sp.nomor_urut, sp.kode_sp, sp.nama_sp, sp.pengampu, uk_sp.nama, ip.id, ip.kode, ip.nama, ip.satuan
                 ORDER BY sp.nomor_urut, ip.id
                 """, (org.springframework.jdbc.core.ResultSetExtractor<List<Map<String, Object>>>) result -> flattened(
                 result), id, id, ssId, ssId, indicatorId, indicatorId);
@@ -73,13 +78,17 @@ public class SasaranProgramRepository {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", result.getLong("id"));
             row.put("ssId", nullableInt(result, "ss_id"));
+            row.put("unitKerjaId", nullableInt(result, "unit_kerja_id"));
+            row.put("unit_kerja_id", nullableInt(result, "unit_kerja_id"));
             row.put("ikssId", nullableInt(result, "ikss_id"));
             row.put("isNama", result.getString("is_nama"));
+            row.put("ssKode", result.getString("ss_kode"));
+            row.put("ssNama", result.getString("ss_nama"));
             row.put("nomorUrut", result.getInt("nomor_urut"));
             row.put("kode", result.getString("kode_sp"));
             row.put("sasaran_program_text", result.getString("nama_sp"));
-            row.put("unit_kerja", result.getString("pengampu"));
-            row.put("unitKerjaNama", result.getString("pengampu"));
+            row.put("unit_kerja", result.getString("unit_nama"));
+            row.put("unitKerjaNama", result.getString("unit_nama"));
             row.put("indikatorId", nullableLong(result, "indikator_id"));
             row.put("kode_iku", result.getString("kode_iku"));
             row.put("indikatorNama", result.getString("indikator_nama"));
@@ -116,11 +125,28 @@ public class SasaranProgramRepository {
                 FROM sireva.sasaran_program sp
                 LEFT JOIN sireva.indikator_program ip ON ip.sasaran_program_id = sp.id
                 WHERE sp.deleted_at IS NULL
-                  AND EXISTS (
-                      SELECT 1 FROM sireva.sasaran_program_unit_kerja spuk
-                      WHERE spuk.sasaran_program_id = sp.id
-                        AND (spuk.unit_kerja_id = ? OR spuk.unit_kerja_id =
-                             (SELECT parent_id FROM sireva.unit_kerja WHERE id = ?))
+                  AND (
+                      sp.unit_kerja_id = ?
+                      OR sp.unit_kerja_id = (SELECT parent_id FROM sireva.unit_kerja WHERE id = ?)
+                      OR sp.unit_kerja_id IN (SELECT id FROM sireva.unit_kerja WHERE parent_id = ?)
+                      OR EXISTS (
+                          SELECT 1 FROM sireva.sasaran_program_unit_kerja spuk
+                          WHERE spuk.sasaran_program_id = sp.id
+                            AND (
+                                spuk.unit_kerja_id = ?
+                                OR spuk.unit_kerja_id = (SELECT parent_id FROM sireva.unit_kerja WHERE id = ?)
+                                OR spuk.unit_kerja_id IN (SELECT id FROM sireva.unit_kerja WHERE parent_id = ?)
+                            )
+                      )
+                      OR EXISTS (
+                          SELECT 1 FROM sireva.sasaran_kegiatan sk
+                          WHERE sk.sp_id = sp.id AND sk.deleted_at IS NULL
+                            AND (
+                                sk.unit_kerja_id = ?
+                                OR sk.unit_kerja_id = (SELECT parent_id FROM sireva.unit_kerja WHERE id = ?)
+                                OR sk.unit_kerja_id IN (SELECT id FROM sireva.unit_kerja WHERE parent_id = ?)
+                            )
+                      )
                   )
                 ORDER BY sp.nomor_urut, ip.id
                 """, (result, rowNumber) -> {
@@ -141,7 +167,7 @@ public class SasaranProgramRepository {
                 row.put("target_" + year, result.getString("target_" + year));
             }
             return row;
-        }, unitId, unitId);
+        }, unitId, unitId, unitId, unitId, unitId, unitId, unitId, unitId, unitId);
     }
 
     public Optional<SasaranProgram> findActiveById(Long id) {
@@ -166,15 +192,76 @@ public class SasaranProgramRepository {
         return max == null ? 0 : max;
     }
 
+    public boolean kodeSpExistsForSs(long ssId, String kodeSp) {
+        if (kodeSp == null || kodeSp.isBlank()) {
+            return false;
+        }
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM sireva.sasaran_program
+                WHERE ss_id = ? AND upper(trim(kode_sp)) = upper(trim(?))
+                """, Integer.class, ssId, kodeSp);
+        return count != null && count > 0;
+    }
+
+    /** Nomor SP (1, 2, …) pada ss_id — termasuk soft-delete (unique DB masih berlaku). */
+    public java.util.Set<Integer> usedSpNumbersForSs(long ssId) {
+        List<String> kodes = jdbcTemplate.query("""
+                SELECT kode_sp FROM sireva.sasaran_program
+                WHERE ss_id = ?
+                """, (rs, rowNum) -> rs.getString("kode_sp"), ssId);
+        java.util.Set<Integer> used = new java.util.LinkedHashSet<>();
+        for (String kode : kodes) {
+            String norm = RenstraSpKodeUtil.normalizeDisplayKode(kode, 0);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^SP[.\\-](\\d+)$").matcher(norm);
+            if (m.matches()) {
+                used.add(Integer.parseInt(m.group(1)));
+            }
+        }
+        return used;
+    }
+
+    /** SP-1 … SP-6 yang sudah dipakai unit (pengampu) — untuk kode master baru. */
+    public java.util.Set<Integer> usedOfficialSpNumbersForPengampu(String pengampu) {
+        if (pengampu == null || pengampu.isBlank()) {
+            return java.util.Set.of();
+        }
+        List<String> kodes = jdbcTemplate.query("""
+                SELECT kode_sp FROM sireva.sasaran_program
+                WHERE deleted_at IS NULL
+                  AND lower(trim(coalesce(pengampu, ''))) = lower(trim(?))
+                """, (rs, rowNum) -> rs.getString("kode_sp"), pengampu);
+        java.util.Set<Integer> used = new java.util.LinkedHashSet<>();
+        for (String kode : kodes) {
+            String norm = RenstraSpKodeUtil.normalizeDisplayKode(kode, 0);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^SP[.\\-](\\d+)$").matcher(norm);
+            if (m.matches()) {
+                used.add(Integer.parseInt(m.group(1)));
+            }
+        }
+        return used;
+    }
+
+    public Integer findUnitKerjaIdByName(String nama) {
+        if (nama == null || nama.isBlank()) {
+            return null;
+        }
+        List<Integer> ids = jdbcTemplate.query("""
+                SELECT id FROM sireva.unit_kerja
+                WHERE lower(trim(nama)) = lower(trim(?))
+                LIMIT 1
+                """, (rs, rowNum) -> rs.getInt("id"), nama);
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
     public SasaranProgram create(Long ssId, Integer ikssId, int order, String code, String name,
-            String owner, String related) {
+            String owner, String related, Integer unitKerjaId) {
         return jdbcTemplate.query("""
                 INSERT INTO sireva.sasaran_program
-                    (ss_id, ikss_id, nomor_urut, kode_sp, nama_sp, pengampu, instansi_terkait)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (ss_id, ikss_id, nomor_urut, kode_sp, nama_sp, pengampu, instansi_terkait, unit_kerja_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 RETURNING id, ss_id, nomor_urut, kode_sp, nama_sp, pengampu, instansi_terkait,
                           ikss_id, is_active, deleted_at, created_at, updated_at
-                """, ROW_MAPPER, ssId, ikssId, order, code, name, owner, related).get(0);
+                """, ROW_MAPPER, ssId, ikssId, order, code, name, owner, related, unitKerjaId).get(0);
     }
 
     public Optional<SasaranProgram> update(Long id, JsonNode body) {
