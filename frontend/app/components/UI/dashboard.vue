@@ -1,198 +1,161 @@
 <template>
-  <div class="space-y-6">
-    <!-- Top Header Bar -->
-    <div
-      class="flex flex-col md:flex-row md:items-start justify-between gap-6 pb-2"
-    >
-      <!-- Title & Subtitle -->
-      <div class="space-y-1">
-        <h1
-          class="text-2xl md:text-3xl font-extrabold text-slate-800 tracking-tight"
-        >
-          Dashboard Kinerja SI-REVAppppp
-        </h1>
-        <p class="text-sm font-medium text-slate-500">
+  <div class="dashboard-page space-y-8">
+    <!-- Header SI-REVA (tegas & familiar) -->
+    <header class="dash-top">
+      <div class="dash-top__brand">
+        <h1 class="dash-top__title">Dashboard Kinerja SI-REVA</h1>
+        <p class="dash-top__subtitle">
           Sistem Perencanaan dan Evaluasi Kinerja LAN RI
         </p>
-
-        <!-- Last updated -->
-        <div class="flex items-center gap-2 text-xs text-slate-400 mt-2">
-          <IconClock :size="14" class="text-slate-400" />
-          <span>Last updated: {{ lastUpdate }}</span>
-        </div>
+        <p class="dash-top__updated">
+          <IconClock :size="14" />
+          Diperbarui {{ lastUpdate }}
+          <span class="dash-top__dot" aria-hidden="true">·</span>
+          Renstra {{ renstraLabel }}
+        </p>
       </div>
-
-      <!-- Right Side Tools -->
-      <div class="flex items-center gap-2 self-end md:self-start mt-2 md:mt-0">
-        <span
-          class="text-xs font-semibold text-slate-500 uppercase tracking-wider"
-          >Tahun</span
-        >
-        <div class="relative min-w-[90px]">
+      <div class="dash-top__tools">
+        <span class="dash-top__year-label">Tahun capaian</span>
+        <div class="dash-top__year-wrap">
           <select
-            class="appearance-none bg-white border border-slate-200 rounded-lg pl-3 pr-8 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all cursor-pointer w-full shadow-sm"
+            id="dash-year-select"
+            v-model.number="selectedYear"
+            class="dash-top__year-select"
           >
-            <option>2026</option>
-            <option>2025</option>
-            <option>2024</option>
+            <option v-for="y in renstraYears" :key="y" :value="y">{{ y }}</option>
           </select>
-          <IconChevronDown
-            class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-            :size="14"
-          />
+          <IconChevronDown class="dash-top__year-chevron" :size="14" />
         </div>
+        <button
+          type="button"
+          class="dash-top__refresh"
+          :disabled="statsPending"
+          @click="refreshStats"
+        >
+          <IconRefresh :size="16" :class="{ 'animate-spin': statsPending }" />
+        </button>
       </div>
+    </header>
+
+    <div v-if="statsPending && !stats" class="dash-loading" role="status">
+      <div class="dash-loading__spinner" />
+      <p>Memuat dashboard tahun {{ selectedYear }}…</p>
     </div>
 
-    <!-- Summary Cards -->
-    <div
-      class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4"
-    >
-      <!-- Card 1: Total Sasaran Strategis -->
-      <div
-        class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-4 flex items-center gap-4 transition-all hover:shadow-md hover:-translate-y-0.5 duration-200"
-      >
-        <div
-          class="w-12 h-12 rounded-full bg-[#E8F0FE] flex items-center justify-center text-[#1A73E8] shrink-0"
-        >
-          <IconTarget :size="24" stroke-width="2" />
-        </div>
-        <div class="min-w-0">
-          <div class="text-2xl font-extrabold text-[#1A73E8] leading-none mb-1">
-            {{ stats?.ss ?? 2 }}
-          </div>
-          <div class="text-xs font-bold text-slate-800 leading-tight">
-            Total Sasaran Strategis
-          </div>
-          <div class="text-[10px] text-slate-400 mt-0.5">
-            Total yang terdaftar
-          </div>
-        </div>
+    <!-- Blok 1: Data master (jumlah tetap) -->
+    <section class="dash-block" aria-labelledby="dash-sec-master">
+      <div class="dash-block__head">
+        <h2 id="dash-sec-master" class="dash-block__title">Data master terdaftar</h2>
+        <p class="dash-block__desc">
+          Jumlah sasaran &amp; IKU di sistem — tidak berubah saat ganti tahun.
+        </p>
       </div>
-
-      <!-- Card 2: Total Sasaran Program -->
       <div
-        class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-4 flex items-center gap-4 transition-all hover:shadow-md hover:-translate-y-0.5 duration-200"
+        class="dash-stat-grid dash-stat-grid--4"
+        :class="{ 'dash-stat-grid--dim': statsPending && !stats }"
       >
-        <div
-          class="w-12 h-12 rounded-full bg-[#E6F4EA] flex items-center justify-center text-[#137333] shrink-0"
-        >
-          <IconChartPie :size="24" stroke-width="2" />
-        </div>
-        <div class="min-w-0">
-          <div class="text-2xl font-extrabold text-[#137333] leading-none mb-1">
-            {{ stats?.sp ?? 10 }}
+        <article v-if="dashShowSs" class="dash-stat dash-stat--blue">
+          <div class="dash-stat__icon"><IconTarget :size="22" stroke-width="2" /></div>
+          <div class="dash-stat__body">
+            <p class="dash-stat__value">{{ statNum(stats?.ss) }}</p>
+            <p class="dash-stat__label">Sasaran Strategis</p>
           </div>
-          <div class="text-xs font-bold text-slate-800 leading-tight">
-            Total Sasaran Program
+        </article>
+        <article v-if="dashShowSp" class="dash-stat dash-stat--green">
+          <div class="dash-stat__icon"><IconChartPie :size="22" stroke-width="2" /></div>
+          <div class="dash-stat__body">
+            <p class="dash-stat__value">{{ statNum(stats?.sp) }}</p>
+            <p class="dash-stat__label">Sasaran Program</p>
           </div>
-          <div class="text-[10px] text-slate-400 mt-0.5">
-            Total yang terdaftar
+        </article>
+        <article v-if="dashShowSk" class="dash-stat dash-stat--amber">
+          <div class="dash-stat__icon"><IconLayoutGrid :size="22" stroke-width="2" /></div>
+          <div class="dash-stat__body">
+            <p class="dash-stat__value">{{ statNum(stats?.sk) }}</p>
+            <p class="dash-stat__label">Sasaran Kegiatan</p>
           </div>
-        </div>
+        </article>
+        <article class="dash-stat dash-stat--violet">
+          <div class="dash-stat__icon"><IconTrendingUp :size="22" stroke-width="2" /></div>
+          <div class="dash-stat__body">
+            <p class="dash-stat__value">{{ statNum(stats?.totalIku) }}</p>
+            <p class="dash-stat__label">Total IKU</p>
+          </div>
+        </article>
       </div>
+    </section>
 
-      <!-- Card 3: Total Sasaran Kegiatan -->
+    <!-- Blok 2: Capaian tahun dipilih -->
+    <section class="dash-block" aria-labelledby="dash-sec-capaian">
+      <div class="dash-block__head dash-block__head--row">
+        <div>
+          <h2 id="dash-sec-capaian" class="dash-block__title">
+            Capaian kinerja tahun {{ displayYear }}
+          </h2>
+          <p class="dash-block__desc">
+            Target &amp; realisasi dari pemantauan sasaran program &amp; kegiatan.
+          </p>
+        </div>
+        <span class="dash-block__badge">Tahun aktif: {{ displayYear }}</span>
+      </div>
       <div
-        class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-4 flex items-center gap-4 transition-all hover:shadow-md hover:-translate-y-0.5 duration-200"
+        class="dash-stat-grid dash-stat-grid--3"
+        :class="{ 'dash-stat-grid--dim': statsPending && !stats }"
       >
-        <div
-          class="w-12 h-12 rounded-full bg-[#FEF7E0] flex items-center justify-center text-[#B06000] shrink-0"
-        >
-          <IconLayoutGrid :size="24" stroke-width="2" />
-        </div>
-        <div class="min-w-0">
-          <div class="text-2xl font-extrabold text-[#B06000] leading-none mb-1">
-            {{ stats?.sk ?? 23 }}
+        <article class="dash-stat dash-stat--hero">
+          <div class="dash-stat__icon dash-stat__icon--light">
+            <IconPercentage :size="22" stroke-width="2.5" />
           </div>
-          <div class="text-xs font-bold text-slate-800 leading-tight">
-            Total Sasaran Kegiatan
+          <div class="dash-stat__body">
+            <p class="dash-stat__value dash-stat__value--xl">{{ statPercent(stats?.capaian) }}</p>
+            <p class="dash-stat__label">Rerata capaian IKU</p>
+            <p class="dash-stat__hint">Gabungan program &amp; kegiatan</p>
           </div>
-          <div class="text-[10px] text-slate-400 mt-0.5">
-            Total yang terdaftar
+        </article>
+        <article v-if="dashShowSp" class="dash-stat dash-stat--teal">
+          <div class="dash-stat__icon"><IconChartPie :size="22" stroke-width="2" /></div>
+          <div class="dash-stat__body">
+            <p class="dash-stat__value">{{ statPercent(stats?.capaianSp) }}</p>
+            <p class="dash-stat__label">Capaian sasaran program</p>
           </div>
-        </div>
+        </article>
+        <article v-if="dashShowSk" class="dash-stat dash-stat--orange">
+          <div class="dash-stat__icon"><IconLayoutGrid :size="22" stroke-width="2" /></div>
+          <div class="dash-stat__body">
+            <p class="dash-stat__value">{{ statPercent(stats?.capaianSk) }}</p>
+            <p class="dash-stat__label">Capaian sasaran kegiatan</p>
+          </div>
+        </article>
+        <article class="dash-stat dash-stat--red dash-stat-grid__wide">
+          <div class="dash-stat__icon"><IconAlertCircle :size="22" stroke-width="2" /></div>
+          <div class="dash-stat__body">
+            <p class="dash-stat__value">{{ statNum(stats?.belumTercapai) }}</p>
+            <p class="dash-stat__label">IKU belum tercapai / perlu perhatian</p>
+            <p class="dash-stat__hint">
+              {{
+                stats?.totalIku
+                  ? `${Math.round((Number(stats.belumTercapai) / Number(stats.totalIku)) * 100)}% dari total IKU`
+                  : "—"
+              }}
+            </p>
+          </div>
+        </article>
       </div>
+    </section>
 
-      <!-- Card 4: Total IKU -->
-      <div
-        class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-4 flex items-center gap-4 transition-all hover:shadow-md hover:-translate-y-0.5 duration-200"
-      >
-        <div
-          class="w-12 h-12 rounded-full bg-[#F3E8FF] flex items-center justify-center text-[#7C3AED] shrink-0"
-        >
-          <IconTrendingUp :size="24" stroke-width="2" />
-        </div>
-        <div class="min-w-0">
-          <div class="text-2xl font-extrabold text-[#7C3AED] leading-none mb-1">
-            {{ stats?.totalIku ?? 46 }}
-          </div>
-          <div class="text-xs font-bold text-slate-800 leading-tight">
-            Total IKU
-          </div>
-          <div class="text-[10px] text-slate-400 mt-0.5">
-            Total yang terdaftar
-          </div>
-        </div>
+    <!-- Blok 3: Grafik & alur -->
+    <section class="dash-block" aria-labelledby="dash-sec-analisis">
+      <div class="dash-block__head">
+        <h2 id="dash-sec-analisis" class="dash-block__title">Analisis &amp; cascading</h2>
+        <p class="dash-block__desc">
+          Perbandingan antar unit kerja dan alur SS → SP → SK → IKU.
+        </p>
       </div>
-
-      <!-- Card 5: Rerata Capaian IKU -->
-      <div
-        class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-4 flex items-center gap-4 transition-all hover:shadow-md hover:-translate-y-0.5 duration-200"
-      >
-        <div
-          class="w-12 h-12 rounded-full bg-[#E6FFFA] flex items-center justify-center text-[#0D9488] shrink-0"
-        >
-          <IconPercentage :size="20" stroke-width="2.5" />
-        </div>
-        <div class="min-w-0">
-          <div class="text-2xl font-extrabold text-[#0D9488] leading-none mb-1">
-            {{ (stats?.capaian ?? 82) + "%" }}
-          </div>
-          <div class="text-xs font-bold text-slate-800 leading-tight">
-            Rerata Capaian IKU
-          </div>
-          <div
-            class="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1"
-          >
-            <span class="text-[#137333] font-bold">▲ 2,6%</span>
-            <span>vs periode lalu</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Card 6: IKU Belum Tercapai -->
-      <div
-        class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-4 flex items-center gap-4 transition-all hover:shadow-md hover:-translate-y-0.5 duration-200"
-      >
-        <div
-          class="w-12 h-12 rounded-full bg-[#FCE8E6] flex items-center justify-center text-[#C5221F] shrink-0"
-        >
-          <IconAlertCircle :size="24" stroke-width="2" />
-        </div>
-        <div class="min-w-0">
-          <div class="text-2xl font-extrabold text-[#C5221F] leading-none mb-1">
-            {{ stats?.belumTercapai ?? 6 }}
-          </div>
-          <div class="text-xs font-bold text-slate-800 leading-tight">
-            IKU Belum Tercapai
-          </div>
-          <div class="text-[10px] text-slate-400 mt-0.5">
-            {{
-              stats?.totalIku
-                ? Math.round((stats.belumTercapai / stats.totalIku) * 100)
-                : 0
-            }}% dari total IKU
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- Charts/Metrics Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <!-- Card: Capaian per Unit Kerja -->
       <div
-        class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 lg:col-span-5 flex flex-col justify-between"
+        class="dash-panel lg:col-span-5 flex flex-col justify-between"
       >
         <div>
           <div
@@ -253,7 +216,7 @@
                     class="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden"
                   >
                     <div
-                      class="bg-[#1A73E8] h-full rounded-full transition-all duration-500"
+                      class="dash-bar-fill h-full rounded-full transition-all duration-500"
                       :style="{ width: `${unit.value}%` }"
                     ></div>
                   </div>
@@ -280,20 +243,23 @@
         <!-- Lihat Semua Link -->
         <button
           @click="showUnitModal = true"
-          class="text-xs font-bold text-blue-600 hover:text-blue-800 transition-colors uppercase tracking-wider mt-5 block text-center cursor-pointer w-full border-t border-slate-100 pt-3"
+          class="dash-link-btn mt-5 block text-center cursor-pointer w-full border-t border-slate-100 pt-3"
         >
           Lihat Semua <span class="ml-0.5">&gt;</span>
         </button>
       </div>
 
       <!-- Card: Cascading Kinerja -->
-      <div
-        class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 lg:col-span-7 flex flex-col"
-      >
+      <div class="dash-panel lg:col-span-7 flex flex-col">
         <div
           class="flex items-center gap-2 border-b border-slate-100 pb-4 mb-4"
         >
-          <h3 class="text-base font-bold text-slate-800">Cascading Kinerja</h3>
+          <div>
+            <h3 class="text-base font-bold text-slate-800">Cascading Kinerja</h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Capaian SP/SK mengacu target tahun {{ displayYear }}
+            </p>
+          </div>
           <div class="relative group">
             <IconInfoCircle
               :size="15"
@@ -313,12 +279,12 @@
         >
           <!-- Box 1: Sasaran Strategis -->
           <NuxtLink
-            :to="`/${$route.params.slug}/sasaran-strategis`"
-            class="border border-[#4285F4] bg-[#E8F0FE]/10 rounded-xl p-4 flex flex-col items-center justify-center text-center w-full sm:w-[22%] min-h-[160px] cursor-pointer hover:shadow-md transition-shadow"
+            :to="cascadeLinks.ss"
+            class="dash-step dash-step--ss"
           >
             <IconTarget
-              :size="24"
-              class="text-[#1A73E8] mb-2"
+              :size="22"
+              class="mb-2 text-[#1a73e8]"
               stroke-width="2"
             />
             <div
@@ -327,7 +293,7 @@
               Sasaran Strategis
             </div>
             <div class="text-3xl font-black text-slate-800">
-              {{ stats?.ss ?? 2 }}
+              {{ statNum(stats?.ss) }}
             </div>
             <div
               class="text-[10px] font-bold mt-2 px-2 py-0.5 rounded-full"
@@ -344,7 +310,7 @@
           </NuxtLink>
 
           <!-- Arrow 1 -->
-          <div class="text-[#1A73E8] font-black py-1 sm:py-0 shrink-0">
+          <div class="dash-step-arrow py-1 sm:py-0 shrink-0">
             <IconChevronRight
               class="hidden sm:block"
               :size="20"
@@ -359,12 +325,12 @@
 
           <!-- Box 2: Sasaran Program -->
           <NuxtLink
-            :to="`/${$route.params.slug}/pemantauan-kinerja/sasaran-program`"
-            class="border border-[#34A853] bg-[#E6F4EA]/10 rounded-xl p-4 flex flex-col items-center justify-center text-center w-full sm:w-[22%] min-h-[160px] cursor-pointer hover:shadow-md transition-shadow"
+            :to="cascadeLinks.sp"
+            class="dash-step dash-step--sp"
           >
             <IconChartPie
-              :size="24"
-              class="text-[#137333] mb-2"
+              :size="22"
+              class="mb-2 text-[#137333]"
               stroke-width="2"
             />
             <div
@@ -373,7 +339,7 @@
               Sasaran Program
             </div>
             <div class="text-3xl font-black text-slate-800">
-              {{ stats?.sp ?? 10 }}
+              {{ statNum(stats?.sp) }}
             </div>
             <div
               class="text-[10px] font-bold mt-2 px-2 py-0.5 rounded-full"
@@ -390,7 +356,7 @@
           </NuxtLink>
 
           <!-- Arrow 2 -->
-          <div class="text-[#1A73E8] font-black py-1 sm:py-0 shrink-0">
+          <div class="dash-step-arrow py-1 sm:py-0 shrink-0">
             <IconChevronRight
               class="hidden sm:block"
               :size="20"
@@ -405,12 +371,12 @@
 
           <!-- Box 3: Sasaran Kegiatan -->
           <NuxtLink
-            :to="`/${$route.params.slug}/pemantauan-kinerja/sasaran-kegiatan`"
-            class="border border-[#FBBC05] bg-[#FEF7E0]/10 rounded-xl p-4 flex flex-col items-center justify-center text-center w-full sm:w-[22%] min-h-[160px] cursor-pointer hover:shadow-md transition-shadow"
+            :to="cascadeLinks.sk"
+            class="dash-step dash-step--sk"
           >
             <IconLayoutGrid
-              :size="24"
-              class="text-[#B06000] mb-2"
+              :size="22"
+              class="mb-2 text-[#b06000]"
               stroke-width="2"
             />
             <div
@@ -419,7 +385,7 @@
               Sasaran Kegiatan
             </div>
             <div class="text-3xl font-black text-slate-800">
-              {{ stats?.sk ?? 23 }}
+              {{ statNum(stats?.sk) }}
             </div>
             <div
               class="text-[10px] font-bold mt-2 px-2 py-0.5 rounded-full"
@@ -436,7 +402,7 @@
           </NuxtLink>
 
           <!-- Arrow 3 -->
-          <div class="text-[#1A73E8] font-black py-1 sm:py-0 shrink-0">
+          <div class="dash-step-arrow py-1 sm:py-0 shrink-0">
             <IconChevronRight
               class="hidden sm:block"
               :size="20"
@@ -450,12 +416,10 @@
           </div>
 
           <!-- Box 4: Indikator Kinerja Utama -->
-          <div
-            class="border border-[#A142F4] bg-[#F3E8FF]/10 rounded-xl p-4 flex flex-col items-center justify-center text-center w-full sm:w-[22%] min-h-[160px] transition-shadow"
-          >
+          <div class="dash-step dash-step--iku dash-step--static">
             <IconTrendingUp
-              :size="24"
-              class="text-[#7C3AED] mb-2"
+              :size="22"
+              class="mb-2 text-[#7c3aed]"
               stroke-width="2"
             />
             <div
@@ -464,38 +428,30 @@
               Indikator Kinerja
             </div>
             <div class="text-3xl font-black text-slate-800">
-              {{ stats?.capaian ?? 82 }}%
+              {{ statPercent(stats?.capaian) }}
             </div>
-            <div
-              class="text-[10px] font-bold text-[#7C3AED] mt-2 bg-[#F3E8FF] px-2 py-0.5 rounded-full"
-            >
+            <div class="text-[10px] font-bold text-slate-600 mt-2 bg-slate-100 px-2 py-0.5 rounded-full">
               Rerata Capaian
             </div>
           </div>
         </div>
       </div>
     </div>
+    </section>
 
-    <!-- Table: IKU Prioritas / Perlu Perhatian -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-      <div class="flex items-center gap-2 border-b border-slate-100 pb-4 mb-4">
-        <h3 class="text-base font-bold text-slate-800">
-          IKU Prioritas / Perlu Perhatian
-        </h3>
-        <div class="relative group">
-          <IconInfoCircle
-            :size="15"
-            class="text-slate-400 hover:text-slate-600 cursor-pointer"
-          />
-          <div
-            class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-2 bg-slate-800 text-white text-[10px] rounded shadow-lg opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-10 leading-tight"
-          >
-            Daftar Indikator Kinerja Utama yang pencapaiannya belum memenuhi
-            target (di bawah 100%).
-          </div>
+    <!-- Blok 4: IKU prioritas -->
+    <section class="dash-block" aria-labelledby="dash-sec-iku">
+      <div class="dash-block__head dash-block__head--row">
+        <div>
+          <h2 id="dash-sec-iku" class="dash-block__title">
+            IKU prioritas · perlu perhatian
+          </h2>
+          <p class="dash-block__desc">
+            Indikator di bawah target 100% untuk tahun {{ displayYear }}.
+          </p>
         </div>
       </div>
-
+    <div class="dash-panel dash-panel--table">
       <!-- Table Wrapper -->
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse">
@@ -519,7 +475,7 @@
               <th
                 class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-center"
               >
-                Target 2026
+                Target {{ displayYear }}
               </th>
               <th
                 class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-center"
@@ -544,6 +500,14 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 text-slate-700">
+            <tr
+              v-if="!(stats?.ikuPrioritas?.length)"
+              class="text-center"
+            >
+              <td colspan="8" class="py-10 px-4 text-sm text-slate-400 font-medium">
+                Belum ada IKU prioritas untuk ditampilkan.
+              </td>
+            </tr>
             <tr
               v-for="row in (stats?.ikuPrioritas || []).slice(0, 4)"
               :key="row.no"
@@ -611,12 +575,13 @@
         >
         <button
           @click="showIkuModal = true"
-          class="text-xs font-bold text-blue-600 hover:text-blue-800 transition-colors uppercase tracking-wider cursor-pointer"
+          class="dash-link-btn cursor-pointer"
         >
           Lihat Semua <span class="ml-0.5">&gt;</span>
         </button>
       </div>
     </div>
+    </section>
 
     <!-- Modal: Semua Capaian per Unit Kerja -->
     <div
@@ -981,6 +946,13 @@
 import { ref, computed } from "vue";
 import { useRoute } from "vue-router";
 import { useAuthUser } from "~/composables/useAuthUser";
+import { resolveUnitKinerjaScope } from "@/utils/unitKinerjaScope";
+import { SIDEBAR_MENU_ROUTES } from "@/constants/sidebarMenuRoutes";
+import {
+  defaultRenstraMonitoringYear,
+  RENSTRA_MONITORING_YEARS,
+} from "@/utils/pemantauanCascadeForm";
+import { formatAppDateTime } from "@/utils/appTime";
 import {
   IconClock,
   IconChevronDown,
@@ -993,23 +965,83 @@ import {
   IconInfoCircle,
   IconChevronRight,
   IconSearch,
+  IconRefresh,
 } from "@tabler/icons-vue";
 
 const route = useRoute();
-const { role } = useAuthUser();
+const { role, authUser } = useAuthUser();
 
-const lastUpdate = ref(
-  new Date().toLocaleString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }) + " WIB",
+const unitKinerjaScope = computed(() => resolveUnitKinerjaScope(authUser.value))
+const isScopedUnitRole = computed(() => {
+  const r = String(role.value ?? "").toLowerCase()
+  return r === "pimpinan" || r === "unit_kerja"
+})
+const dashShowSs = computed(() =>
+  !isScopedUnitRole.value ||
+  unitKinerjaScope.value.perencanaanKeys.includes("strategis") ||
+  unitKinerjaScope.value.pemantauanKeys.includes("strategis"),
+)
+const dashShowSp = computed(() =>
+  !isScopedUnitRole.value ||
+  unitKinerjaScope.value.perencanaanKeys.includes("program") ||
+  unitKinerjaScope.value.pemantauanKeys.includes("program"),
+)
+const dashShowSk = computed(() =>
+  !isScopedUnitRole.value ||
+  unitKinerjaScope.value.perencanaanKeys.includes("kegiatan") ||
+  unitKinerjaScope.value.pemantauanKeys.includes("kegiatan"),
+)
+
+const slugBase = computed(() => `/${String(route.params.slug ?? "")}`);
+
+const renstraYears = RENSTRA_MONITORING_YEARS;
+const renstraLabel = `${renstraYears[0]}–${renstraYears[renstraYears.length - 1]}`;
+
+const selectedYear = ref(defaultRenstraMonitoringYear());
+
+const lastUpdate = ref(formatAppDateTime(new Date(), { withSeconds: false }));
+
+function touchLastUpdate() {
+  lastUpdate.value = formatAppDateTime(new Date(), { withSeconds: false });
+}
+
+function statNum(v: unknown): number | string {
+  if (v === null || v === undefined) return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? n : "—";
+}
+
+function statPercent(v: unknown): string {
+  if (v === null || v === undefined) return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? `${n}%` : "—";
+}
+
+const {
+  data: stats,
+  pending: statsPending,
+  refresh: refreshStats,
+} = useFetch<any>("/api/dashboard/stats", {
+  lazy: true,
+  query: computed(() => ({ tahun: selectedYear.value })),
+  watch: [selectedYear],
+  onResponse() {
+    touchLastUpdate();
+  },
+});
+
+const displayYear = computed(
+  () => stats.value?.tahun ?? selectedYear.value,
 );
 
-// Fetch Real Data from API
-const { data: stats } = useFetch<any>("/api/dashboard/stats", { lazy: true });
+const cascadeLinks = computed(() => {
+  const base = slugBase.value;
+  return {
+    ss: `${base}${SIDEBAR_MENU_ROUTES.sasaranStrategis}`,
+    sp: `${base}${SIDEBAR_MENU_ROUTES.pemantauanSasaranProgram}`,
+    sk: `${base}${SIDEBAR_MENU_ROUTES.pemantauanSasaranKegiatan}`,
+  };
+});
 
 const sortOrder = ref("tertinggi");
 
@@ -1061,10 +1093,21 @@ const unitsWithRank = computed(() => {
 // Path to view all IKUs (Indikator Kinerja Utama) by user role
 const ikuLihatSemuaPath = computed(() => {
   const roleStr = role.value?.toLowerCase() || "";
-  if (roleStr === "super_admin" || roleStr === "pimpinan") {
-    return `/${route.params.slug}/pemantauan-kinerja/sasaran-program`;
+  const slug = route.params.slug;
+  if (roleStr === "super_admin") {
+    return `/${slug}/pemantauan-kinerja/sasaran-program`;
   }
-  return `/${route.params.slug}/pemantauan-kinerja/sasaran-kegiatan`;
+  if (roleStr === "pimpinan" || roleStr === "unit_kerja") {
+    const keys = unitKinerjaScope.value.pemantauanKeys;
+    if (keys.includes("strategis")) {
+      return `/${slug}${SIDEBAR_MENU_ROUTES.pemantauanSasaranStrategis}`;
+    }
+    if (keys.includes("program")) {
+      return `/${slug}${SIDEBAR_MENU_ROUTES.pemantauanSasaranProgram}`;
+    }
+    return `/${slug}${SIDEBAR_MENU_ROUTES.pemantauanSasaranKegiatan}`;
+  }
+  return `/${slug}/pemantauan-kinerja/sasaran-kegiatan`;
 });
 
 // Modal & Filter States for IKU Prioritas / Perlu Perhatian
@@ -1104,3 +1147,447 @@ const filteredIkuPrioritas = computed(() => {
   return result;
 });
 </script>
+
+<style scoped>
+.dashboard-page {
+  --dash-brand-50: var(--sv-brand-50, #f3f8fc);
+  --dash-brand-100: var(--sv-brand-100, #cbdeec);
+  --dash-brand-700: var(--sv-brand-700, #2c78c8);
+  --dash-brand-800: var(--sv-brand-800, #1d5691);
+  --dash-brand-900: var(--sv-brand-900, #164a7a);
+}
+
+/* —— Header SI-REVA —— */
+.dash-top {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 3px solid var(--dash-brand-800);
+}
+
+@media (min-width: 768px) {
+  .dash-top {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+}
+
+.dash-top__title {
+  font-size: clamp(1.5rem, 3vw, 1.875rem);
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.dash-top__subtitle {
+  margin-top: 0.35rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.dash-top__updated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.65rem;
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+.dash-top__dot {
+  color: #cbd5e1;
+}
+
+.dash-top__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.dash-top__year-label {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #64748b;
+}
+
+.dash-top__year-wrap {
+  position: relative;
+  min-width: 5.5rem;
+}
+
+.dash-top__year-select {
+  appearance: none;
+  width: 100%;
+  padding: 0.5rem 2rem 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: var(--dash-brand-900);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+}
+
+.dash-top__year-chevron {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.dash-top__refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--dash-brand-100);
+  background: var(--dash-brand-50);
+  color: var(--dash-brand-800);
+  cursor: pointer;
+}
+
+.dash-top__refresh:hover:not(:disabled) {
+  border-color: var(--dash-brand-700);
+  background: #fff;
+}
+
+.dash-top__refresh:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* —— Section blocks —— */
+.dash-block__head {
+  margin-bottom: 1rem;
+}
+
+.dash-block__head--row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+@media (min-width: 768px) {
+  .dash-block__head--row {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+}
+
+.dash-block__title {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  color: var(--dash-brand-900);
+  letter-spacing: -0.01em;
+}
+
+.dash-block__desc {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: #64748b;
+  max-width: 42rem;
+  line-height: 1.45;
+}
+
+.dash-block__badge {
+  flex-shrink: 0;
+  padding: 0.35rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--dash-brand-800);
+  background: var(--dash-brand-50);
+  border: 1px solid var(--dash-brand-100);
+}
+
+/* —— Stat cards (gaya dashboard lama, lebih rapi) —— */
+.dash-stat-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.dash-stat-grid--4 {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .dash-stat-grid--4 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1280px) {
+  .dash-stat-grid--4 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.dash-stat-grid--3 {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 768px) {
+  .dash-stat-grid--3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.dash-stat-grid__wide {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 768px) {
+  .dash-stat-grid__wide {
+    grid-column: span 3;
+  }
+}
+
+.dash-stat-grid--dim {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.dash-stat {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.15rem;
+  background: #fff;
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.dash-stat:hover {
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+}
+
+.dash-stat__icon {
+  flex-shrink: 0;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dash-stat__body {
+  min-width: 0;
+}
+
+.dash-stat__value {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #0f172a;
+}
+
+.dash-stat__value--xl {
+  font-size: 2rem;
+}
+
+.dash-stat__label {
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #334155;
+  line-height: 1.3;
+}
+
+.dash-stat__hint {
+  margin-top: 0.2rem;
+  font-size: 0.6875rem;
+  color: #94a3b8;
+}
+
+.dash-stat--blue .dash-stat__icon {
+  background: #e8f0fe;
+  color: #1a73e8;
+}
+.dash-stat--blue .dash-stat__value {
+  color: #1a73e8;
+}
+
+.dash-stat--green .dash-stat__icon {
+  background: #e6f4ea;
+  color: #137333;
+}
+.dash-stat--green .dash-stat__value {
+  color: #137333;
+}
+
+.dash-stat--amber .dash-stat__icon {
+  background: #fef7e0;
+  color: #b06000;
+}
+.dash-stat--amber .dash-stat__value {
+  color: #b06000;
+}
+
+.dash-stat--violet .dash-stat__icon {
+  background: #f3e8ff;
+  color: #7c3aed;
+}
+.dash-stat--violet .dash-stat__value {
+  color: #7c3aed;
+}
+
+.dash-stat--teal .dash-stat__icon {
+  background: #e6fffa;
+  color: #0d9488;
+}
+.dash-stat--teal .dash-stat__value {
+  color: #0d9488;
+}
+
+.dash-stat--orange .dash-stat__icon {
+  background: #fff7ed;
+  color: #c2410c;
+}
+.dash-stat--orange .dash-stat__value {
+  color: #c2410c;
+}
+
+.dash-stat--red .dash-stat__icon {
+  background: #fce8e6;
+  color: #c5221f;
+}
+.dash-stat--red .dash-stat__value {
+  color: #c5221f;
+}
+
+.dash-stat--hero {
+  background: linear-gradient(135deg, var(--dash-brand-800), var(--dash-brand-900));
+  border-color: transparent;
+  color: #fff;
+}
+
+.dash-stat--hero .dash-stat__value,
+.dash-stat--hero .dash-stat__label {
+  color: #fff;
+}
+
+.dash-stat--hero .dash-stat__hint {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.dash-stat__icon--light {
+  background: rgba(255, 255, 255, 0.2) !important;
+  color: #fff !important;
+}
+
+.dash-link-btn {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--dash-brand-700);
+  transition: color 0.15s ease;
+}
+
+.dash-link-btn:hover {
+  color: var(--dash-brand-900);
+}
+
+.dash-panel {
+  background: #fff;
+  border: 1px solid var(--dash-brand-100);
+  border-radius: 0.75rem;
+  padding: 1.25rem 1.5rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.dash-bar-fill {
+  background: var(--dash-brand-700);
+}
+
+.dash-step {
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  border-radius: 0.75rem;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  min-height: 9.5rem;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+a.dash-step:hover {
+  border-color: var(--dash-brand-700);
+  box-shadow: 0 4px 14px rgba(44, 120, 200, 0.12);
+}
+
+.dash-step--ss {
+  border-color: #93c5fd;
+  background: #f8fbff;
+}
+.dash-step--sp {
+  border-color: #86efac;
+  background: #f6fdf8;
+}
+.dash-step--sk {
+  border-color: #fcd34d;
+  background: #fffdf5;
+}
+.dash-step--iku {
+  border-color: #d8b4fe;
+  background: #faf5ff;
+}
+
+.dash-step-arrow {
+  color: var(--dash-brand-700);
+  font-weight: 800;
+}
+
+.dash-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--dash-brand-50, #f3f8fc);
+  border: 1px dashed var(--dash-brand-100, #cbdeec);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--dash-brand-800, #1d5691);
+}
+
+.dash-loading__spinner {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  border: 2px solid var(--dash-brand-100, #cbdeec);
+  border-top-color: var(--dash-brand-700, #2c78c8);
+  animation: dash-spin 0.7s linear infinite;
+}
+
+@keyframes dash-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+</style>
