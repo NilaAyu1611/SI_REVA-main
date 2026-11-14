@@ -2,7 +2,12 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAuthUser } from '@/composables/useAuthUser';
 import { SIDEBAR_MENU_ROUTES } from '@/constants/sidebarMenuRoutes';
-import type { RoleSlug } from '@/utils/roles';
+import { resolveRoleSlug, type RoleSlug } from '@/utils/roles';
+import {
+  buildScopedPemantauanChildren,
+  buildScopedPerencanaanChildren,
+  resolveUnitKinerjaScope,
+} from '@/utils/unitKinerjaScope';
 
 export interface SidebarMenuChildItem {
   label: string;
@@ -32,16 +37,19 @@ const superAdminMenuItems: SidebarMenuItem[] = [
     icon: 'IconDashboard',
   },
   {
+    label: 'Master Unit Kerja',
+    href: SIDEBAR_MENU_ROUTES.masterUnitKerja,
+    icon: 'IconSitemap',
+  },
+  {
     label: 'Master Data',
     icon: 'IconSettings',
     children: [
-      { label: 'Master User', href: SIDEBAR_MENU_ROUTES.masterUser, icon: 'IconUser' },
-      { label: 'Master Unit Kerja', href: SIDEBAR_MENU_ROUTES.masterUnitKerja, icon: 'IconSitemap' },
       { label: 'Master Visi, Misi, Tujuan', href: SIDEBAR_MENU_ROUTES.masterVisiMisiTujuan, icon: 'IconFlag' },
       { label: 'Master Sasaran Strategis', href: SIDEBAR_MENU_ROUTES.masterSasaranStrategis, icon: 'IconTargetArrow' },
       { label: 'Master Sasaran Program', href: SIDEBAR_MENU_ROUTES.masterSasaranProgram, icon: 'IconFocus2' },
       { label: 'Master Sasaran Kegiatan', href: SIDEBAR_MENU_ROUTES.masterSasaranKegiatan, icon: 'IconListDetails' },
-      { label: 'Master Rencana Aksi', href: SIDEBAR_MENU_ROUTES.rencanaAksi, icon: 'IconClipboardList' },
+      { label: 'Master Rencana Aksi', href: SIDEBAR_MENU_ROUTES.masterRencanaAksi, icon: 'IconClipboardList' },
     ],
   },
   {
@@ -49,16 +57,18 @@ const superAdminMenuItems: SidebarMenuItem[] = [
     icon: 'IconClipboardList',
     children: [
       { label: 'Sasaran Strategis', href: SIDEBAR_MENU_ROUTES.sasaranStrategis, icon: 'IconTargetArrow' },
-      { label: 'Rencana Aksi', href: SIDEBAR_MENU_ROUTES.rencanaAksi, icon: 'IconClipboardList' },
+      { label: 'Sasaran Program', href: SIDEBAR_MENU_ROUTES.sasaranProgram, icon: 'IconFocus2' },
+      { label: 'Sasaran Kegiatan', href: SIDEBAR_MENU_ROUTES.sasaranKegiatan, icon: 'IconListDetails' },
+      { label: 'Rencana Aksi', href: SIDEBAR_MENU_ROUTES.perencanaanRencanaAksi, icon: 'IconClipboardList' },
     ],
   },
   {
     label: 'Pemantauan',
     icon: 'IconChartBar',
     children: [
+      { label: 'Sasaran Strategis', href: SIDEBAR_MENU_ROUTES.pemantauanSasaranStrategis, icon: 'IconTargetArrow' },
       { label: 'Sasaran Program', href: SIDEBAR_MENU_ROUTES.pemantauanSasaranProgram, icon: 'IconFocus2' },
       { label: 'Sasaran Kegiatan', href: SIDEBAR_MENU_ROUTES.pemantauanSasaranKegiatan, icon: 'IconListDetails' },
-      { label: 'Rencana Aksi', href: SIDEBAR_MENU_ROUTES.pemantauanRencanaAksi, icon: 'IconClipboardList' },
     ],
   },
   {
@@ -71,9 +81,15 @@ const superAdminMenuItems: SidebarMenuItem[] = [
     icon: 'IconReport',
     children: [
       { label: 'Kinerja Triwulanan', href: SIDEBAR_MENU_ROUTES.laporanKinerjaTriwulan, icon: 'IconReport' },
+      { label: 'Kinerja Tahunan', href: SIDEBAR_MENU_ROUTES.laporanKinerjaTahunan, icon: 'IconChartBar' },
     ],
   },
 ];
+
+const laporanSidebarChildren: SidebarMenuChildItem[] = [
+  { label: 'Kinerja Triwulanan', href: SIDEBAR_MENU_ROUTES.laporanKinerjaTriwulan, icon: 'IconReport' },
+  { label: 'Kinerja Tahunan', href: SIDEBAR_MENU_ROUTES.laporanKinerjaTahunan, icon: 'IconChartBar' },
+]
 
 const pimpinanMenuItems: SidebarMenuItem[] = [
   {
@@ -89,15 +105,16 @@ const pimpinanMenuItems: SidebarMenuItem[] = [
       { label: 'Sasaran Strategis', href: SIDEBAR_MENU_ROUTES.sasaranStrategis, icon: 'IconTargetArrow' },
       { label: 'Sasaran Program', href: SIDEBAR_MENU_ROUTES.sasaranProgram, icon: 'IconFocus2' },
       { label: 'Sasaran Kegiatan', href: SIDEBAR_MENU_ROUTES.sasaranKegiatan, icon: 'IconListDetails' },
-      { label: 'Rencana Aksi', href: SIDEBAR_MENU_ROUTES.rencanaAksi, icon: 'IconClipboardList' },
+      { label: 'Rencana Aksi', href: SIDEBAR_MENU_ROUTES.perencanaanRencanaAksi, icon: 'IconClipboardList' },
     ],
   },
   {
     label: 'Pemantauan',
     icon: 'IconChartBar',
     children: [
+      { label: 'Sasaran Strategis', href: SIDEBAR_MENU_ROUTES.pemantauanSasaranStrategis, icon: 'IconTargetArrow' },
       { label: 'Sasaran Program', href: SIDEBAR_MENU_ROUTES.pemantauanSasaranProgram, icon: 'IconFocus2' },
-      { label: 'Rencana Aksi', href: SIDEBAR_MENU_ROUTES.pemantauanRencanaAksi, icon: 'IconClipboardList' },
+      { label: 'Sasaran Kegiatan', href: SIDEBAR_MENU_ROUTES.pemantauanSasaranKegiatan, icon: 'IconListDetails' },
     ],
   },
   {
@@ -108,13 +125,45 @@ const pimpinanMenuItems: SidebarMenuItem[] = [
   {
     label: 'Laporan',
     icon: 'IconReport',
-    children: [
-      { label: 'Kinerja Triwulanan', href: SIDEBAR_MENU_ROUTES.laporanKinerjaTriwulan, icon: 'IconReport' },
-    ],
+    children: [...laporanSidebarChildren],
   },
 ];
 
-const userMenuItems: SidebarMenuItem[] = [
+function buildUnitKerjaMenu(scope = resolveUnitKinerjaScope(null)): SidebarMenuItem[] {
+  const perencanaanChildren = buildScopedPerencanaanChildren(scope)
+  const pemantauanChildren = buildScopedPemantauanChildren(scope)
+  return [
+    {
+      label: 'Dashboard',
+      href: scope.homePath,
+      icon: 'IconDashboard',
+    },
+    {
+      label: 'Perencanaan',
+      icon: 'IconClipboardList',
+      children: perencanaanChildren,
+    },
+    {
+      label: 'Pemantauan',
+      icon: 'IconChartBar',
+      children: pemantauanChildren,
+    },
+    {
+      label: 'Cascading Kinerja',
+      href: SIDEBAR_MENU_ROUTES.cascading,
+      icon: 'IconSitemap',
+    },
+    {
+      label: 'Laporan',
+      icon: 'IconReport',
+      children: [...laporanSidebarChildren],
+    },
+  ]
+}
+
+const userMenuItems: SidebarMenuItem[] = buildUnitKerjaMenu();
+
+const verifikatorMenuItems: SidebarMenuItem[] = [
   {
     label: 'Dashboard',
     href: SIDEBAR_MENU_ROUTES.dashboard,
@@ -124,19 +173,52 @@ const userMenuItems: SidebarMenuItem[] = [
     label: 'Perencanaan',
     icon: 'IconClipboardList',
     children: [
-      { label: 'Visi, Misi, Tujuan', href: SIDEBAR_MENU_ROUTES.visiMisiTujuan, icon: 'IconFlag' },
-      { label: 'Sasaran Strategis', href: SIDEBAR_MENU_ROUTES.sasaranStrategis, icon: 'IconTargetArrow' },
-      { label: 'Sasaran Program', href: SIDEBAR_MENU_ROUTES.sasaranProgram, icon: 'IconFocus2' },
-      { label: 'Sasaran Kegiatan', href: SIDEBAR_MENU_ROUTES.sasaranKegiatan, icon: 'IconListDetails' },
-      { label: 'Rencana Aksi', href: SIDEBAR_MENU_ROUTES.rencanaAksi, icon: 'IconClipboardList' },
+      {
+        label: 'Visi, Misi, Tujuan',
+        href: SIDEBAR_MENU_ROUTES.visiMisiTujuan,
+        icon: 'IconFlag',
+      },
+      {
+        label: 'Sasaran Strategis',
+        href: SIDEBAR_MENU_ROUTES.verifikatorVerifikasiUsulanStrategis,
+        icon: 'IconTargetArrow',
+      },
+      {
+        label: 'Sasaran Program',
+        href: SIDEBAR_MENU_ROUTES.verifikatorVerifikasiUsulanProgram,
+        icon: 'IconFocus2',
+      },
+      {
+        label: 'Sasaran Kegiatan',
+        href: SIDEBAR_MENU_ROUTES.verifikatorVerifikasiUsulanKegiatan,
+        icon: 'IconListDetails',
+      },
+      {
+        label: 'Rencana Aksi',
+        href: SIDEBAR_MENU_ROUTES.verifikatorVerifikasiUsulanRencanaAksi,
+        icon: 'IconClipboardList',
+      },
     ],
   },
   {
     label: 'Pemantauan',
     icon: 'IconChartBar',
     children: [
-      { label: 'Sasaran Kegiatan', href: SIDEBAR_MENU_ROUTES.pemantauanSasaranKegiatan, icon: 'IconListDetails' },
-      { label: 'Rencana Aksi', href: SIDEBAR_MENU_ROUTES.pemantauanRencanaAksi, icon: 'IconClipboardList' },
+      {
+        label: 'Sasaran Strategis',
+        href: SIDEBAR_MENU_ROUTES.verifikatorVerifikasiLaporanStrategis,
+        icon: 'IconTargetArrow',
+      },
+      {
+        label: 'Sasaran Program',
+        href: SIDEBAR_MENU_ROUTES.verifikatorVerifikasiLaporanProgram,
+        icon: 'IconFocus2',
+      },
+      {
+        label: 'Sasaran Kegiatan',
+        href: SIDEBAR_MENU_ROUTES.verifikatorVerifikasiLaporanKegiatan,
+        icon: 'IconListDetails',
+      },
     ],
   },
   {
@@ -147,31 +229,25 @@ const userMenuItems: SidebarMenuItem[] = [
   {
     label: 'Laporan',
     icon: 'IconReport',
-    children: [
-      { label: 'Kinerja Triwulanan', href: SIDEBAR_MENU_ROUTES.laporanKinerjaTriwulan, icon: 'IconReport' },
-    ],
+    children: [...laporanSidebarChildren],
   },
-];
-
-const verifikatorMenuItems: SidebarMenuItem[] = [
-  ...userMenuItems,
 ];
 
 const userAdminMenuItems: SidebarMenuItem[] = [
-  // {
-  //   label: 'Dashboard',
-  //   href: SIDEBAR_MENU_ROUTES.dashboard,
-  //   icon: 'IconDashboard',
-  // },
-  {
-    label: 'Master User',
-    href: SIDEBAR_MENU_ROUTES.masterUser,
-    icon: 'IconUser',
-  },
   {
     label: 'Master Unit Kerja',
     href: SIDEBAR_MENU_ROUTES.masterUnitKerja,
     icon: 'IconSitemap',
+  },
+  {
+    label: 'Kelola User',
+    href: SIDEBAR_MENU_ROUTES.masterUser,
+    icon: 'IconUser',
+  },
+  {
+    label: 'Kelola Periode',
+    href: SIDEBAR_MENU_ROUTES.kelolaPeriode,
+    icon: 'IconCalendarEvent',
   },
 ];
 
@@ -187,11 +263,17 @@ export function useSidebarMenu(options: UseSidebarMenuOptions = {}) {
     return authUser.value ? resolveRoleSlug(authUser.value) : 'unit_kerja';
   });
 
+  const unitScope = computed(() =>
+    authUser.value && (resolvedVariant.value === 'unit_kerja' || resolvedVariant.value === 'pimpinan')
+      ? resolveUnitKinerjaScope(authUser.value)
+      : null,
+  );
+
   const menuTitle = computed(() => {
     switch (resolvedVariant.value) {
       case 'super_admin': return 'Menu Super Admin';
-      case 'pimpinan': return 'Menu Pimpinan';
-      case 'unit_kerja': return 'Menu Unit Kerja';
+      case 'pimpinan': return unitScope.value ? `Menu · ${unitScope.value.label}` : 'Menu Pimpinan';
+      case 'unit_kerja': return unitScope.value ? `Menu · ${unitScope.value.label}` : 'Menu Unit Kerja';
       case 'verifikator': return 'Menu Verifikator';
       case 'user_admin': return 'Menu User Admin';
       default: return 'Menu Utama';
@@ -206,9 +288,14 @@ export function useSidebarMenu(options: UseSidebarMenuOptions = {}) {
     let baseMenuItems: SidebarMenuItem[] = [];
     switch (resolvedVariant.value) {
       case 'super_admin': baseMenuItems = superAdminMenuItems; break;
-      case 'pimpinan': baseMenuItems = pimpinanMenuItems; break;
       case 'verifikator': baseMenuItems = verifikatorMenuItems; break;
       case 'user_admin': baseMenuItems = userAdminMenuItems; break;
+      case 'pimpinan':
+      case 'unit_kerja':
+        baseMenuItems = buildUnitKerjaMenu(
+          authUser.value ? resolveUnitKinerjaScope(authUser.value) : resolveUnitKinerjaScope(null),
+        );
+        break;
       default: baseMenuItems = userMenuItems; break;
     }
     
