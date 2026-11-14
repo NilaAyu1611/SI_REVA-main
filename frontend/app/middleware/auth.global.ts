@@ -1,10 +1,21 @@
 import { useAuthUser } from '~/composables/useAuthUser'
-import { getRoleHomePath } from '~/utils/roles'
+import { getRoleHomePath, resolveRoleSlug, ROLE_SLUGS, type RoleSlug } from '~/utils/roles'
+import {
+  allowedRelativePathsForUnitScope,
+  resolveUnitKinerjaScope,
+} from '@/utils/unitKinerjaScope'
+import { resolvePostLoginPath } from '@/utils/authPostLogin'
 
 export default defineNuxtRouteMiddleware((to, from) => {
   // 1. Skip middleware during SSR if needed, or if on login page
   const publicRoutes = ['/login', '/', '/visi-misi', '/produk-hukum']
   if (publicRoutes.includes(to.path)) {
+    if (to.path === '/login') {
+      const { authUser } = useAuthUser()
+      if (authUser.value?.id) {
+        return navigateTo(resolvePostLoginPath(authUser.value))
+      }
+    }
     return
   }
 
@@ -17,6 +28,20 @@ export default defineNuxtRouteMiddleware((to, from) => {
   }
 
   const userRole = resolveRoleSlug(authUser.value)
+
+  if (authUser.value.must_change_password) {
+    const parts = to.path.split('/').filter(Boolean)
+    const slug = parts[0]?.toLowerCase()
+    const relative =
+      parts.length > 1 && slug && ROLE_SLUGS.includes(slug)
+        ? '/' + parts.slice(1).join('/')
+        : to.path
+    const changePasswordPath = `/${userRole}/ubah-password`
+    if (relative !== '/ubah-password' && relative !== '/ganti-password' && to.path !== changePasswordPath) {
+      return navigateTo(changePasswordPath)
+    }
+    return
+  }
 
   // 4. Role-based path protection (Slug validation and specific path RBAC)
   // Our URLs are structured as /[role]/[page]
@@ -37,6 +62,10 @@ export default defineNuxtRouteMiddleware((to, from) => {
       // e.g. /super_admin/master-user -> /master-user
       const relativePath = '/' + pathParts.slice(1).join('/')
       
+      if (relativePath === '/ubah-password' || relativePath === '/ganti-password') {
+        return
+      }
+
       // Allow the slug root index route (Peta Kinerja)
       if (relativePath === '/' || relativePath === '') {
         if (userRole === 'user_admin') {
@@ -48,43 +77,78 @@ export default defineNuxtRouteMiddleware((to, from) => {
       // Define specific allowed paths for each role
       let allowedPaths: string[] = []
       if (userRole === 'super_admin') {
+        if (relativePath === '/master-user' || relativePath.startsWith('/master-user/')) {
+          return navigateTo(`/${userRole}/master-unit-kerja`)
+        }
         allowedPaths = [
           '/dashboard',
-          '/master-user',
           '/master-unit-kerja',
           '/master-visi-misi-tujuan',
           '/master-sasaran-strategis',
           '/master-sasaran-program',
           '/master-sasaran-kegiatan',
-          '/sasaran-strategis',
-          '/rencana-aksi',
-          '/perjanjian-kinerja',
-          '/pemantauan-kinerja/sasaran-program',
-          '/pemantauan-kinerja/sasaran-kegiatan',
-          '/pemantauan-kinerja/rencana-aksi',
-          '/cascading',
-          '/laporan/kinerja-triwulan',
-          '/laporan/rencana-aksi',
-          '/laporan/perjanjian-kinerja'
-        ]
-      } else if (userRole === 'user_admin') {
-        allowedPaths = ['/master-user', '/master-unit-kerja']
-      } else if (userRole === 'pimpinan') {
-        allowedPaths = [
-          '/dashboard',
-          '/visi-misi-tujuan',
+          '/master-rencana-aksi',
           '/sasaran-strategis',
           '/sasaran-program',
           '/sasaran-kegiatan',
+          '/visi-misi-tujuan',
           '/rencana-aksi',
+          '/perencanaan',
           '/perjanjian-kinerja',
-          '/pemantauan-kinerja/sasaran-program',
-          '/pemantauan-kinerja/rencana-aksi',
+          '/pemantauan-kinerja',
+          '/verifikasi-usulan',
+          '/verifikasi-usulan-target-pk',
+          '/verifikator/verifikasi-usulan',
+          '/verifikator/verifikasi-laporan',
+          '/verifikasi-laporan',
           '/cascading',
-          '/laporan/kinerja-triwulan',
-          '/laporan/rencana-aksi',
-          '/laporan/perjanjian-kinerja'
+          '/laporan',
+          '/indikator-kinerja',
         ]
+      } else if (userRole === 'user_admin') {
+        if (relativePath === '/dashboard') {
+          return navigateTo(`/${userRole}/master-unit-kerja`)
+        }
+        allowedPaths = ['/master-user', '/master-unit-kerja', '/kelola-periode']
+      } else if (userRole === 'verifikator') {
+        if (relativePath === '/dashboard') {
+          return navigateTo(`/${userRole}/verifikasi-usulan/strategis`)
+        }
+        if (relativePath.startsWith('/pemantauan-kinerja/rencana-aksi')) {
+          return navigateTo(`/${userRole}/verifikasi-laporan/kegiatan`)
+        }
+        if (relativePath.startsWith('/pemantauan-kinerja/')) {
+          const laporanLevel = relativePath.includes('sasaran-program')
+            ? 'program'
+            : relativePath.includes('sasaran-kegiatan')
+              ? 'kegiatan'
+              : 'strategis'
+          return navigateTo(`/${userRole}/verifikasi-laporan/${laporanLevel}`)
+        }
+        if (relativePath.startsWith('/verifikasi-laporan/rencana-aksi')) {
+          return navigateTo(`/${userRole}/verifikasi-laporan/kegiatan`)
+        }
+        allowedPaths = [
+          '/dashboard',
+          '/visi-misi-tujuan',
+          '/verifikasi-usulan-target-pk',
+          '/verifikasi-usulan',
+          '/verifikasi-laporan',
+          '/verifikator/verifikasi-usulan-target-pk',
+          '/verifikator/verifikasi-usulan',
+          '/verifikator/verifikasi-laporan',
+          '/laporan',
+          '/cascading',
+        ]
+      } else if (userRole === 'pimpinan' || userRole === 'unit_kerja') {
+        const scope = resolveUnitKinerjaScope(authUser.value)
+        if (relativePath === '/dashboard') {
+          return navigateTo(`/${userRole}${scope.homePath}`)
+        }
+        allowedPaths = allowedRelativePathsForUnitScope(scope)
+        if (relativePath.startsWith('/pemantauan-kinerja/rencana-aksi')) {
+          return navigateTo(`/${userRole}/pemantauan-kinerja/sasaran-kegiatan`)
+        }
       } else {
         allowedPaths = [
           '/dashboard',
@@ -93,6 +157,7 @@ export default defineNuxtRouteMiddleware((to, from) => {
           '/sasaran-program',
           '/sasaran-kegiatan',
           '/rencana-aksi',
+          '/perencanaan/rencana-aksi',
           '/perjanjian-kinerja',
           '/pemantauan-kinerja/sasaran-kegiatan',
           '/pemantauan-kinerja/rencana-aksi',
@@ -109,7 +174,11 @@ export default defineNuxtRouteMiddleware((to, from) => {
       })
       
       if (!isAllowed) {
-        return navigateTo(`/${userRole}${getRoleHomePath(userRole)}`)
+        const fallback =
+          userRole === 'unit_kerja' || userRole === 'pimpinan'
+            ? resolveUnitKinerjaScope(authUser.value).homePath
+            : getRoleHomePath(userRole as RoleSlug)
+        return navigateTo(`/${userRole}${fallback}`)
       }
     }
   }
