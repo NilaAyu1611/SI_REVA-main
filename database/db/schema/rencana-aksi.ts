@@ -1,10 +1,12 @@
 import { integer, serial, numeric, text, foreignKey } from "drizzle-orm/pg-core";
 import { appSchema } from "./base";
 import { sasaranKegiatan } from "./sasaran-kegiatan";
+import { indikatorKinerja } from "./indikator-kinerja";
 
 export const rencanaAksi = appSchema.table("rencana_aksi", {
   id: serial("id").primaryKey().notNull(),
   indikatorId: integer("indikator_id").notNull(),
+  indikatorKinerjaId: integer("indikator_kinerja_id"),
   namaRencanaAksi: text("nama_rencana_aksi").notNull(),
   target: numeric("target"),
   b01: numeric("b01"),
