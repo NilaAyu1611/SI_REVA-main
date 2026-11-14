@@ -28,22 +28,27 @@ public class SasaranStrategisController {
         return service.find(id);
     }
 
+    @GetMapping("/next-kode")
+    public Map<String, String> nextKode(@RequestParam(required = false) String tahun) {
+        return service.suggestNextKode(tahun);
+    }
+
     @PostMapping
     public ResponseEntity<Map<String, Object>> create(@RequestBody JsonNode body) {
         return ResponseEntity.ok(service.create(body));
     }
 
-    @GetMapping("/{id}")
+    @GetMapping("/{id:\\d+}")
     public Object findById(@PathVariable Long id) {
         return service.find(id);
     }
 
-    @PutMapping("/{id}")
+    @PutMapping("/{id:\\d+}")
     public ResponseEntity<Map<String, Object>> update(@PathVariable Long id, @RequestBody JsonNode body) {
         return ResponseEntity.ok(service.update(id, body));
     }
 
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/{id:\\d+}")
     public ResponseEntity<Map<String, Object>> delete(@PathVariable Long id) {
         return ResponseEntity.ok(service.delete(id));
     }

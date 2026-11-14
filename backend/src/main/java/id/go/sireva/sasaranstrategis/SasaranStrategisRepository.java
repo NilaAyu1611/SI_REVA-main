@@ -5,11 +5,14 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
+import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,10 +47,13 @@ public class SasaranStrategisRepository {
 
     public List<Map<String, Object>> findAllFlattened() {
         return jdbcTemplate.query("""
-                SELECT ss.id, ss.kode_ss, ss.nama_ss, ss.nomor_urut, ss.pengampu, ss.tahun,
+                SELECT ss.id, ss.kode_ss, ss.nama_ss, ss.nomor_urut, ss.tahun, ss.unit_kerja_id,
+                       COALESCE(uk.nama, ss.pengampu) AS pengampu,
+                       uk.nama AS owner_unit_name,
                        ik.id AS indikator_id, ik.kode AS indikator_kode, ik.nama AS indikator_nama,
                        ik.satuan AS indikator_satuan, tik.tahun AS target_tahun, tik.target AS target_value
                 FROM sireva.sasaran_strategis ss
+                LEFT JOIN sireva.unit_kerja uk ON uk.id = ss.unit_kerja_id
                 LEFT JOIN sireva.indikator_strategis ik ON ik.sasaran_strategis_id = ss.id
                 LEFT JOIN sireva.target_indikator_strategis tik ON tik.indikator_id = ik.id
                 WHERE ss.deleted_at IS NULL
@@ -104,7 +110,9 @@ public class SasaranStrategisRepository {
         row.put("namaSs", result.getString("nama_ss"));
         row.put("sasaranText", result.getString("nama_ss"));
         row.put("nomorUrut", result.getInt("nomor_urut"));
+        row.put("unitKerjaId", nullableLong(result, "unit_kerja_id"));
         row.put("pengampu", result.getString("pengampu"));
+        row.put("ownerUnitName", result.getString("owner_unit_name"));
         row.put("tahun", result.getString("tahun"));
         if (indicatorId == null) {
             row.put("indikatorNama", null);
@@ -124,7 +132,7 @@ public class SasaranStrategisRepository {
 
     public List<Map<String, Object>> findIndicatorsAndTargets(Long sasaranId) {
         return jdbcTemplate.query("""
-                SELECT ik.id, ik.nama, ik.satuan, tik.tahun, tik.target
+                SELECT ik.id, ik.kode, ik.nama, ik.satuan, tik.tahun, tik.target
                 FROM sireva.indikator_strategis ik
                 LEFT JOIN sireva.target_indikator_strategis tik ON tik.indikator_id = ik.id
                 WHERE ik.sasaran_strategis_id = ?
@@ -137,6 +145,7 @@ public class SasaranStrategisRepository {
                     Map<String, Object> value = new LinkedHashMap<>();
                     value.put("id", id);
                     try {
+                        value.put("kode", result.getString("kode"));
                         value.put("nama", result.getString("nama"));
                         value.put("satuan", result.getString("satuan"));
                     } catch (SQLException exception) {
@@ -169,13 +178,139 @@ public class SasaranStrategisRepository {
         return max == null ? 0 : max;
     }
 
-    public SasaranStrategis create(String year, int order, String code, String name, String owner, String related) {
+    private static final Pattern SS_KODE = Pattern.compile("^SS[.\\-](\\d+)$", Pattern.CASE_INSENSITIVE);
+
+    public int nextFreeSsSequence(String year) {
+        List<String> codes = jdbcTemplate.query("""
+                SELECT DISTINCT kode_ss FROM sireva.sasaran_strategis
+                WHERE tahun = ? AND deleted_at IS NULL AND kode_ss IS NOT NULL AND trim(kode_ss) <> ''
+                """, (rs, rowNum) -> rs.getString("kode_ss"), year);
+        Set<Integer> used = new HashSet<>();
+        for (String code : codes) {
+            if (code == null) {
+                continue;
+            }
+            var matcher = SS_KODE.matcher(code.trim());
+            if (matcher.matches()) {
+                used.add(Integer.parseInt(matcher.group(1)));
+            }
+        }
+        int n = 1;
+        while (used.contains(n)) {
+            n++;
+        }
+        return n;
+    }
+
+    public int nextFreeNomorUrut(String year) {
+        List<Integer> orders = jdbcTemplate.query("""
+                SELECT nomor_urut FROM sireva.sasaran_strategis WHERE tahun = ?
+                """, (rs, rowNum) -> rs.getInt("nomor_urut"), year);
+        Set<Integer> used = new HashSet<>(orders);
+        int n = 1;
+        while (used.contains(n)) {
+            n++;
+        }
+        return n;
+    }
+
+    public Optional<Long> findSoftDeletedIdByYearAndSsSequence(String year, int sequence) {
+        List<Map.Entry<Long, String>> rows = jdbcTemplate.query("""
+                SELECT id, kode_ss FROM sireva.sasaran_strategis
+                WHERE tahun = ? AND deleted_at IS NOT NULL
+                """, (rs, rowNum) -> Map.entry(rs.getLong("id"), rs.getString("kode_ss")), year);
+        for (var row : rows) {
+            var seq = id.go.sireva.common.RenstraKodeStandar.parseSasaranSequence("SS", row.getValue());
+            if (seq.isPresent() && seq.getAsInt() == sequence) {
+                return Optional.of(row.getKey());
+            }
+        }
+        return Optional.empty();
+    }
+
+    public Optional<Long> findActiveIdByYearAndKode(String year, String kodeSs) {
+        List<Long> ids = jdbcTemplate.query("""
+                SELECT id FROM sireva.sasaran_strategis
+                WHERE tahun = ? AND upper(trim(kode_ss)) = upper(trim(?)) AND deleted_at IS NULL
+                LIMIT 1
+                """, (rs, rowNum) -> rs.getLong("id"), year, kodeSs);
+        return ids.stream().findFirst();
+    }
+
+    public Optional<String> findActiveKodeByYearAndKode(String year, String kodeSs) {
+        List<String> codes = jdbcTemplate.query("""
+                SELECT kode_ss FROM sireva.sasaran_strategis
+                WHERE tahun = ? AND upper(trim(kode_ss)) = upper(trim(?)) AND deleted_at IS NULL
+                LIMIT 1
+                """, (rs, rowNum) -> rs.getString("kode_ss"), year, kodeSs);
+        return codes.stream().findFirst();
+    }
+
+    /** Record soft-deleted dengan kode yang sama — bisa diaktifkan kembali (master CRUD). */
+    public Optional<Long> findSoftDeletedIdByYearAndKode(String year, String kodeSs) {
+        List<Long> ids = jdbcTemplate.query("""
+                SELECT id FROM sireva.sasaran_strategis
+                WHERE tahun = ? AND upper(trim(kode_ss)) = upper(trim(?)) AND deleted_at IS NOT NULL
+                ORDER BY id DESC
+                LIMIT 1
+                """, (rs, rowNum) -> rs.getLong("id"), year, kodeSs);
+        return ids.stream().findFirst();
+    }
+
+    public boolean existsOtherActiveWithKode(String year, String kodeSs, long excludeId) {
+        Boolean exists = jdbcTemplate.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM sireva.sasaran_strategis
+                    WHERE tahun = ? AND upper(trim(kode_ss)) = upper(trim(?))
+                      AND deleted_at IS NULL AND id <> ?
+                )
+                """, Boolean.class, year, kodeSs, excludeId);
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public Optional<SasaranStrategis> reactivateMaster(
+            long id, String name, String code, String owner, String related, Integer unitKerjaId) {
         return jdbcTemplate.query("""
-                INSERT INTO sireva.sasaran_strategis (tahun, nomor_urut, kode_ss, nama_ss, pengampu, instansi_terkait)
-                VALUES (?, ?, ?, ?, ?, ?)
+                UPDATE sireva.sasaran_strategis
+                SET deleted_at = NULL, is_active = true, nama_ss = ?, kode_ss = ?, pengampu = ?,
+                    instansi_terkait = ?, unit_kerja_id = coalesce(?, unit_kerja_id),
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
                 RETURNING id, tahun, nomor_urut, kode_ss, nama_ss, pengampu, instansi_terkait,
                           is_active, deleted_at, created_at, updated_at
-                """, ROW_MAPPER, year, order, code, name, owner, related).get(0);
+                """, ROW_MAPPER, name, code, owner, related, unitKerjaId, id).stream().findFirst();
+    }
+
+    public Integer findLanUnitId() {
+        List<Integer> ids = jdbcTemplate.query("""
+                SELECT id FROM sireva.unit_kerja
+                WHERE upper(kode) = 'LAN' OR level = 0
+                ORDER BY CASE WHEN upper(kode) = 'LAN' THEN 0 ELSE 1 END, id
+                LIMIT 1
+                """, (rs, rowNum) -> rs.getInt("id"));
+        return ids.stream().findFirst().orElse(null);
+    }
+
+    public String findLanUnitName() {
+        List<String> names = jdbcTemplate.query("""
+                SELECT nama FROM sireva.unit_kerja
+                WHERE upper(kode) = 'LAN' OR level = 0
+                ORDER BY CASE WHEN upper(kode) = 'LAN' THEN 0 ELSE 1 END, id
+                LIMIT 1
+                """, (rs, rowNum) -> rs.getString("nama"));
+        return names.stream().findFirst().orElse("Lembaga Administrasi Negara");
+    }
+
+    public SasaranStrategis create(String year, int order, String code, String name, String owner, String related) {
+        Integer unitId = findLanUnitId();
+        String pengampu = owner == null || owner.isBlank() ? findLanUnitName() : owner;
+        return jdbcTemplate.query("""
+                INSERT INTO sireva.sasaran_strategis
+                    (tahun, nomor_urut, kode_ss, nama_ss, pengampu, instansi_terkait, unit_kerja_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                RETURNING id, tahun, nomor_urut, kode_ss, nama_ss, pengampu, instansi_terkait,
+                          is_active, deleted_at, created_at, updated_at
+                """, ROW_MAPPER, year, order, code, name, pengampu, related, unitId).get(0);
     }
 
     public Optional<SasaranStrategis> update(Long id, JsonNode body) {
@@ -208,6 +343,18 @@ public class SasaranStrategisRepository {
                 SELECT count(*) FROM sireva.sasaran_program WHERE ss_id = ? AND deleted_at IS NULL
                 """, Integer.class, id);
         return count == null ? 0 : count;
+    }
+
+    public int countIndikator(Long ssId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM sireva.indikator_strategis WHERE sasaran_strategis_id = ?
+                """, Integer.class, ssId);
+        return count == null ? 0 : count;
+    }
+
+    /** Hapus permanen (master uji / tanpa anak) — nomor kode SS bisa dipakai lagi. */
+    public boolean hardDeleteMaster(Long id) {
+        return jdbcTemplate.update("DELETE FROM sireva.sasaran_strategis WHERE id = ?", id) > 0;
     }
 
     public boolean softDelete(Long id) {
