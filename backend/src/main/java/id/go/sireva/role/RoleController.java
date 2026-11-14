@@ -19,7 +19,34 @@ public class RoleController {
 
     @GetMapping
     public List<Map<String, Object>> findAll() {
-        return jdbcTemplate.queryForList(
-                "SELECT id, nama_role AS \"namaRole\", deskripsi FROM sireva.roles ORDER BY id");
+        return jdbcTemplate.queryForList("""
+                SELECT DISTINCT ON (canonical.kode)
+                    canonical.id,
+                    canonical.nama_role AS "namaRole",
+                    canonical.kode,
+                    canonical.deskripsi
+                FROM (
+                    SELECT
+                        r.id,
+                        r.nama_role,
+                        r.deskripsi,
+                        COALESCE(
+                            r.kode,
+                            CASE r.id
+                                WHEN 1 THEN 'super_admin'
+                                WHEN 2 THEN 'pimpinan'
+                                WHEN 3 THEN 'unit_kerja'
+                                WHEN 4 THEN 'user_admin'
+                                WHEN 5 THEN 'verifikator'
+                                ELSE NULL
+                            END
+                        ) AS kode
+                    FROM sireva.roles r
+                ) canonical
+                WHERE canonical.kode IN (
+                    'super_admin', 'pimpinan', 'unit_kerja', 'user_admin', 'verifikator'
+                )
+                ORDER BY canonical.kode, canonical.id
+                """);
     }
 }
