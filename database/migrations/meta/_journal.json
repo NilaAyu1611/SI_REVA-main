@@ -8,6 +8,139 @@
       "when": 1779166270621,
       "tag": "0000_normal_johnny_storm",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792543674604,
+      "tag": "0001_organizational_access_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792599393979,
+      "tag": "0002_unit_integrity_and_ownership",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792608000000,
+      "tag": "0003_user_password_plain_for_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792612000000,
+      "tag": "0004_user_is_active",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792616000000,
+      "tag": "0005_user_must_change_password",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792620000000,
+      "tag": "0006_unit_allowed_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792624000000,
+      "tag": "0007_unit_peta_organisasi_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792628000000,
+      "tag": "0008_merge_biro_renaku_duplicate",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792632000000,
+      "tag": "0010_eselon_password_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792636000000,
+      "tag": "0011_visi_misi_tujuan_kode",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792640000000,
+      "tag": "0012_repair_misi_kode_by_visi",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792644000000,
+      "tag": "0009_sasaran_kegiatan_unique_per_unit",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792648000000,
+      "tag": "0013_pk_usulan_kegiatan",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792652000000,
+      "tag": "0014_pk_usulan_kegiatan_riwayat",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1792656000000,
+      "tag": "0015_rencana_aksi_indikator_kinerja",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1792660000000,
+      "tag": "0016_rencana_aksi_backfill_indikator_kinerja",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792664000000,
+      "tag": "0017_pk_usulan_program",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792668000000,
+      "tag": "0018_pk_usulan_strategis",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792672000000,
+      "tag": "0019_renstra_sasaran_kode_dot_repair",
+      "breakpoints": true
     }
   ]
 }
