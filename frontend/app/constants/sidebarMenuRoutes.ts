@@ -8,12 +8,18 @@ export const SIDEBAR_MENU_ROUTES = {
   cascading: '/cascading',
   masterUnitKerja: '/master-unit-kerja',
   masterUser: '/master-user',
+  kelolaPeriode: '/kelola-periode',
   masterVisiMisiTujuan: '/master-visi-misi-tujuan',
   masterSasaranStrategis: '/master-sasaran-strategis',
   masterSasaranProgram: '/master-sasaran-program',
   masterSasaranKegiatan: '/master-sasaran-kegiatan',
   masterIndikatorKinerja: '/indikator-kinerja',
+  /** Master data — referensi rencana aksi (CRUD induk). */
+  masterRencanaAksi: '/rencana-aksi',
+  /** @deprecated gunakan masterRencanaAksi — alias sementara */
   rencanaAksi: '/rencana-aksi',
+  /** Perencanaan Renstra — bukan master, bukan pemantauan. */
+  perencanaanRencanaAksi: '/perencanaan/rencana-aksi',
   pemantauanSasaranStrategis: '/pemantauan-kinerja/sasaran-strategis',
   pemantauanPerjanjianKinerja: '/pemantauan-kinerja/perjanjian-kinerja',
   pemantauanSasaranProgram: '/pemantauan-kinerja/sasaran-program',
@@ -23,4 +29,18 @@ export const SIDEBAR_MENU_ROUTES = {
   laporanSasaranProgram: '/laporan/sasaran-program',
   laporanRencanaAksi: '/laporan/rencana-aksi',
   laporanKinerjaTriwulan: '/laporan/kinerja-triwulan',
+  laporanKinerjaTahunan: '/laporan/kinerja-tahunan',
+  changePassword: '/ubah-password',
+  /** @deprecated alias — gunakan verifikatorVerifikasiUsulanStrategis */
+  verifikatorVerifikasiUsulanTargetPk: '/verifikasi-usulan-target-pk',
+  verifikatorVerifikasiUsulanStrategis: '/verifikasi-usulan/strategis',
+  verifikatorVerifikasiUsulanProgram: '/verifikasi-usulan/program',
+  verifikatorVerifikasiUsulanKegiatan: '/verifikasi-usulan/kegiatan',
+  verifikatorVerifikasiUsulanRencanaAksi: '/verifikasi-usulan/rencana-aksi',
+  /** @deprecated — gunakan verifikatorVerifikasiLaporanStrategis */
+  verifikatorVerifikasiLaporan: '/verifikasi-laporan',
+  verifikatorVerifikasiLaporanStrategis: '/verifikasi-laporan/strategis',
+  verifikatorVerifikasiLaporanProgram: '/verifikasi-laporan/program',
+  verifikatorVerifikasiLaporanKegiatan: '/verifikasi-laporan/kegiatan',
+  verifikatorVerifikasiLaporanRencanaAksi: '/verifikasi-laporan/rencana-aksi',
 } as const;
