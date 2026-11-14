@@ -44,12 +44,30 @@ public class IndikatorKinerjaService {
         if (parentCode == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Parent Sasaran Kegiatan tidak ditemukan");
         }
-        int nextOrder = repository.findMaxOrder(skId) + 1;
-        String generatedCode = "IKU-" + parentCode.replaceFirst("^SK-", "") + "."
-                + String.format("%02d", nextOrder);
-        IndikatorKinerja created = repository.create(skId, nextOrder, generatedCode,
-                body.path("nama_iku").asText(), nullableText(body, "satuan"), nullableText(body, "target"),
-                nullableText(body, "realisasi"));
+        String sumber = resolveSumber(body);
+        String namaIku = body.path("nama_iku").asText();
+        String satuan = nullableText(body, "satuan");
+        IndikatorKinerja created;
+        if ("usulan_unit".equals(sumber)) {
+            var recycledId = repository.findRecyclableUsulanUnitId(skId);
+            if (recycledId.isPresent()) {
+                created = repository.reactivateUsulanUnit(recycledId.get(), namaIku, satuan)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                                "Slot indikator usulan tidak dapat dipakai ulang."));
+            } else {
+                int nextOrder = repository.findMaxOrder(skId) + 1;
+                int skSeq = id.go.sireva.common.RenstraKodeStandar.parseSasaranSequence("SK", parentCode).orElse(1);
+                String generatedCode = id.go.sireva.common.RenstraKodeStandar.indikator("SK", skSeq, nextOrder);
+                created = repository.create(skId, nextOrder, generatedCode, namaIku, satuan,
+                        nullableText(body, "target"), nullableText(body, "realisasi"), sumber);
+            }
+        } else {
+            int nextOrder = repository.findMaxOrder(skId) + 1;
+            int skSeq = id.go.sireva.common.RenstraKodeStandar.parseSasaranSequence("SK", parentCode).orElse(1);
+            String generatedCode = id.go.sireva.common.RenstraKodeStandar.indikator("SK", skSeq, nextOrder);
+            created = repository.create(skId, nextOrder, generatedCode, namaIku, satuan,
+                    nullableText(body, "target"), nullableText(body, "realisasi"), sumber);
+        }
 
         return Map.of("success", true, "message", "Data berhasil ditambahkan",
                 "data", Map.of("id", created.id(), "kode", created.kodeIku(), "nama", created.namaIku()));
@@ -90,10 +108,71 @@ public class IndikatorKinerjaService {
 
     @Transactional
     public Map<String, Object> delete(Long id) {
+        IndikatorKinerja row = repository.findActiveById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Data tidak ditemukan"));
+        String sumber = row.sumber() == null ? "renstra" : row.sumber();
+        if (!"usulan_unit".equals(sumber) || repository.hasKegiatanRenstraTargets(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Indikator Renstra tidak dapat dihapus. Keluarkan hanya usulan perencanaan (hapus dari daftar unit).");
+        }
         if (!repository.softDelete(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Data tidak ditemukan");
         }
         return Map.of("success", true, "message", "Data berhasil dihapus");
+    }
+
+    /**
+     * Hapus indikator usulan unit yang terlanjur masuk master sebelum verifikator setuju.
+     * Indikator Renstra tidak disentuh (mengembalikan false).
+     */
+    @Transactional
+    public boolean tryDeletePrematureUsulanUnit(long id) {
+        IndikatorKinerja row = repository.findActiveById(id).orElse(null);
+        if (row == null) {
+            return false;
+        }
+        String sumber = row.sumber() == null ? "renstra" : row.sumber();
+        if (!"usulan_unit".equals(sumber) || repository.hasKegiatanRenstraTargets(id)) {
+            return false;
+        }
+        return repository.softDelete(id);
+    }
+
+    /** Materialisasi indikator usulan unit setelah verifikator menyetujui PK. */
+    @Transactional
+    public IndikatorKinerja createUsulanUnitApproved(int skId, String namaIku, String satuan) {
+        if (namaIku == null || namaIku.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "nama_iku wajib diisi");
+        }
+        String parentCode = repository.lockParentCode(skId);
+        if (parentCode == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Parent Sasaran Kegiatan tidak ditemukan");
+        }
+        String nama = namaIku.trim();
+        String sat = satuan == null || satuan.isBlank() ? null : satuan.trim();
+        IndikatorKinerja created;
+        var recycledId = repository.findRecyclableUsulanUnitId(skId);
+        if (recycledId.isPresent()) {
+            created = repository.reactivateUsulanUnit(recycledId.get(), nama, sat)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Slot indikator usulan tidak dapat dipakai ulang."));
+        } else {
+            int nextOrder = repository.findMaxOrder(skId) + 1;
+            int skSeq = id.go.sireva.common.RenstraKodeStandar.parseSasaranSequence("SK", parentCode).orElse(1);
+            String generatedCode = id.go.sireva.common.RenstraKodeStandar.indikator("SK", skSeq, nextOrder);
+            created = repository.create(skId, nextOrder, generatedCode, nama, sat, null, null, "usulan_unit");
+        }
+        return created;
+    }
+
+    private static String resolveSumber(JsonNode body) {
+        if (body.hasNonNull("sumber")) {
+            String s = body.path("sumber").asText().trim();
+            if ("usulan_unit".equals(s)) {
+                return "usulan_unit";
+            }
+        }
+        return "renstra";
     }
 
     private String nullableText(JsonNode body, String field) {

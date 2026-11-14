@@ -50,12 +50,32 @@ public class IndikatorProgramService {
         return repository.delete(body.path("id").asLong());
     }
 
+    /** Materialisasi indikator usulan unit setelah verifikator menyetujui PK program. */
+    @Transactional
+    public IndikatorProgram createUsulanUnitApproved(int spId, String nama, String satuan) {
+        if (nama == null || nama.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "nama wajib diisi");
+        }
+        String kode = repository.nextIndikatorKodeForSasaran(spId);
+        String sat = satuan == null || satuan.isBlank() ? null : satuan.trim();
+        var created = repository.createBatch(
+                List.of(new IndikatorProgramRequest(null, spId, kode, nama.trim(), sat, null, null)));
+        if (created.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Gagal membuat indikator program.");
+        }
+        return created.get(0);
+    }
+
     private IndikatorProgramRequest toRequest(JsonNode row) {
         JsonNode sasaranId = row.has("sasaranProgramId") ? row.get("sasaranProgramId") : row.get("sasaran_program_id");
+        Integer spId = sasaranId == null || sasaranId.isNull() ? null : sasaranId.asInt();
+        String kode = text(row, "kode");
+        if ((kode == null || kode.isBlank()) && spId != null) {
+            kode = repository.nextIndikatorKodeForSasaran(spId);
+        }
         return new IndikatorProgramRequest(
                 row.hasNonNull("id") ? row.path("id").asLong() : null,
-                sasaranId == null || sasaranId.isNull() ? null : sasaranId.asInt(),
-                text(row, "kode"), text(row, "nama"), text(row, "satuan"), text(row, "deskripsi"), text(row, "formula"));
+                spId, kode, text(row, "nama"), text(row, "satuan"), text(row, "deskripsi"), text(row, "formula"));
     }
 
     private String text(JsonNode row, String field) {

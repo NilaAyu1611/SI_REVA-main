@@ -78,6 +78,55 @@ public class IndikatorProgramRepository {
                 """.formatted(assignments), ROW_MAPPER, parameters.toArray());
     }
 
+    public int nextIkspSequenceForSasaran(int sasaranProgramId) {
+        return nextIndikatorSuffixForSasaran(sasaranProgramId);
+    }
+
+    public Optional<String> findKodeSpBySasaranId(int sasaranProgramId) {
+        return jdbcTemplate.query("""
+                SELECT kode_sp FROM sireva.sasaran_program
+                WHERE id = ? AND deleted_at IS NULL
+                """, (rs, rowNum) -> rs.getString("kode_sp"), sasaranProgramId).stream()
+                .filter(k -> k != null && !k.isBlank())
+                .findFirst();
+    }
+
+    public int nextIndikatorSuffixForSasaran(int sasaranProgramId) {
+        Optional<String> kodeSp = findKodeSpBySasaranId(sasaranProgramId);
+        int spSeq = 1;
+        if (kodeSp.isPresent()) {
+            var parsed = SasaranProgramIndikatorCodeHelper.parseSpSasaranSequence(kodeSp.get());
+            if (parsed.isPresent()) {
+                spSeq = parsed.getAsInt();
+            }
+        }
+        List<String> kodes = jdbcTemplate.query("""
+                SELECT kode FROM sireva.indikator_program
+                WHERE sasaran_program_id = ? AND kode IS NOT NULL AND trim(kode) <> ''
+                """, (rs, rowNum) -> rs.getString("kode"), sasaranProgramId);
+        int max = 0;
+        for (String kode : kodes) {
+            var suffix = SasaranProgramIndikatorCodeHelper.parseIndikatorSuffix(kode, spSeq);
+            if (suffix.isPresent()) {
+                max = Math.max(max, suffix.getAsInt());
+            }
+        }
+        return max + 1;
+    }
+
+    public String nextIndikatorKodeForSasaran(int sasaranProgramId) {
+        Optional<String> kodeSp = findKodeSpBySasaranId(sasaranProgramId);
+        int spSeq = 1;
+        if (kodeSp.isPresent()) {
+            var parsed = SasaranProgramIndikatorCodeHelper.parseSpSasaranSequence(kodeSp.get());
+            if (parsed.isPresent()) {
+                spSeq = parsed.getAsInt();
+            }
+        }
+        int suffix = nextIndikatorSuffixForSasaran(sasaranProgramId);
+        return SasaranProgramIndikatorCodeHelper.indikatorKode(spSeq, suffix);
+    }
+
     public List<IndikatorProgram> delete(Long id) {
         return jdbcTemplate.query("""
                 DELETE FROM sireva.indikator_program WHERE id = ?

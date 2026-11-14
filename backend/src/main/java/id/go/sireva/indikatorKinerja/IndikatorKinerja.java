@@ -13,6 +13,7 @@ public record IndikatorKinerja(
         String satuan,
         String target,
         String realisasi,
+        String sumber,
         Boolean isActive,
         LocalDateTime deletedAt,
         LocalDateTime createdAt,
