@@ -30,12 +30,12 @@ class UnitKerjaServiceTest {
 
     @Test
     void findAllDeduplicatesByNameAndKeepsFirstRow() {
-        UnitKerja first = unit(1L, "Unit A", null);
-        when(repository.findAll()).thenReturn(List.of(first, unit(2L, "Unit A", null), unit(3L, "Unit B", null)));
+        UnitKerja first = unit(1L, "Unit A", null, null);
+        when(repository.findAll()).thenReturn(List.of(first, unit(2L, "Unit A", null, null), unit(3L, "Unit B", null, null)));
 
         List<UnitKerja> result = service.findAll();
 
-        assertEquals(List.of(first, unit(3L, "Unit B", null)), result);
+        assertEquals(List.of(first, unit(3L, "Unit B", null, null)), result);
     }
 
     @Test
@@ -47,8 +47,18 @@ class UnitKerjaServiceTest {
     }
 
     @Test
+    void saveRejectsSameLevelParent() {
+        when(repository.findById(10L)).thenReturn(Optional.of(unit(10L, "Direktorat", 2, null)));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.save(new SaveUnitKerjaRequest(null, "Test", 2, 10)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+    }
+
+    @Test
     void saveWithIdUpdatesExistingUnit() {
-        UnitKerja updated = unit(7L, "Unit Baru", null);
+        UnitKerja updated = unit(7L, "Unit Baru", null, null);
         SaveUnitKerjaRequest request = new SaveUnitKerjaRequest(7L, " Unit Baru ", null, null);
         when(repository.update(7L, request)).thenReturn(Optional.of(updated));
 
@@ -58,8 +68,8 @@ class UnitKerjaServiceTest {
 
     @Test
     void organizationTreeNestsUnitsUnderTheirParent() {
-        UnitKerja parent = unit(1L, "Pusat", null);
-        UnitKerja child = unit(2L, "Cabang", 1);
+        UnitKerja parent = unit(1L, "Pusat", null, null);
+        UnitKerja child = unit(2L, "Cabang", null, 1);
         when(repository.findAllForOrganization()).thenReturn(List.of(parent, child));
 
         List<UnitKerjaService.OrgNode> roots = service.organizationTree();
@@ -70,7 +80,7 @@ class UnitKerjaServiceTest {
         assertEquals(2L, roots.get(0).children().get(0).id());
     }
 
-    private UnitKerja unit(Long id, String name, Integer parentId) {
-        return new UnitKerja(id, name, null, parentId, null, null);
+    private UnitKerja unit(Long id, String name, Integer level, Integer parentId) {
+        return new UnitKerja(id, name, level, parentId, null, null, null, null);
     }
 }
