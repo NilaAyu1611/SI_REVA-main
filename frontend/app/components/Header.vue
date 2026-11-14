@@ -19,8 +19,9 @@
 
     <div class="flex-1" />
 
-    <!-- Right: Notif & User -->
+    <!-- Right: Periode Renstra, Notif & User -->
     <div class="flex items-center gap-3 min-w-55 justify-end">
+      <RenstraPeriodeSwitcher class="hidden sm:flex" />
       <button class="relative p-2 rounded-full hover:bg-blue-800 transition-colors mr-2">
         <!-- Heroicons Bell -->
         <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.5">
@@ -57,7 +58,7 @@
           </div>
           <div class="p-2 flex flex-col gap-1">
             <NuxtLink
-              to="/ubah-password"
+              :to="ubahPasswordPath"
               class="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-900 transition-colors"
               @click="isDropdownOpen = false"
             >
@@ -82,6 +83,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useAuthUser } from '@/composables/useAuthUser';
+import { resolveRoleSlug } from '@/utils/roles';
 import {
   IconChevronDown,
   IconLogout,
@@ -89,6 +91,7 @@ import {
   IconCalendarStats,
   IconMail
 } from '@tabler/icons-vue';
+import RenstraPeriodeSwitcher from '@/components/RenstraPeriodeSwitcher.vue';
 
 const isDropdownOpen = ref(false);
 const dropdownRef = ref(null);
@@ -98,6 +101,11 @@ const user = computed(() => ({
   username: authUser.value?.username || authUser.value?.alias || 'User',
   unit: authUser.value?.unit_kerja || 'Unit Kerja',
 }));
+
+const ubahPasswordPath = computed(() => {
+  const role = resolveRoleSlug(authUser.value);
+  return `/${role}/ubah-password`;
+});
 
 const iconMap = {
   IconChevronDown,
