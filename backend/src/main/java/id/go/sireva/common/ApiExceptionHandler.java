@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,10 +23,69 @@ public class ApiExceptionHandler {
         return body(HttpStatus.valueOf(exception.getStatusCode().value()), exception.getReason());
     }
 
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<Map<String, Object>> handleDataAccess(DataAccessException exception) {
+        LOGGER.error("Database access failed", exception);
+        return body(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Database tidak siap. Pastikan PostgreSQL jalan, jalankan npm run db:migrate dan npm run db:seed-dev, lalu restart backend.");
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleIntegrity(DataIntegrityViolationException exception) {
-        LOGGER.warn("Data integrity violation: {}", exception.getMostSpecificCause().getMessage());
-        return body(HttpStatus.CONFLICT, "Data tidak valid atau masih digunakan oleh data lain.");
+        String detail = fullMessageChain(exception);
+        LOGGER.warn("Data integrity violation: {}", detail);
+        return body(HttpStatus.CONFLICT, humanizeIntegrityMessage(detail));
+    }
+
+    private static String fullMessageChain(Throwable exception) {
+        StringBuilder chain = new StringBuilder();
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current.getMessage() != null && !current.getMessage().isBlank()) {
+                if (chain.length() > 0) {
+                    chain.append(' ');
+                }
+                chain.append(current.getMessage());
+            }
+        }
+        return chain.toString();
+    }
+
+    private static String humanizeIntegrityMessage(String detail) {
+        if (detail == null || detail.isBlank()) {
+            return "Data tidak valid atau masih digunakan oleh data lain.";
+        }
+        String lower = detail.toLowerCase();
+        if (lower.contains("sasaran_strategis_tahun_nomor_urut")) {
+            return "Nomor urut internal sasaran bentrok (biasanya data uji lama). "
+                    + "Coba simpan lagi — sistem akan memilih slot kosong; "
+                    + "jika masih gagal, minta admin bersihkan baris SS soft-delete di database.";
+        }
+        if (lower.contains("sasaran_strategis_tahun_kode_ss")
+                || (lower.contains("kode_ss") && lower.contains("already exists"))) {
+            return "Kode SS.03 (atau kode yang sama) masih ada di database, termasuk data yang pernah dihapus (soft-delete). "
+                    + "Hapus permanen sasaran uji di menu master, atau gunakan menu Edit pada kode tersebut.";
+        }
+        if (lower.contains("indikator_id") && lower.contains("target")) {
+            return "Target indikator bentrok. Muat ulang halaman lalu simpan lagi.";
+        }
+        if (lower.contains("foreign key") || lower.contains("violates foreign key")) {
+            return "Data masih terhubung ke record lain. Hapus atau pindahkan data turunan terlebih dahulu.";
+        }
+        if (lower.contains("indikator_kinerja_sk_id_kode_iku")
+                || lower.contains("indikator_kinerja_sk_id_nomor_urut")) {
+            return "Indikator kegiatan (SK.xx.xx) bentrok dengan data lama. Muat ulang halaman; "
+                    + "jika percobaan simpan sebelumnya gagal, hapus baris indikator kosong dari daftar master lalu coba lagi.";
+        }
+        if (lower.contains("sasaran_program_ss_id_kode_sp")
+                || lower.contains("sasaran_program_ss_id_nomor_urut")) {
+            return "Sasaran program bentrok dengan data lama (termasuk yang pernah dihapus). "
+                    + "Muat ulang halaman lalu simpan lagi; sistem akan memilih nomor SP berikutnya.";
+        }
+        if (lower.contains("unique") || lower.contains("duplicate key")) {
+            return "Data duplikat: kode atau kombinasi field sudah ada. Periksa kode SS/IKSS atau gunakan Edit.";
+        }
+        return "Data tidak valid atau masih digunakan oleh data lain.";
     }
 
     private ResponseEntity<Map<String, Object>> body(HttpStatus status, String message) {
