@@ -1,5 +1,6 @@
 package id.go.sireva.targetstrategis;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -43,15 +44,28 @@ public class TargetIndikatorStrategisController {
     public List<TargetIndikatorStrategis> save(@RequestBody JsonNode body) {
         int indicatorId = requiredInt(body, "indikatorId");
         int year = requiredInt(body, "tahun");
-        String target = body.hasNonNull("target") ? body.path("target").asText() : null;
+        BigDecimal target = parseTarget(body);
+        var rowMapper = (org.springframework.jdbc.core.RowMapper<TargetIndikatorStrategis>) (result, rowNumber) ->
+                new TargetIndikatorStrategis(result.getLong("id"), result.getInt("indikator_id"),
+                        result.getInt("tahun"), result.getBigDecimal("target"));
+
+        List<Long> existing = jdbcTemplate.query("""
+                SELECT id FROM sireva.target_indikator_strategis
+                WHERE indikator_id = ? AND tahun = ?
+                ORDER BY id
+                LIMIT 1
+                """, (result, rowNumber) -> result.getLong("id"), indicatorId, year);
+        if (!existing.isEmpty()) {
+            return jdbcTemplate.query("""
+                    UPDATE sireva.target_indikator_strategis SET target = ? WHERE id = ?
+                    RETURNING id, indikator_id, tahun, target
+                    """, rowMapper, target, existing.get(0));
+        }
         return jdbcTemplate.query("""
                 INSERT INTO sireva.target_indikator_strategis (indikator_id, tahun, target)
                 VALUES (?, ?, ?)
-                ON CONFLICT (indikator_id, tahun) DO UPDATE SET target = EXCLUDED.target
                 RETURNING id, indikator_id, tahun, target
-                """, (result, rowNumber) -> new TargetIndikatorStrategis(result.getLong("id"),
-                result.getInt("indikator_id"), result.getInt("tahun"), result.getBigDecimal("target")),
-                indicatorId, year, target);
+                """, rowMapper, indicatorId, year, target);
     }
 
     @PutMapping
@@ -62,8 +76,7 @@ public class TargetIndikatorStrategisController {
                 RETURNING id, indikator_id, tahun, target
                 """, (result, rowNumber) -> new TargetIndikatorStrategis(result.getLong("id"),
                 result.getInt("indikator_id"), result.getInt("tahun"), result.getBigDecimal("target")),
-                body.path("indikatorId").asInt(), body.path("tahun").asInt(),
-                body.hasNonNull("target") ? body.path("target").asText() : null, id);
+                body.path("indikatorId").asInt(), body.path("tahun").asInt(), parseTarget(body), id);
     }
 
     @DeleteMapping
@@ -86,5 +99,27 @@ public class TargetIndikatorStrategisController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID is required");
         }
         return body.path(field).asLong();
+    }
+
+    /** Kolom target numeric; string kosong dianggap null (bukan error SQL). */
+    private BigDecimal parseTarget(JsonNode body) {
+        if (!body.has("target") || body.path("target").isNull()) {
+            return null;
+        }
+        JsonNode node = body.path("target");
+        if (node.isNumber()) {
+            return node.decimalValue();
+        }
+        String raw = node.asText(null);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().replace(',', '.');
+        try {
+            return new BigDecimal(normalized);
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Nilai target tidak valid: " + raw.trim());
+        }
     }
 }

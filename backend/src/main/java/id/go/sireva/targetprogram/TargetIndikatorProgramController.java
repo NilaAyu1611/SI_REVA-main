@@ -1,5 +1,6 @@
 package id.go.sireva.targetprogram;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,50 +25,91 @@ public class TargetIndikatorProgramController {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    private static final org.springframework.jdbc.core.RowMapper<TargetIndikatorProgram> ROW_MAPPER =
+            (result, rowNumber) -> new TargetIndikatorProgram(result.getLong("id"),
+                    result.getInt("indikator_id"), result.getInt("tahun"), result.getBigDecimal("target"));
+
     @GetMapping
     public List<TargetIndikatorProgram> find(@RequestParam(required = false) Integer indikatorId) {
         String sql = "SELECT id, indikator_id, tahun, target FROM sireva.target_indikator_program"
                 + (indikatorId == null ? "" : " WHERE indikator_id = ?");
-        var mapper = (org.springframework.jdbc.core.RowMapper<TargetIndikatorProgram>) (result, rowNumber) -> {
-            int indicator = result.getInt("indikator_id");
-            Integer nullableIndicator = result.wasNull() ? null : indicator;
-            int year = result.getInt("tahun");
-            Integer nullableYear = result.wasNull() ? null : year;
-            return new TargetIndikatorProgram(result.getLong("id"), nullableIndicator, nullableYear,
-                    result.getBigDecimal("target"));
-        };
-        return indikatorId == null ? jdbcTemplate.query(sql, mapper) : jdbcTemplate.query(sql, mapper, indikatorId);
+        return indikatorId == null ? jdbcTemplate.query(sql, ROW_MAPPER)
+                : jdbcTemplate.query(sql, ROW_MAPPER, indikatorId);
     }
 
     @PostMapping
     public List<TargetIndikatorProgram> create(@RequestBody JsonNode body) {
+        int indicatorId = requiredInt(body, "indikatorId");
+        int year = requiredInt(body, "tahun");
+        BigDecimal target = parseTarget(body);
+
+        List<Long> existing = jdbcTemplate.query("""
+                SELECT id FROM sireva.target_indikator_program
+                WHERE indikator_id = ? AND tahun = ?
+                ORDER BY id
+                LIMIT 1
+                """, (result, rowNumber) -> result.getLong("id"), indicatorId, year);
+        if (!existing.isEmpty()) {
+            return jdbcTemplate.query("""
+                    UPDATE sireva.target_indikator_program SET target = ? WHERE id = ?
+                    RETURNING id, indikator_id, tahun, target
+                    """, ROW_MAPPER, target, existing.get(0));
+        }
         return jdbcTemplate.query("""
                 INSERT INTO sireva.target_indikator_program (indikator_id, tahun, target)
-                VALUES (?, ?, ?) RETURNING id, indikator_id, tahun, target
-                """, (result, rowNumber) -> new TargetIndikatorProgram(result.getLong("id"),
-                result.getInt("indikator_id"), result.getInt("tahun"), result.getBigDecimal("target")),
-                body.path("indikatorId").asInt(), body.path("tahun").asInt(),
-                body.hasNonNull("target") ? body.path("target").asText() : null);
+                VALUES (?, ?, ?)
+                RETURNING id, indikator_id, tahun, target
+                """, ROW_MAPPER, indicatorId, year, target);
     }
 
     @PutMapping
     public List<TargetIndikatorProgram> update(@RequestBody JsonNode body) {
-        if (!body.hasNonNull("id")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID is required");
+        if (!body.hasNonNull("id")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID is required");
+        }
         return jdbcTemplate.query("""
                 UPDATE sireva.target_indikator_program SET indikator_id = ?, tahun = ?, target = ? WHERE id = ?
                 RETURNING id, indikator_id, tahun, target
-                """, (result, rowNumber) -> new TargetIndikatorProgram(result.getLong("id"),
-                result.getInt("indikator_id"), result.getInt("tahun"), result.getBigDecimal("target")),
-                body.path("indikatorId").asInt(), body.path("tahun").asInt(),
-                body.hasNonNull("target") ? body.path("target").asText() : null, body.path("id").asLong());
+                """, ROW_MAPPER, body.path("indikatorId").asInt(), body.path("tahun").asInt(),
+                parseTarget(body), body.path("id").asLong());
     }
 
     @DeleteMapping
     public List<TargetIndikatorProgram> delete(@RequestBody JsonNode body) {
-        if (!body.hasNonNull("id")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID is required");
-        return jdbcTemplate.query("DELETE FROM sireva.target_indikator_program WHERE id = ? RETURNING id, indikator_id, tahun, target",
-                (result, rowNumber) -> new TargetIndikatorProgram(result.getLong("id"),
-                        result.getInt("indikator_id"), result.getInt("tahun"), result.getBigDecimal("target")),
-                body.path("id").asLong());
+        if (!body.hasNonNull("id")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID is required");
+        }
+        return jdbcTemplate.query(
+                "DELETE FROM sireva.target_indikator_program WHERE id = ? RETURNING id, indikator_id, tahun, target",
+                ROW_MAPPER, body.path("id").asLong());
+    }
+
+    private int requiredInt(JsonNode body, String field) {
+        if (!body.hasNonNull(field) || !body.path(field).canConvertToInt()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " wajib diisi");
+        }
+        return body.path(field).asInt();
+    }
+
+    /** Kolom target numeric; string dari frontend dinormalisasi ke BigDecimal. */
+    private BigDecimal parseTarget(JsonNode body) {
+        if (!body.has("target") || body.path("target").isNull()) {
+            return null;
+        }
+        JsonNode node = body.path("target");
+        if (node.isNumber()) {
+            return node.decimalValue();
+        }
+        String raw = node.asText(null);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().replace(',', '.');
+        try {
+            return new BigDecimal(normalized);
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Nilai target tidak valid: " + raw.trim());
+        }
     }
 }

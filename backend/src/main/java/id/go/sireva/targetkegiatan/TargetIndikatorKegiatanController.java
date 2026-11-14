@@ -1,5 +1,6 @@
 package id.go.sireva.targetkegiatan;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.List;
 
@@ -15,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+
+import id.go.sireva.common.TargetNilaiParser;
 
 @RestController
 @RequestMapping("/api/target-indikator")
@@ -36,22 +39,37 @@ public class TargetIndikatorKegiatanController {
 
     @PostMapping
     public List<TargetIndikatorKegiatan> create(@RequestBody JsonNode body) {
+        int idIku = requiredInt(body, "idIku");
+        int tahun = requiredInt(body, "tahun");
+        BigDecimal targetNilai = TargetNilaiParser.fromJson(body, "targetNilai");
+        List<Long> existing = jdbcTemplate.query("""
+                SELECT id FROM sireva.target_indikator_kegiatan
+                WHERE id_iku = ? AND tahun = ?
+                ORDER BY id
+                LIMIT 1
+                """, (result, rowNumber) -> result.getLong("id"), idIku, tahun);
+        if (!existing.isEmpty()) {
+            return jdbcTemplate.query("""
+                    UPDATE sireva.target_indikator_kegiatan SET target_nilai = ? WHERE id = ?
+                    RETURNING id, id_iku, tahun, target_nilai, created_at
+                    """, this::map, targetNilai, existing.get(0));
+        }
         return jdbcTemplate.query("""
                 INSERT INTO sireva.target_indikator_kegiatan (id_iku, tahun, target_nilai, created_at)
                 VALUES (?, ?, ?, CURRENT_TIMESTAMP)
                 RETURNING id, id_iku, tahun, target_nilai, created_at
-                """, this::map, body.path("idIku").asInt(), body.path("tahun").asInt(),
-                body.hasNonNull("targetNilai") ? body.path("targetNilai").asText() : null);
+                """, this::map, idIku, tahun, targetNilai);
     }
 
     @PutMapping
     public List<TargetIndikatorKegiatan> update(@RequestBody JsonNode body) {
         if (!body.hasNonNull("id")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID is required");
+        BigDecimal targetNilai = TargetNilaiParser.fromJson(body, "targetNilai");
         return jdbcTemplate.query("""
                 UPDATE sireva.target_indikator_kegiatan SET id_iku = ?, tahun = ?, target_nilai = ? WHERE id = ?
                 RETURNING id, id_iku, tahun, target_nilai, created_at
-                """, this::map, body.path("idIku").asInt(), body.path("tahun").asInt(),
-                body.hasNonNull("targetNilai") ? body.path("targetNilai").asText() : null, body.path("id").asLong());
+                """, this::map, body.path("idIku").asInt(), body.path("tahun").asInt(), targetNilai,
+                body.path("id").asLong());
     }
 
     @DeleteMapping
@@ -66,6 +84,13 @@ public class TargetIndikatorKegiatanController {
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "ID atau (id_iku + tahun) wajib diisi untuk menghapus data");
+    }
+
+    private int requiredInt(JsonNode body, String field) {
+        if (!body.hasNonNull(field) || !body.path(field).canConvertToInt()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " wajib diisi");
+        }
+        return body.path(field).asInt();
     }
 
     private TargetIndikatorKegiatan map(java.sql.ResultSet result, int rowNumber) throws java.sql.SQLException {
