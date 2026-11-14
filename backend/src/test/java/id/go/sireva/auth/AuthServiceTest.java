@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 
 import id.go.sireva.user.StoredUser;
@@ -27,33 +28,63 @@ class AuthServiceTest {
     private UserRepository userRepository;
 
     @Mock
+    private UserAccessRepository userAccessRepository;
+
+    @Mock
     private PasswordEncoder passwordEncoder;
 
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, passwordEncoder);
+        authService = new AuthService(userRepository, userAccessRepository, passwordEncoder);
     }
 
     @Test
     void loginReturnsUserWithoutPasswordHashWhenCredentialsMatch() {
-        when(userRepository.findByUsername("alice")).thenReturn(Optional.of(user()));
+        when(userRepository.findAllByUsernameKey("alice")).thenReturn(java.util.List.of(user()));
         when(passwordEncoder.matches("secret", "password-hash")).thenReturn(true);
+        when(userAccessRepository.findRoleAssignmentsByUserId(1L)).thenReturn(List.of());
+        when(userAccessRepository.findPermissionsByUserId(1L)).thenReturn(List.of());
 
         LoginResponse response = authService.login(new LoginRequest("alice", "secret"));
 
         assertTrue(response.success());
         assertEquals("alice", response.user().username());
         assertEquals("Alice", response.user().alias());
+        assertEquals("user_admin", response.user().roleKode());
         assertFalse(Arrays.stream(response.user().getClass().getRecordComponents())
-                .anyMatch(component -> component.getName().toLowerCase().contains("password")));
+                .anyMatch(component -> {
+                    String name = component.getName().toLowerCase();
+                    return name.contains("password") && !name.equals("mustchangepassword");
+                }));
         verify(passwordEncoder).matches("secret", "password-hash");
     }
 
     @Test
+    void loginPrefersUserRolesOverLegacyFields() {
+        when(userRepository.findAllByUsernameKey("alice")).thenReturn(java.util.List.of(user()));
+        when(passwordEncoder.matches("secret", "password-hash")).thenReturn(true);
+        when(userAccessRepository.findRoleAssignmentsByUserId(1L)).thenReturn(List.of(
+                new UserRoleAssignment(5, "verifikator", "Verifikator", 10, "Biro Perencanaan dan Keuangan",
+                        "BIRO_RENKEU", 2)));
+        when(userAccessRepository.findPermissionsByUserId(1L)).thenReturn(List.of(
+                new UserPermissionGrant("dashboard.view", "dashboard", "VIEW_ONLY", "ALL_UNITS", null)));
+
+        LoginResponse response = authService.login(new LoginRequest("alice", "secret"));
+
+        assertTrue(response.success());
+        assertEquals("verifikator", response.user().roleKode());
+        assertEquals(5, response.user().roleId());
+        assertEquals(10, response.user().unitKerjaId());
+        assertEquals("Biro Perencanaan dan Keuangan", response.user().unitKerja());
+        assertEquals(1, response.user().roles().size());
+        assertEquals(1, response.user().permissions().size());
+    }
+
+    @Test
     void loginFailsWhenPasswordDoesNotMatch() {
-        when(userRepository.findByUsername("alice")).thenReturn(Optional.of(user()));
+        when(userRepository.findAllByUsernameKey("alice")).thenReturn(java.util.List.of(user()));
         when(passwordEncoder.matches("wrong", "password-hash")).thenReturn(false);
 
         LoginResponse response = authService.login(new LoginRequest("alice", "wrong"));
@@ -64,7 +95,7 @@ class AuthServiceTest {
 
     @Test
     void loginFailsWhenUserDoesNotExist() {
-        when(userRepository.findByUsername("missing")).thenReturn(Optional.empty());
+        when(userRepository.findAllByUsernameKey("missing")).thenReturn(List.of());
 
         LoginResponse response = authService.login(new LoginRequest("missing", "secret"));
 
@@ -73,7 +104,7 @@ class AuthServiceTest {
     }
 
     private StoredUser user() {
-        return new StoredUser(1L, "alice", "password-hash", "Alice", "Unit A", 2, "admin",
+        return new StoredUser(1L, "alice", "password-hash", null, "Alice", "Unit A", null, 2, "admin", true, false,
                 LocalDateTime.of(2026, 1, 1, 0, 0));
     }
 }
