@@ -1,6 +1,7 @@
 package id.go.sireva.indikatorstrategis;
 
 import java.util.List;
+import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,6 +25,12 @@ public class IndikatorStrategisController {
     @GetMapping
     public List<IndikatorStrategis> find(@RequestParam(required = false) Integer sasaranStrategisId) {
         return service.find(sasaranStrategisId);
+    }
+
+    /** Kode IKSS berikutnya menurut database (max + 1) untuk satu sasaran_strategis_id. */
+    @GetMapping("/next-kode")
+    public Map<String, String> nextKode(@RequestParam("sasaranStrategisId") int sasaranStrategisId) {
+        return service.nextKode(sasaranStrategisId);
     }
 
     @PostMapping
