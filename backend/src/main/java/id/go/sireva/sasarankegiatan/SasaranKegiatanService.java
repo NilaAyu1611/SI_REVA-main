@@ -47,7 +47,7 @@ public class SasaranKegiatanService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Parent Sasaran Program tidak ditemukan");
         }
         int order = repository.maxOrderForParent(parentId) + 1;
-        String code = "SK-" + parentCode.replaceFirst("^SP-", "") + "." + String.format("%02d", order);
+        String code = id.go.sireva.common.RenstraKodeStandar.sasaran("SK", order);
         SasaranKegiatan created = repository.create(parentId, order, code, body.path("nama_sk").asText(),
                 nullableText(body, "pengampu"), nullableText(body, "instansi_terkait"));
         return Map.of("success", true, "message", "Data berhasil ditambahkan",
