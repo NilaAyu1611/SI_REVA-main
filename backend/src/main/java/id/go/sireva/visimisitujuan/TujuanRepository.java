@@ -23,8 +23,23 @@ public class TujuanRepository {
     }
 
     public List<Tujuan> find(Long id) {
-        String sql = "SELECT " + COLUMNS + " FROM sireva.tujuan" + (id == null ? "" : " WHERE id = ?");
+        String sql = "SELECT " + COLUMNS + " FROM sireva.tujuan" + (id == null ? " ORDER BY id" : " WHERE id = ?");
         return id == null ? jdbcTemplate.query(sql, ROW_MAPPER) : jdbcTemplate.query(sql, ROW_MAPPER, id);
+    }
+
+    public int countAll() {
+        Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM sireva.tujuan", Integer.class);
+        return count == null ? 0 : count;
+    }
+
+    public int sequenceForTujuanId(long tujuanId) {
+        List<Long> ids = jdbcTemplate.queryForList("SELECT id FROM sireva.tujuan ORDER BY id", Long.class);
+        for (int i = 0; i < ids.size(); i++) {
+            if (ids.get(i) == tujuanId) {
+                return i + 1;
+            }
+        }
+        return countAll() + 1;
     }
 
     public List<Tujuan> save(TujuanRequest request) {
