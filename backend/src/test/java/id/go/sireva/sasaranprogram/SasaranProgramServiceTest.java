@@ -47,25 +47,47 @@ class SasaranProgramServiceTest {
                 """);
         when(repository.lockParentCode(1L)).thenReturn("SS-02");
         when(repository.maxOrderForParent(1L)).thenReturn(3);
-        when(repository.create(1L, null, 4, "SP-02.04", "Program", "Unit", null))
-                .thenReturn(sasaran(6L, "SP-02.04"));
+        when(repository.usedOfficialSpNumbersForPengampu("Unit")).thenReturn(java.util.Set.of());
+        when(repository.usedSpNumbersForSs(1L)).thenReturn(java.util.Set.of());
+        when(repository.findUnitKerjaIdByName("Unit")).thenReturn(null);
+        when(repository.create(1L, null, 4, "SP.01", "Program", "Unit", null, null))
+                .thenReturn(sasaran(6L, "SP.01"));
 
         Map<String, Object> response = service.create(body);
 
         assertEquals(true, response.get("success"));
         verify(repository).lockParentCode(1L);
-        verify(repository).create(1L, null, 4, "SP-02.04", "Program", "Unit", null);
+        verify(repository).create(1L, null, 4, "SP.01", "Program", "Unit", null, null);
     }
 
     @Test
-    void createRejectsClientGeneratedCode() throws Exception {
+    void createRejectsInvalidKodeSpFormat() throws Exception {
         var body = objectMapper.readTree("""
                 {"ss_id":1,"nama_sp":"Program","kode_sp":"manual"}
                 """);
+        when(repository.lockParentCode(1L)).thenReturn("SS-01");
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> service.create(body));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+    }
+
+    @Test
+    void createAcceptsFreeKodeSpForSs() throws Exception {
+        var body = objectMapper.readTree("""
+                {"ss_id":1,"nama_sp":"Program","pengampu":"Unit","kode_sp":"SP.03"}
+                """);
+        when(repository.lockParentCode(1L)).thenReturn("SS-01");
+        when(repository.maxOrderForParent(1L)).thenReturn(0);
+        when(repository.kodeSpExistsForSs(1L, "SP.03")).thenReturn(false);
+        when(repository.findUnitKerjaIdByName("Unit")).thenReturn(null);
+        when(repository.create(1L, null, 1, "SP.03", "Program", "Unit", null, null))
+                .thenReturn(sasaran(7L, "SP.03"));
+
+        Map<String, Object> response = service.create(body);
+
+        assertEquals(true, response.get("success"));
+        verify(repository).create(1L, null, 1, "SP.03", "Program", "Unit", null, null);
     }
 
     @Test

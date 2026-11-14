@@ -47,13 +47,13 @@ class SasaranKegiatanServiceTest {
                 """);
         when(repository.lockParentCode(2L)).thenReturn("SP-01.03");
         when(repository.maxOrderForParent(2L)).thenReturn(1);
-        when(repository.create(2L, 2, "SK-01.03.02", "Kegiatan", "Unit", null))
-                .thenReturn(sasaran(3L, "SK-01.03.02"));
+        when(repository.create(2L, 2, "SK.02", "Kegiatan", "Unit", null))
+                .thenReturn(sasaran(3L, "SK.02"));
 
         Map<String, Object> response = service.create(body);
 
         assertEquals(true, response.get("success"));
-        verify(repository).create(2L, 2, "SK-01.03.02", "Kegiatan", "Unit", null);
+        verify(repository).create(2L, 2, "SK.02", "Kegiatan", "Unit", null);
     }
 
     @Test
@@ -67,7 +67,7 @@ class SasaranKegiatanServiceTest {
 
     @Test
     void deleteSoftDeletesIndicatorsBeforeParent() {
-        when(repository.findActiveById(3L)).thenReturn(Optional.of(sasaran(3L, "SK-01.03.02")));
+        when(repository.findActiveById(3L)).thenReturn(Optional.of(sasaran(3L, "SK.02")));
         when(repository.softDelete(3L)).thenReturn(true);
 
         Map<String, Object> response = service.delete(3L);

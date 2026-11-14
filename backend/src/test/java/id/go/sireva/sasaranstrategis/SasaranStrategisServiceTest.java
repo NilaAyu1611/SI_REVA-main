@@ -43,15 +43,19 @@ class SasaranStrategisServiceTest {
     @Test
     void createAcceptsSasaranTextAliasAndGeneratesCode() throws Exception {
         var body = objectMapper.readTree("{\"sasaranText\":\"Sasaran\",\"tahun\":\"2026\"}");
-        SasaranStrategis created = sasaran(4L, "SS-03", "Sasaran");
-        when(repository.maxOrderForYear("2026")).thenReturn(2);
-        when(repository.create("2026", 3, "SS-03", "Sasaran", null, null)).thenReturn(created);
+        SasaranStrategis created = sasaran(4L, "SS.03", "Sasaran");
+        when(repository.nextFreeSsSequence("2026")).thenReturn(3);
+        when(repository.nextFreeNomorUrut("2026")).thenReturn(4);
+        when(repository.findActiveIdByYearAndKode("2026", "SS.03")).thenReturn(Optional.empty());
+        when(repository.findSoftDeletedIdByYearAndKode("2026", "SS.03")).thenReturn(Optional.empty());
+        when(repository.findSoftDeletedIdByYearAndSsSequence("2026", 3)).thenReturn(Optional.empty());
+        when(repository.create("2026", 4, "SS.03", "Sasaran", null, null)).thenReturn(created);
 
         Map<String, Object> response = service.create(body);
 
         assertEquals(true, response.get("success"));
         verify(repository).lockYear("2026");
-        verify(repository).create("2026", 3, "SS-03", "Sasaran", null, null);
+        verify(repository).create("2026", 4, "SS.03", "Sasaran", null, null);
     }
 
     @Test
@@ -75,15 +79,16 @@ class SasaranStrategisServiceTest {
     }
 
     @Test
-    void deleteSoftDeletesWhenThereAreNoActiveChildren() {
+    void deleteHardDeletesWhenThereAreNoActiveChildrenOrIndicators() {
         when(repository.findActiveById(4L)).thenReturn(Optional.of(sasaran(4L, "SS-03", "Sasaran")));
+        when(repository.countIndikator(4L)).thenReturn(0);
         when(repository.countActiveChildren(4L)).thenReturn(0);
-        when(repository.softDelete(4L)).thenReturn(true);
+        when(repository.hardDeleteMaster(4L)).thenReturn(true);
 
         Map<String, Object> response = service.delete(4L);
 
         assertEquals(true, response.get("success"));
-        verify(repository).softDelete(4L);
+        verify(repository).hardDeleteMaster(4L);
     }
 
     private SasaranStrategis sasaran(Long id, String code, String name) {
