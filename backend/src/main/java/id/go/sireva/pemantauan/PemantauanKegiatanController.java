@@ -22,8 +22,9 @@ public class PemantauanKegiatanController {
     }
 
     @GetMapping
-    public Object find(@RequestParam(required = false) Long id) {
-        return service.find(id);
+    public Object find(@RequestParam(required = false) Long id,
+            @RequestParam(required = false) Integer tahun) {
+        return service.find(id, tahun);
     }
 
     @PostMapping

@@ -17,11 +17,12 @@ public class PemantauanKegiatanService {
         this.repository = repository;
     }
 
-    public Object find(Long id) {
+    public Object find(Long id, Integer tahun) {
+        int y = RenstraYears.clamp(tahun);
         if (id == null) {
-            return repository.findAll();
+            return repository.findAll(y);
         }
-        return repository.findById(id).orElse(null);
+        return repository.findById(id, y).orElse(null);
     }
 
     public Map<String, Object> create(JsonNode body) {
@@ -33,6 +34,10 @@ public class PemantauanKegiatanService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sasaranKegiatanId wajib diisi.");
         }
         long indikatorId = JsonValues.requireLong(body, "indikatorId", "indikatorId wajib diisi.");
+        if (!repository.indikatorMatchesSasaran(sasaranId, indikatorId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Indikator kegiatan tidak terhubung ke sasaran kegiatan yang dipilih.");
+        }
         return repository.insert(sasaranId, indikatorId, realisasi(body), JsonValues.decimal(body, "realisasiKik"),
                 analisaCapaian(body), analisaPermasalahan(body));
     }
