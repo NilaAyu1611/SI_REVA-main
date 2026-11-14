@@ -147,18 +147,14 @@ import { useToast } from "#imports";
 import { Button } from "@idds/vue";
 import { IconMail, IconLock } from "@tabler/icons-vue";
 import { useAuthUser } from "@/composables/useAuthUser";
-import { getRoleHomePath, resolveRoleSlug } from "@/utils/roles";
-import { useRoute, useRouter } from "vue-router";
+import { completeLoginSession, resolvePostLoginPath } from "@/utils/authPostLogin";
 
 definePageMeta({
   layout: false,
 });
 
 const toast = useToast();
-const { authUser, setAuthUser } = useAuthUser();
-const route = useRoute();
-const router = useRouter();
-
+const { authUser } = useAuthUser();
 const usernameOrEmail = ref("");
 const password = ref("");
 const loading = ref(false);
@@ -170,29 +166,6 @@ const errors = ref({
 });
 
 const usernameRegex = /^[a-zA-Z0-9_.-]{3,}$/;
-
-const resolveSlugFromUser = (user: any) => resolveRoleSlug(user);
-
-const getPostLoginPath = (user: any) =>
-  `/${resolveSlugFromUser(user)}${getRoleHomePath(resolveSlugFromUser(user))}`;
-
-const redirectToPostLoginPath = async (user: any) => {
-  const target = getPostLoginPath(user);
-
-  if (route.path !== target) {
-    try {
-      await router.push(target);
-    } catch (e) {
-      console.warn("Router push failed, fallback to navigateTo:", e);
-      await navigateTo(target, { replace: true });
-    }
-  }
-
-  // Last fallback if navigation still does not happen on client
-  if (process.client && window.location.pathname !== target) {
-    window.location.assign(target);
-  }
-};
 
 const isValid = computed(() => {
   if (usernameOrEmail.value && !usernameRegex.test(usernameOrEmail.value)) {
@@ -219,28 +192,17 @@ const handleLogin = async () => {
     const data = await $fetch<any>("/api/auth/login", {
       method: "POST",
       body: {
-        usernameOrEmail: usernameOrEmail.value,
+        usernameOrEmail: usernameOrEmail.value.trim(),
         password: password.value,
       },
     });
 
-    if (data.success) {
+    if (data.success && data.user?.id) {
       toast.success("Login berhasil!");
-      setAuthUser(data.user ?? null);
-
-      // Ensure cookie saved explicitly and log debug info
-      const cookie = useCookie("sireva_user", {
-        sameSite: "lax",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 7,
-      });
-      cookie.value = data.user ?? null;
-      console.log("DEBUG: /api/auth/login response ->", data);
-      console.log("DEBUG: authUser after setAuthUser ->", authUser.value);
-      console.log("DEBUG: cookie value ->", cookie.value);
-
-      // Redirect to role slug dashboard
-      await redirectToPostLoginPath(data.user);
+      await completeLoginSession(data.user);
+    } else if (data.success) {
+      toast.error("Login gagal", "Respons server tidak membawa data user.");
+      serverError.value = "Data user kosong";
     } else {
       toast.error(data.message || "Login gagal. Periksa kembali akun Anda.");
       serverError.value = data.message || "Login gagal";
@@ -257,9 +219,8 @@ const handleLogin = async () => {
 
 // Check if already logged in
 onMounted(() => {
-  console.log("DEBUG: onMounted authUser ->", authUser.value);
-  if (authUser.value) {
-    redirectToPostLoginPath(authUser.value);
+  if (authUser.value?.id) {
+    void completeLoginSession(authUser.value);
   }
 });
 </script>
