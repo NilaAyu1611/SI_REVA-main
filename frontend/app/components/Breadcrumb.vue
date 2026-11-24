@@ -51,6 +51,7 @@ const labelMap: Record<string, string> = {
   'master-unit-kerja': 'Master Unit Kerja',
   'master-user': 'Master User',
   'kelola-periode': 'Kelola Periode',
+  'kelola-kalender-triwulan': 'Kalender Triwulan',
   'master-visi-misi-tujuan': 'Master Visi, Misi, Tujuan',
 }
 

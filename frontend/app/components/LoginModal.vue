@@ -211,6 +211,7 @@ const handleLogin = async () => {
   try {
     const data = await $fetch<any>("/api/auth/login", {
       method: "POST",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
       body: {
         usernameOrEmail: usernameOrEmail.value.trim(),
         password: password.value,

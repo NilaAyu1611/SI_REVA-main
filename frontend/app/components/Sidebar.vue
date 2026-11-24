@@ -24,10 +24,14 @@
 
       <!-- Logout -->
       <div class="mt-8 shrink-0 pt-4 border-t border-white/5">
-        <NuxtLink to="/" @click="handleLogout" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/10 text-red-400 font-semibold text-sm hover:bg-red-500 hover:text-white transition-all duration-200 group">
+        <button
+          type="button"
+          class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/10 text-red-400 font-semibold text-sm hover:bg-red-500 hover:text-white transition-all duration-200 group"
+          @click="handleLogout"
+        >
           <IconLogout :size="18" :stroke="'2'" class="transition-transform group-hover:-translate-x-1" />
           Logout
-        </NuxtLink>
+        </button>
       </div>
     </div>
   </aside>
@@ -100,11 +104,10 @@ const activePath = computed(() => route.path);
 import SidebarMenuItem from './SidebarMenuItem.vue';
 import { useAuthUser } from '@/composables/useAuthUser';
 
-const { clearAuthUser } = useAuthUser();
+const { logout } = useAuthUser();
 
 function handleLogout() {
-  clearAuthUser();
-  navigateTo('/');
+  void logout();
 }
 </script>
 

@@ -22,17 +22,20 @@
     <!-- Right: Periode Renstra, Notif & User -->
     <div class="flex items-center gap-3 min-w-55 justify-end">
       <RenstraPeriodeSwitcher class="hidden sm:flex" />
-      <button class="relative p-2 rounded-full hover:bg-blue-800 transition-colors mr-2">
-        <!-- Heroicons Bell -->
-        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.5">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.243A2 2 0 0 1 12 19a2 2 0 0 1-2.857-1.757M6.5 8.75V8a5.5 5.5 0 1 1 11 0v.75c0 2.086.522 4.13 1.5 5.75H5c.978-1.62 1.5-3.664 1.5-5.75z" />
-        </svg>
-      </button>
+      <NotificationBell v-if="authUser?.id" class="mr-2" />
       <button class="relative p-2 rounded-full hover:bg-blue-800 transition-colors mr-2">
         <component :is="iconMap.IconMail" :size="20" :stroke="'2'" class="text-white" />
       </button>
 
-      <div class="relative" ref="dropdownRef">
+      <NuxtLink
+        v-if="!isAuthenticated"
+        to="/login"
+        class="text-sm font-semibold text-white hover:bg-blue-800/50 px-3 py-2 rounded-xl transition-colors"
+      >
+        Masuk
+      </NuxtLink>
+
+      <div v-else class="relative" ref="dropdownRef">
         <button 
           @click="isDropdownOpen = !isDropdownOpen"
           class="flex items-center gap-3 hover:bg-blue-800/50 p-1.5 pr-2 rounded-xl transition-all outline-none"
@@ -65,14 +68,14 @@
               <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 17v1m-6 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2Zm6-7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/><path d="M7 9V7a5 5 0 0 1 10 0v2"/></svg>
               Ubah Password
             </NuxtLink>
-            <NuxtLink 
-              to="/login" 
-              class="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors"
+            <button
+              type="button"
+              class="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors text-left"
               @click="handleLogout"
             >
               <component :is="iconMap.IconLogout" :size="18" :stroke="'2'" />
-              Logout 
-            </NuxtLink>
+              Logout
+            </button>
           </div>
         </div>
       </div>
@@ -92,15 +95,21 @@ import {
   IconMail
 } from '@tabler/icons-vue';
 import RenstraPeriodeSwitcher from '@/components/RenstraPeriodeSwitcher.vue';
+import NotificationBell from '@/components/NotificationBell.vue';
 
 const isDropdownOpen = ref(false);
 const dropdownRef = ref(null);
-const { authUser, clearAuthUser } = useAuthUser();
+const { authUser, logout } = useAuthUser();
 
-const user = computed(() => ({
-  username: authUser.value?.username || authUser.value?.alias || 'User',
-  unit: authUser.value?.unit_kerja || 'Unit Kerja',
-}));
+const isAuthenticated = computed(() => !!authUser.value?.id);
+
+const user = computed(() => {
+  if (!isAuthenticated.value) return null;
+  return {
+    username: authUser.value?.username || authUser.value?.alias || '-',
+    unit: authUser.value?.unit_kerja || '-',
+  };
+});
 
 const ubahPasswordPath = computed(() => {
   const role = resolveRoleSlug(authUser.value);
@@ -121,10 +130,9 @@ function handleClickOutside(event: MouseEvent) {
   }
 }
 
-function handleLogout() {
-  clearAuthUser();
+async function handleLogout() {
   isDropdownOpen.value = false;
-  navigateTo('/');
+  await logout();
 }
 
 onMounted(() => {
