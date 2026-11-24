@@ -91,7 +91,7 @@ function onCancel() {
 .master-confirm-root {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 3000;
   display: flex;
   align-items: center;
   justify-content: center;
