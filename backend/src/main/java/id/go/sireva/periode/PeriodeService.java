@@ -20,11 +20,29 @@ public class PeriodeService {
 
     public List<Periode> save(PeriodeRequest request) {
         validatePeriodeSpan(request);
+        validateNoOverlap(request);
         if (Boolean.TRUE.equals(request.isActive())) {
             repository.clearActiveFlag();
         }
-        var saved = request.id() == null ? repository.create(request) : repository.update(request);
+        boolean isCreate = request.id() == null;
+        var saved = isCreate ? repository.create(request) : repository.update(request);
+        saved.ifPresent(p -> {
+            if (isCreate && p.id() != null && p.tahunMulai() != null && p.tahunSelesai() != null) {
+                repository.seedTahunRowsForPeriode(p.id(), p.tahunMulai(), p.tahunSelesai());
+            }
+        });
         return saved.map(List::of).orElseGet(List::of);
+    }
+
+    private void validateNoOverlap(PeriodeRequest request) {
+        int start = request.tahunMulai();
+        int end = request.tahunSelesai();
+        if (repository.hasOverlappingSpan(start, end, request.id())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Rentang tahun bentrok dengan periode Renstra yang sudah ada. "
+                            + "Periode baru harus 5 tahun berturut-tanpa tumpang tindih "
+                            + "(mis. setelah 2025–2029 gunakan 2030–2034).");
+        }
     }
 
     private static void validatePeriodeSpan(PeriodeRequest request) {
