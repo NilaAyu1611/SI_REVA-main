@@ -126,12 +126,6 @@ public class IndikatorStrategisService {
         return sasaranId == null || sasaranId.isNull() ? null : sasaranId.asInt();
     }
 
-    private IndikatorStrategis toIndicator(JsonNode row) {
-        Integer ssId = readSasaranId(row);
-        int primaryId = ssId == null ? 0 : repository.resolvePrimarySasaranId(ssId);
-        return toIndicator(row, primaryId, null);
-    }
-
     private IndikatorStrategis toIndicator(JsonNode row, int primarySasaranId, Integer forcedSeq) {
         String kode = text(row, "kode");
         if (kode != null && !kode.isBlank()) {
