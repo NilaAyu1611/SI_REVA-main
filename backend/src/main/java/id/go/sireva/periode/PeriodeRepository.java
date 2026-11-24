@@ -85,7 +85,7 @@ public class PeriodeRepository {
         return count != null && count > 0;
     }
 
-    /** Satu baris `tahun` per tahun kalender dalam periode (untuk VMT / referensi). */
+    /** Satu baris `tahun` per tahun kalender dalam periode. */
     public void seedTahunRowsForPeriode(long periodeId, int tahunMulai, int tahunSelesai) {
         for (int y = tahunMulai; y <= tahunSelesai; y++) {
             jdbcTemplate.update("""
