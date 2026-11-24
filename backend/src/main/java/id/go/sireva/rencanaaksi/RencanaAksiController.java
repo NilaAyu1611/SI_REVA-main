@@ -22,9 +22,32 @@ public class RencanaAksiController {
         this.service = service;
     }
 
+    @GetMapping("/capabilities")
+    public Map<String, Object> capabilities() {
+        return Map.of("scopedActivityYear", true);
+    }
+
     @GetMapping
-    public List<Map<String, Object>> find(@RequestParam(required = false) Long id) {
-        return service.find(id);
+    public List<Map<String, Object>> find(
+            @RequestParam(required = false) Long id,
+            @RequestParam(required = false) String planningLevel,
+            @RequestParam(required = false) Long unitKerjaId,
+            @RequestParam(required = false) Integer tahun,
+            @RequestParam(required = false) Long indikatorStrategisId,
+            @RequestParam(required = false) Long indikatorProgramId,
+            @RequestParam(required = false) Long indikatorKinerjaId,
+            @RequestParam(required = false) Long indikatorId,
+            @RequestParam(required = false) Long skId) {
+        return service.find(
+                id,
+                planningLevel,
+                unitKerjaId,
+                tahun,
+                indikatorStrategisId,
+                indikatorProgramId,
+                indikatorKinerjaId,
+                indikatorId,
+                skId);
     }
 
     @PostMapping
