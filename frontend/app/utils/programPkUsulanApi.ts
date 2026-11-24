@@ -1,5 +1,6 @@
 import type { LevelPkUsulanRecord } from '@/utils/kinerjaIntegrationStore'
-import { mergeLevelPkUsulanBatch } from '@/utils/kinerjaIntegrationStore'
+import { getLevelPkUsulan, mergeLevelPkUsulanBatch } from '@/utils/kinerjaIntegrationStore'
+import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
 import { programIntegrationRowKey } from '@/utils/kinerjaProgramRecordId'
 import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 
@@ -65,10 +66,12 @@ export function mapApiRowToLevelRecord(row: ProgramPkUsulanApiRow): LevelPkUsula
         ? `pk-${pkId}`
         : (row.recordId ?? 0)
   const tahun = Number(row.tahun ?? 0)
+  const uk = Number(row.unitKerjaId ?? 0)
+  const storeId = pkUsulanStoreRecordId('program', recordId, uk > 0 ? uk : null)
   return {
     level: 'program',
-    recordId,
-    rowKey: programIntegrationRowKey(recordId),
+    recordId: storeId,
+    rowKey: programIntegrationRowKey(storeId),
     tahun,
     unitKerja: String(row.unitKerja ?? ''),
     baselineNilai: num(row.baselineNilai),
@@ -85,19 +88,29 @@ export function mapApiRowToLevelRecord(row: ProgramPkUsulanApiRow): LevelPkUsula
   }
 }
 
+export function resolveProgramPkUsulanFromStore(
+  recordId: number | string,
+  unitKerjaId: number | null | undefined,
+  tahun: number,
+): LevelPkUsulanRecord | null {
+  const scopedId = pkUsulanStoreRecordId('program', recordId, unitKerjaId)
+  return getLevelPkUsulan('program', scopedId, tahun) ?? getLevelPkUsulan('program', recordId, tahun)
+}
+
 export async function hydrateProgramPkFromApi(options: {
   tahun: number
   unitKerjaId?: number | null
   status?: string
-}): Promise<number> {
+}): Promise<{ count: number; rows: ProgramPkUsulanApiRow[] }> {
   const q: Record<string, string | number> = { tahun: options.tahun }
   if (options.unitKerjaId != null) q.unit_kerja_id = options.unitKerjaId
   if (options.status) q.status = options.status
 
   const rows = await fetchProgramPk<ProgramPkUsulanApiRow[]>(PROGRAM_PK_USULAN_API, { query: q })
-  const mapped = (rows ?? []).map((row) => mapApiRowToLevelRecord(row))
+  const list = rows ?? []
+  const mapped = list.map((row) => mapApiRowToLevelRecord(row))
   if (mapped.length) mergeLevelPkUsulanBatch(mapped)
-  return mapped.length
+  return { count: mapped.length, rows: list }
 }
 
 export type SaveProgramPkPayload = {
@@ -158,11 +171,71 @@ export async function apiSaveProgramPkDraft(payload: SaveProgramPkPayload) {
   })
 }
 
+/** Super Admin: simpan usulan beserta status (draft/diusulkan/disetujui/ditolak). */
+export async function apiAdminSaveProgramPk(
+  payload: SaveProgramPkPayload & {
+    status?: string
+    targetDisetujui?: number | null
+  },
+) {
+  return fetchProgramPk<ProgramPkUsulanApiRow>(`${PROGRAM_PK_USULAN_API}/admin`, {
+    method: 'PUT',
+    body: payload,
+  })
+}
+
 export async function apiSubmitProgramPk(payload: SaveProgramPkPayload) {
   return fetchProgramPk<ProgramPkUsulanApiRow>(`${PROGRAM_PK_USULAN_API}/submit`, {
     method: 'POST',
     body: payload,
   })
+}
+
+export async function apiApproveProgramPk(payload: {
+  indikatorProgramId?: number | string | null
+  pkUsulanId?: number
+  unitKerjaId: number
+  tahun: number
+  targetDisetujui?: number | null
+}) {
+  return fetchProgramPk<ProgramPkUsulanApiRow>(`${PROGRAM_PK_USULAN_API}/approve`, {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export async function apiRejectProgramPk(payload: {
+  indikatorProgramId?: number | string | null
+  pkUsulanId?: number
+  unitKerjaId: number
+  tahun: number
+  catatan: string
+}) {
+  return fetchProgramPk<ProgramPkUsulanApiRow>(`${PROGRAM_PK_USULAN_API}/reject`, {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export function upsertProgramPkApiRow(
+  bucket: ProgramPkUsulanApiRow[],
+  row: ProgramPkUsulanApiRow,
+): ProgramPkUsulanApiRow[] {
+  const ind = Number(row.indikatorProgramId ?? row.indikatorId ?? 0)
+  const uk = Number(row.unitKerjaId ?? 0)
+  const y = Number(row.tahun ?? 0)
+  if (!(ind > 0 && uk > 0 && y > 0)) return bucket
+  const key = `${ind}@${uk}@${y}`
+  const next = [...bucket]
+  const idx = next.findIndex((r) => {
+    const i = Number(r.indikatorProgramId ?? r.indikatorId ?? 0)
+    const u = Number(r.unitKerjaId ?? 0)
+    const t = Number(r.tahun ?? 0)
+    return `${i}@${u}@${t}` === key
+  })
+  if (idx >= 0) next[idx] = { ...next[idx], ...row }
+  else next.push(row)
+  return next
 }
 
 export async function apiListProgramPk(options: {

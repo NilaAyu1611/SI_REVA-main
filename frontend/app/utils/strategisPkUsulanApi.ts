@@ -1,5 +1,5 @@
 import type { LevelPkUsulanRecord } from '@/utils/kinerjaIntegrationStore'
-import { mergeLevelPkUsulanBatch } from '@/utils/kinerjaIntegrationStore'
+import { getLevelPkUsulan, mergeLevelPkUsulanBatch } from '@/utils/kinerjaIntegrationStore'
 import { strategisIntegrationRowKey } from '@/utils/kinerjaStrategisRecordId'
 import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 
@@ -85,6 +85,13 @@ export function mapApiRowToLevelRecord(row: StrategisPkUsulanApiRow): LevelPkUsu
   }
 }
 
+export function resolveStrategisPkUsulanFromStore(
+  indikatorStrategisId: number | string,
+  tahun: number,
+): LevelPkUsulanRecord | null {
+  return getLevelPkUsulan('strategis', indikatorStrategisId, tahun)
+}
+
 export async function hydrateStrategisPkFromApi(options: {
   tahun: number
   unitKerjaId?: number | null
@@ -153,6 +160,18 @@ export function buildStrategisPkApiBody(
 
 export async function apiSaveStrategisPkDraft(payload: SaveStrategisPkPayload) {
   return fetchStrategisPk<StrategisPkUsulanApiRow>(STRATEGIS_PK_USULAN_API, {
+    method: 'PUT',
+    body: payload,
+  })
+}
+
+export async function apiAdminSaveStrategisPk(
+  payload: SaveStrategisPkPayload & {
+    status?: string
+    targetDisetujui?: number | null
+  },
+) {
+  return fetchStrategisPk<StrategisPkUsulanApiRow>(`${STRATEGIS_PK_USULAN_API}/admin`, {
     method: 'PUT',
     body: payload,
   })

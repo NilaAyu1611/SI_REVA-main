@@ -98,6 +98,42 @@ export function shortenUnitNameForFilter(name: string): string {
 }
 
 /** Petakan nama unit di baris API ke unit Eselon I resmi (master unit level 1). */
+/** Petakan label unit (master / tabel) ke id unit_kerja di database. */
+export function resolveUnitKerjaIdFromLabel(
+  label: string | null | undefined,
+  units: UnitKerjaRow[],
+): number | null {
+  const raw = String(label ?? '').trim()
+  if (!raw || !units.length) return null
+  const parts = raw.split(/[,;]/).map((s) => s.trim()).filter(Boolean)
+  const tryLabels = parts.length ? parts : [raw]
+  const eselon1 = unitsForSasaranProgram(units)
+  const eselon2 = unitsForSasaranKegiatan(units)
+  const pools = [units, eselon1, eselon2]
+
+  const idForName = (name: string): number | null => {
+    const exact = units.find((u) => String(u.nama ?? '').trim().toLowerCase() === name.toLowerCase())
+    if (exact?.id != null && Number.isFinite(Number(exact.id)) && Number(exact.id) > 0) {
+      return Number(exact.id)
+    }
+    for (const pool of pools) {
+      const resolved = resolveRowUnitToEselon1(name, pool)
+      if (!resolved) continue
+      const hit = units.find((u) => String(u.nama ?? '').trim() === resolved)
+      if (hit?.id != null && Number.isFinite(Number(hit.id)) && Number(hit.id) > 0) {
+        return Number(hit.id)
+      }
+    }
+    return null
+  }
+
+  for (const part of tryLabels) {
+    const id = idForName(part)
+    if (id != null) return id
+  }
+  return idForName(raw)
+}
+
 export function resolveRowUnitToEselon1(
   rowUnitName: string | null | undefined,
   eselon1Units: UnitKerjaRow[],
@@ -168,6 +204,42 @@ export function compareUnitFilterNames(a: string, b: string): number {
   const rb = rank(b)
   if (ra !== rb) return ra - rb
   return a.localeCompare(b, 'id', { sensitivity: 'base' })
+}
+
+export type PemantauanSasaranVariant = 'strategis' | 'program' | 'kegiatan'
+
+/** Unit resmi di dropdown verifikator pemantauan (eselon sesuai SS / SP / SK). */
+export function unitDirectoryNamesForPemantauanVariant(
+  variant: PemantauanSasaranVariant,
+  units: UnitKerjaRow[],
+): string[] {
+  const pool =
+    variant === 'strategis'
+      ? unitsForSasaranStrategis(units)
+      : variant === 'program'
+        ? unitsForSasaranProgram(units)
+        : unitsForSasaranKegiatan(units)
+  return pool
+    .map((u) => String(u.nama ?? '').trim())
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b, 'id'))
+}
+
+/** Cocokkan label baris sasaran dengan nilai filter unit (nama master). */
+export function unitLabelMatchesFilter(
+  unitLabel: string,
+  filterValue: string,
+  units: UnitKerjaRow[],
+): boolean {
+  if (filterValue === 'all') return true
+  const a = String(unitLabel ?? '').trim()
+  const b = String(filterValue ?? '').trim()
+  if (!b) return true
+  if (!a) return false
+  if (a.toLowerCase() === b.toLowerCase()) return true
+  const idA = resolveUnitKerjaIdFromLabel(a, units)
+  const idB = resolveUnitKerjaIdFromLabel(b, units)
+  return idA != null && idB != null && idA === idB
 }
 
 export function unitFilterDropdownOptions(

@@ -70,7 +70,8 @@ function ikSortNum(kodeDb: string): number {
 
 function flatRowDedupeKey(row: SsFlatRow): string {
   const hierarchical = row.indikatorKodeDb.match(/^SS-\d+\.(\d+)$/i)
-  if (hierarchical) return `seq:${row.groupKey}:${hierarchical[1]}`
+  const sub = hierarchical?.[1]
+  if (sub != null) return `seq:${row.groupKey}:${sub}`
   const seq = parseIkssSequenceFromDbKode(row.indikatorKodeDb)
   if (seq != null) return `seq:${row.groupKey}:${seq}`
   return `id:${row.indId}`

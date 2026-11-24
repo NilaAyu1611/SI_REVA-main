@@ -16,12 +16,12 @@ export function parseVisiSequence(kode?: string | null): number | null {
   return parseVisiSequenceFromKode(kode)
 }
 
+/** Kode visi urut dalam periode aktif (01, 02, …), bukan nomor global di database. */
 export function buildVisiCodeMaps(visi: VisiLike[]) {
   const sorted = [...visi].sort((a, b) => a.id - b.id)
   const codeById = new Map<number, string>()
   sorted.forEach((v, index) => {
-    const n = parseVisiSequence(v.kode) ?? index + 1
-    codeById.set(v.id, formatVisiKode(n))
+    codeById.set(v.id, formatVisiKode(index + 1))
   })
   return codeById
 }

@@ -1,6 +1,6 @@
 /** Normalisasi baris Master Rencana Aksi — terhubung sasaran kegiatan (SK) valid. */
 
-import { buildLocalSkDisplayBySkId, resolveSkDisplayKode } from '@/utils/masterSasaranKegiatanApi'
+import { resolveSkDisplayKode } from '@/utils/masterSasaranKegiatanApi'
 import {
   parseSasaranKegiatanApiList,
   resolveSpIndukDisplay,
@@ -8,6 +8,8 @@ import {
 } from '@/utils/masterSasaranKegiatanRows'
 import { displaySkIndikatorKode, parseIkskSequenceFromDbKode } from '@/utils/renstraIndikatorKode'
 import { resolveSasaranKodeFromRow } from '@/utils/renstraLanOfficial'
+import { canonicalSsKodeFromFlatRow, normalizeFlatSasaranList, resolveFlatRowIds } from '@/utils/sasaranStrategisApi'
+import { canonicalSpKodeFromFlatRow, parseMasterSpFlatList } from '@/utils/masterSasaranProgramApi'
 
 function coalesceStr(...values: unknown[]): string {
   for (const v of values) {
@@ -33,7 +35,7 @@ export function enrichRencanaAksiFromSkMaster(
     out.sasaranKegiatanText = legacySasaran
   }
 
-  if (sk) {
+  if (sk && rencanaAksiAnchorKind(row) === 'kegiatan') {
     const skTitle = coalesceStr(sk.sasaranText, sk.sasaran_kegiatan_text, sk.nama_sk)
     if (skTitle && !rencanaAksiSasaranLabel(out)) {
       out.sasaranNama = skTitle
@@ -43,14 +45,6 @@ export function enrichRencanaAksiFromSkMaster(
     if (kode) {
       out.kodeSk = out.kodeSk ?? kode
       out.kode_sk = out.kode_sk ?? kode
-    }
-    if (skFlatForLocalKode) {
-      const skIdNum = Number(sk.id)
-      const local = buildLocalSkDisplayBySkId(skFlatForLocalKode).get(skIdNum)?.kode
-      if (local) {
-        out.kodeSk = local
-        out.kode_sk = local
-      }
     }
     const skNomor = sk.nomorUrut ?? sk.nomor_urut
     if (skNomor != null) {
@@ -117,10 +111,61 @@ export function enrichRencanaAksiListFromSkMaster(
     if (id) skById.set(id, row)
   }
   return rows.map((row) => {
-    const skId = rencanaAksiSkId(row)
+    const skId = rencanaAksiAnchorKind(row) === 'kegiatan' ? rencanaAksiSkId(row) : 0
     const sk = skId > 0 ? skById.get(skId) ?? null : null
     return enrichRencanaAksiFromSkMaster(row, sk, undefined, skMasterRaw)
   })
+}
+
+export function createRaSasaranLookup(ssRaw: unknown, spRaw: unknown, skRaw: unknown) {
+  const ssRows = normalizeFlatSasaranList(ssRaw)
+  const spRows = parseMasterSpFlatList(spRaw)
+  const skRows = parseSasaranKegiatanApiList(skRaw)
+  const strategic = new Map<number, { id: number; kode: string; title: string }>()
+  const program = new Map<number, { id: number; kode: string; title: string }>()
+  const kegiatan = new Map<number, { id: number; kode: string; title: string }>()
+  for (const row of ssRows) {
+    const { ssId, indId } = resolveFlatRowIds(row)
+    if (!indId || !ssId) continue
+    strategic.set(indId, {
+      id: ssId,
+      kode: canonicalSsKodeFromFlatRow(row, ssRows),
+      title: String(row.sasaranText ?? row.namaSs ?? row.nama_ss ?? '').trim(),
+    })
+  }
+  for (const row of spRows) {
+    const ind = Number(row.indikatorId ?? row.indikator_id ?? 0)
+    const id = Number(row.id ?? 0)
+    if (!(ind > 0 && id > 0)) continue
+    program.set(ind, {
+      id,
+      kode: canonicalSpKodeFromFlatRow(row, spRows),
+      title: String(row.sasaran_program_text ?? row.nama_sp ?? '').trim(),
+    })
+  }
+  for (const row of skRows) {
+    const id = Number(row.id ?? row.skId ?? 0)
+    if (!(id > 0) || kegiatan.has(id)) continue
+    kegiatan.set(id, {
+      id,
+      kode: resolveSkDisplayKode(skRows, id, row) || '—',
+      title: String(row.sasaranText ?? row.sasaran_kegiatan_text ?? row.nama_sk ?? '').trim(),
+    })
+  }
+  return (row: RawRencanaAksiRow) => {
+    const level = rencanaAksiAnchorKind(row)
+    const anchorId = level === 'strategis' ? rencanaAksiIndikatorStrategisId(row)
+      : level === 'program' ? rencanaAksiIndikatorProgramId(row) : rencanaAksiSkId(row)
+    const hit = level === 'strategis' ? strategic.get(anchorId)
+      : level === 'program' ? program.get(anchorId) : kegiatan.get(anchorId)
+    return {
+      level,
+      sasaranId: hit?.id ?? 0,
+      anchorId,
+      kode: hit?.kode || '—',
+      title: hit?.title || '—',
+    }
+  }
 }
 
 export function unwrapRencanaAksiApiRow(raw: unknown): RawRencanaAksiRow | null {
@@ -142,6 +187,10 @@ export type RawRencanaAksiRow = {
   indikatorId?: number
   indikatorKinerjaId?: number | null
   indikator_kinerja_id?: number | null
+  indikatorProgramId?: number | null
+  indikator_program_id?: number | null
+  indikatorStrategisId?: number | null
+  indikator_strategis_id?: number | null
   skId?: number
   namaRencanaAksi?: string
   nama_rencana_aksi?: string
@@ -166,6 +215,13 @@ export type RawRencanaAksiRow = {
 
 export function parseRencanaAksiApiList(raw: unknown): RawRencanaAksiRow[] {
   if (Array.isArray(raw)) return raw as RawRencanaAksiRow[]
+  if (raw && typeof raw === 'object') {
+    const o = raw as Record<string, unknown>
+    for (const key of ['value', 'content', 'data', 'items', 'results'] as const) {
+      const inner = o[key]
+      if (Array.isArray(inner)) return inner as RawRencanaAksiRow[]
+    }
+  }
   return []
 }
 
@@ -174,7 +230,35 @@ export function rencanaAksiSkId(row: RawRencanaAksiRow): number {
 }
 
 export function rencanaAksiIndikatorKinerjaId(row: RawRencanaAksiRow): number {
+  const anchor = rencanaAksiAnchorKind(row)
+  if (anchor === 'strategis') {
+    return Number(row.indikatorStrategisId ?? row.indikator_strategis_id ?? 0)
+  }
+  if (anchor === 'program') {
+    return Number(row.indikatorProgramId ?? row.indikator_program_id ?? 0)
+  }
   return Number(row.indikatorKinerjaId ?? row.indikator_kinerja_id ?? 0)
+}
+
+/** Hanya kolom indikator_kinerja — hindari bentrok ID SS/SP vs SK. */
+export function rencanaAksiIndikatorKinerjaIdKegiatan(row: RawRencanaAksiRow): number {
+  return Number(row.indikatorKinerjaId ?? row.indikator_kinerja_id ?? 0)
+}
+
+export function rencanaAksiIndikatorProgramId(row: RawRencanaAksiRow): number {
+  return Number(row.indikatorProgramId ?? row.indikator_program_id ?? 0)
+}
+
+export function rencanaAksiIndikatorStrategisId(row: RawRencanaAksiRow): number {
+  return Number(row.indikatorStrategisId ?? row.indikator_strategis_id ?? 0)
+}
+
+/** Baris RA hanya untuk level perencanaan yang sama (hindari aktivitas SK muncul di SS/SP). */
+export function filterRencanaAksiRowsForPlanningLevel(
+  rows: RawRencanaAksiRow[],
+  level: 'strategis' | 'program' | 'kegiatan',
+): RawRencanaAksiRow[] {
+  return rows.filter((r) => rencanaAksiAnchorKind(r) === level)
 }
 
 /** Label SK dari response API (Spring join baru atau legacy proxy). */
@@ -193,12 +277,31 @@ export function rencanaAksiTitle(row: RawRencanaAksiRow): string {
   return String(row.namaRencanaAksi ?? row.nama_rencana_aksi ?? '').trim()
 }
 
+export function rencanaAksiAnchorKind(row: RawRencanaAksiRow): 'strategis' | 'program' | 'kegiatan' {
+  const iss = Number(row.indikatorStrategisId ?? row.indikator_strategis_id ?? 0)
+  if (iss > 0) return 'strategis'
+  const ip = Number(row.indikatorProgramId ?? row.indikator_program_id ?? 0)
+  if (ip > 0) return 'program'
+  const iku = Number(row.indikatorKinerjaId ?? row.indikator_kinerja_id ?? 0)
+  if (iku > 0) return 'kegiatan'
+  const skId = rencanaAksiSkId(row)
+  if (skId > 0) return 'kegiatan'
+  return 'kegiatan'
+}
+
+/** Daftar RA valid untuk tabel / planning (SK wajib label sasaran; SS/SP tidak). */
 export function prepareMasterRencanaAksiRows(items: RawRencanaAksiRow[]): RawRencanaAksiRow[] {
   const out: RawRencanaAksiRow[] = []
   for (const item of items) {
-    const skId = rencanaAksiSkId(item)
     const title = rencanaAksiTitle(item)
-    if (!skId || !title) continue
+    if (!title) continue
+    const anchor = rencanaAksiAnchorKind(item)
+    if (anchor === 'strategis' || anchor === 'program') {
+      out.push(item)
+      continue
+    }
+    const skId = rencanaAksiSkId(item)
+    if (!skId) continue
     const sasaran = rencanaAksiSasaranLabel(item)
     if (!sasaran) continue
     out.push(item)
@@ -215,8 +318,6 @@ export function displayKodeSk(
   if (skMasterRaw && skId > 0) {
     const fromMaster = resolveSkDisplayKode(skMasterRaw, skId, row as Record<string, unknown>)
     if (fromMaster) return fromMaster
-    const local = buildLocalSkDisplayBySkId(skMasterRaw).get(skId)?.kode
-    if (local) return local
   }
   const k = resolveSasaranKodeFromRow('SK', {
     kode_sk: row.kodeSk ?? row.kode_sk,

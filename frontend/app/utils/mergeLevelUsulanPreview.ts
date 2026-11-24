@@ -1,6 +1,20 @@
 import type { KinerjaIntegrationLevel } from '@/utils/kinerjaIntegrationStore'
 import { getLevelPkUsulan, levelPkStatusLabel } from '@/utils/kinerjaIntegrationStore'
+import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
 import type { VerifikatorPreviewUnitRow } from '@/utils/verifikatorLevelPreviewRows'
+
+function usulanForPreviewRow(
+  level: KinerjaIntegrationLevel,
+  row: VerifikatorPreviewUnitRow,
+  tahun: number,
+) {
+  const scopedId = pkUsulanStoreRecordId(level, row.recordId, row.unitKerjaId)
+  let usulan = getLevelPkUsulan(level, scopedId, tahun)
+  if (!usulan && scopedId !== row.recordId) {
+    usulan = getLevelPkUsulan(level, row.recordId, tahun)
+  }
+  return usulan
+}
 
 export function mergeLevelUsulanIntoRows(
   level: KinerjaIntegrationLevel,
@@ -10,7 +24,7 @@ export function mergeLevelUsulanIntoRows(
   const y = Number(tahun)
   if (!Number.isFinite(y)) return rows
   return rows.map((row) => {
-    const usulan = getLevelPkUsulan(level, row.recordId, y)
+    const usulan = usulanForPreviewRow(level, row, y)
     if (!usulan) {
       return {
         ...row,
@@ -63,7 +77,7 @@ export function computeLevelUsulanStats(
   const out: LevelUsulanStats = { menunggu: 0, disetujui: 0, ditolak: 0, draft: 0 }
   if (!Number.isFinite(y)) return out
   for (const row of rows) {
-    const u = getLevelPkUsulan(level, row.recordId, y)
+    const u = usulanForPreviewRow(level, row, y)
     if (!u) continue
     if (u.status === 'proposed') out.menunggu++
     else if (u.status === 'approved') out.disetujui++
@@ -82,7 +96,7 @@ export function countLevelUsulanMenunggu(
   if (!Number.isFinite(y)) return 0
   let n = 0
   for (const row of rows) {
-    const u = getLevelPkUsulan(level, row.recordId, y)
+    const u = usulanForPreviewRow(level, row, y)
     if (u?.status === 'proposed') n++
   }
   return n

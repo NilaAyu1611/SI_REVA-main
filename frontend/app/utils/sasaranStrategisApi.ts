@@ -315,14 +315,19 @@ export async function fetchNextSsKodeFromApi(
 
 export function resolveFlatRowIds(item: Record<string, unknown>) {
   const idParts = String(item.id ?? '').split('-')
-  const ssId = Number(item.ssId ?? idParts[0])
+  const ssId = Number(item.ssId ?? item.ss_id ?? idParts[0])
+  const rawInd =
+    item.indikatorId ?? item.indikator_id ?? item.indikatorStrategisId ?? item.indikator_strategis_id
   const indId =
-    item.indikatorId != null
-      ? Number(item.indikatorId)
+    rawInd != null
+      ? Number(rawInd)
       : idParts[1]
         ? Number(idParts[1])
         : null
-  return { ssId, indId }
+  return {
+    ssId: Number.isFinite(ssId) && ssId > 0 ? ssId : 0,
+    indId: indId != null && Number.isFinite(indId) && indId > 0 ? indId : null,
+  }
 }
 
 export function findFlatIndikatorRow(

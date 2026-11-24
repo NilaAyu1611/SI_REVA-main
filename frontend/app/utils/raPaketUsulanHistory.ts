@@ -1,5 +1,6 @@
 import { formatAppDateTime } from '@/utils/appTime'
-import { getLevelPkUsulan } from '@/utils/kinerjaIntegrationStore'
+import { raPaketStoreRecordId } from '@/utils/raPaketRecordId'
+import type { RaPlanningLevel } from '@/utils/raPaketUsulanApi'
 
 export type RaPaketHistoryEvent =
   | 'activity_saved'
@@ -19,8 +20,11 @@ export type RaPaketHistoryRow = {
 
 const LS_RIWAYAT = 'sireva-ra-paket-riwayat-v1'
 
-function riwayatKey(indikatorKinerjaId: number, tahun: number) {
-  return `${indikatorKinerjaId}:${tahun}`
+export type RaHistoryScope = { planningLevel: RaPlanningLevel; unitKerjaId: number | null }
+
+function riwayatKey(indikatorKinerjaId: number, tahun: number, scope: RaHistoryScope) {
+  if (!scope.unitKerjaId || scope.unitKerjaId <= 0) return null
+  return `${raPaketStoreRecordId(scope.planningLevel, indikatorKinerjaId, scope.unitKerjaId)}:${tahun}`
 }
 
 function readAllLocal(): Record<string, RaPaketHistoryRow[]> {
@@ -44,9 +48,14 @@ export function appendRaPaketHistory(
   indikatorKinerjaId: number,
   tahun: number,
   entry: Omit<RaPaketHistoryRow, 'id' | 'createdAt'> & { createdAt?: string },
+  scope: RaHistoryScope,
 ) {
   if (!indikatorKinerjaId || !Number.isFinite(tahun)) return
-  const key = riwayatKey(indikatorKinerjaId, tahun)
+  const key = riwayatKey(indikatorKinerjaId, tahun, scope)
+  if (!key) {
+    console.warn('[ra-history] Riwayat tidak disimpan: unit kerja tidak diketahui.')
+    return
+  }
   const all = readAllLocal()
   const list = all[key] ?? []
   list.push({
@@ -58,56 +67,13 @@ export function appendRaPaketHistory(
   writeAllLocal(all)
 }
 
-export function listRaPaketHistory(indikatorKinerjaId: number, tahun: number): RaPaketHistoryRow[] {
+export function listRaPaketHistory(indikatorKinerjaId: number, tahun: number, scope: RaHistoryScope): RaPaketHistoryRow[] {
   if (!indikatorKinerjaId || !Number.isFinite(tahun)) return []
-  const key = riwayatKey(indikatorKinerjaId, tahun)
+  const key = riwayatKey(indikatorKinerjaId, tahun, scope)
+  if (!key) return []
   return [...(readAllLocal()[key] ?? [])].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
   )
-}
-
-/** Backfill satu entri dari status paket bila riwayat masih kosong (data lama). */
-export function seedRaPaketHistoryFromStore(indikatorKinerjaId: number, tahun: number) {
-  if (import.meta.server) return
-  const existing = listRaPaketHistory(indikatorKinerjaId, tahun)
-  if (existing.length) return
-  const pkg = getLevelPkUsulan('rencana-aksi', indikatorKinerjaId, tahun)
-  if (!pkg?.updatedAt) return
-  const at = pkg.updatedAt
-  if (pkg.status === 'proposed') {
-    appendRaPaketHistory(indikatorKinerjaId, tahun, {
-      eventType: 'submitted',
-      actorRole: 'unit',
-      createdAt: at,
-    })
-    return
-  }
-  if (pkg.status === 'approved') {
-    appendRaPaketHistory(indikatorKinerjaId, tahun, {
-      eventType: 'submitted',
-      actorRole: 'unit',
-      createdAt: at,
-    })
-    appendRaPaketHistory(indikatorKinerjaId, tahun, {
-      eventType: 'approved',
-      actorRole: 'verifikator',
-      createdAt: at,
-    })
-    return
-  }
-  if (pkg.status === 'rejected') {
-    appendRaPaketHistory(indikatorKinerjaId, tahun, {
-      eventType: 'submitted',
-      actorRole: 'unit',
-      createdAt: at,
-    })
-    appendRaPaketHistory(indikatorKinerjaId, tahun, {
-      eventType: 'rejected',
-      actorRole: 'verifikator',
-      catatan: pkg.catatanVerifikator ?? null,
-      createdAt: at,
-    })
-  }
 }
 
 export function raPaketHistoryEventLabel(event: RaPaketHistoryEvent): string {

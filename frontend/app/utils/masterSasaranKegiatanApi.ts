@@ -38,6 +38,23 @@ function normKodeSk(raw: string): string {
   return n && n !== '—' ? n : String(raw || '').trim().toUpperCase()
 }
 
+/** Kode sasaran kegiatan resmi dari database (kode_sk); tidak pakai urutan lokal per unit. */
+export function resolveSkKodeFromDatabaseRow(row: Record<string, unknown>): string {
+  const db = resolveSasaranKodeFromRow('SK', row)
+  if (db !== '—') {
+    const n = normKodeSk(db)
+    if (n) return n
+  }
+  const raw = String(row.kode_sk ?? row.kodeSk ?? row.kode ?? '').trim()
+  if (raw) {
+    const n = normKodeSk(raw)
+    if (n) return n
+  }
+  const order = Number(row.nomorUrut ?? row.nomor_urut ?? 0)
+  if (Number.isFinite(order) && order > 0) return formatRenstraSasaranKode('SK', '', order)
+  return ''
+}
+
 function unitMatches(rowUnit: string, unit: string): boolean {
   const r = rowUnit.trim()
   const u = unit.trim()
@@ -117,10 +134,10 @@ export function listSkOptionsForUnit(flatList: unknown[], unitName: string): Mas
     if (!Number.isFinite(skId) || skId <= 0) continue
     if (bySk.has(skId)) continue
     const spId = Number(row.spId ?? row.sp_id ?? 0)
-    const dbKode = resolveSasaranKodeFromRow('SK', row as Record<string, unknown>)
     const kode =
-      localMap.get(skId)?.kode ??
-      (dbKode !== '—' ? dbKode : formatRenstraSasaranKode('SK', '', Number(row.nomorUrut ?? skId)))
+      resolveSkKodeFromDatabaseRow(row as Record<string, unknown>) ||
+      localMap.get(skId)?.kode ||
+      formatRenstraSasaranKode('SK', '', Number(row.nomorUrut ?? skId))
     bySk.set(skId, {
       skId,
       spId: Number.isFinite(spId) ? spId : 0,
@@ -153,16 +170,21 @@ export function findMasterSkByKode(
     const skId = Number(row.id)
     if (!Number.isFinite(skId) || skId <= 0) continue
 
-    const dbKode = normKodeSk(resolveSasaranKodeFromRow('SK', row as Record<string, unknown>))
-    const displayKode = localMap.get(skId)?.kode ?? dbKode
+    const dbKode = resolveSkKodeFromDatabaseRow(row as Record<string, unknown>)
+    const localKode = localMap.get(skId)?.kode ?? ''
     const wantedUp = wanted.toUpperCase()
-    if (displayKode.toUpperCase() !== wantedUp && dbKode.toUpperCase() !== wantedUp) continue
+    if (
+      dbKode.toUpperCase() !== wantedUp &&
+      localKode.toUpperCase() !== wantedUp
+    ) {
+      continue
+    }
 
     const spId = Number(row.spId ?? row.sp_id ?? 0)
     const hit: MasterSkFormHit = {
       skId,
       spId: Number.isFinite(spId) ? spId : 0,
-      kode: displayKode,
+      kode: dbKode || localKode,
       nama: sasaranKegiatanDisplayTitle(row),
       spLabel: spIndukLabel(row),
     }
@@ -235,11 +257,11 @@ export function findMasterSkById(flatList: unknown[], skId: number): MasterSkFor
   for (const row of parseMasterSkFlatList(flatList)) {
     if (Number(row.id) !== skId) continue
     const spId = Number(row.spId ?? row.sp_id ?? 0)
-    const dbKode = resolveSasaranKodeFromRow('SK', row as Record<string, unknown>)
     const order = Number(row.nomorUrut ?? row.nomor_urut ?? 0)
     const kode =
-      localMap.get(skId)?.kode ??
-      (dbKode !== '—' ? normKodeSk(dbKode) : order > 0 ? formatRenstraSasaranKode('SK', '', order) : '')
+      resolveSkKodeFromDatabaseRow(row as Record<string, unknown>) ||
+      localMap.get(skId)?.kode ||
+      (order > 0 ? formatRenstraSasaranKode('SK', '', order) : '')
     return {
       skId,
       spId: Number.isFinite(spId) ? spId : 0,
@@ -255,9 +277,7 @@ export function collectSkKodesForUnit(flatList: unknown[], unitName: string): st
   return listSkOptionsForUnit(flatList, unitName).map((o) => o.kode)
 }
 
-/**
- * Kode tampilan sasaran kegiatan (SK.01, SK.02, … per unit) — hindari fallback mentah SK-1 / id database.
- */
+/** Kode sasaran kegiatan — prioritas `kode_sk` database, bukan urutan lokal per unit. */
 export function resolveSkDisplayKode(
   flatList: unknown[],
   skId: number,
@@ -266,18 +286,8 @@ export function resolveSkDisplayKode(
   const hit = findMasterSkById(flatList, skId)
   if (hit?.kode) return hit.kode
   if (rowHint) {
-    const db = resolveSasaranKodeFromRow('SK', rowHint)
-    if (db !== '—') {
-      const n = normKodeSk(db)
-      if (n) return n
-    }
-    const raw = String(rowHint.kode ?? rowHint.kode_sk ?? rowHint.kodeSk ?? '').trim()
-    if (raw) {
-      const n = normKodeSk(raw)
-      if (n) return n
-    }
-    const order = Number(rowHint.nomorUrut ?? rowHint.nomor_urut ?? 0)
-    if (Number.isFinite(order) && order > 0) return formatRenstraSasaranKode('SK', '', order)
+    const fromDb = resolveSkKodeFromDatabaseRow(rowHint)
+    if (fromDb) return fromDb
   }
   return ''
 }

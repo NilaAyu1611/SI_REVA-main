@@ -1,5 +1,6 @@
 import type { LevelPkUsulanRecord } from '@/utils/kinerjaIntegrationStore'
 import { mergeLevelPkUsulanBatch } from '@/utils/kinerjaIntegrationStore'
+import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
 import { kegiatanIntegrationRowKey } from '@/utils/kinerjaKegiatanRecordId'
 import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 
@@ -66,10 +67,12 @@ export function mapApiRowToLevelRecord(row: KegiatanPkUsulanApiRow): LevelPkUsul
         ? `pk-${pkId}`
         : (row.recordId ?? 0)
   const tahun = Number(row.tahun ?? 0)
+  const uk = Number(row.unitKerjaId ?? 0)
+  const storeId = pkUsulanStoreRecordId('kegiatan', recordId, uk > 0 ? uk : null)
   return {
     level: 'kegiatan',
-    recordId,
-    rowKey: kegiatanIntegrationRowKey(recordId),
+    recordId: storeId,
+    rowKey: kegiatanIntegrationRowKey(storeId),
     tahun,
     unitKerja: String(row.unitKerja ?? ''),
     baselineNilai: num(row.baselineNilai),

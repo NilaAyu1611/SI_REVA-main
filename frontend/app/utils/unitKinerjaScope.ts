@@ -210,3 +210,17 @@ export function buildScopedPemantauanChildren(scope: UnitKinerjaScope) {
     icon: PEMANTAUAN_CHILD[key].icon,
   }))
 }
+
+/** Tab KinerjaModuleNav pemantauan — sama cakupan dengan submenu sidebar. */
+export function pemantauanNavKeysForScope(
+  scope: UnitKinerjaScope,
+): Array<Exclude<KinerjaMenuKey, 'visi' | 'rencana-aksi'>> {
+  return scope.pemantauanKeys
+}
+
+/** Indeks pemantauan SS/SP/SK boleh dibuka semua role unit (konten difilter unit). */
+export const PEMANTAUAN_SASARAN_INDEX_PATHS: string[] = [
+  PEMANTAUAN_HREF.strategis,
+  PEMANTAUAN_HREF.program,
+  PEMANTAUAN_HREF.kegiatan,
+]

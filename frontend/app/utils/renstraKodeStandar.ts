@@ -33,6 +33,13 @@ export function formatSasaranIndikatorKode(
 const SASARAN_ONLY = /^(SS|SP|SK)\.(\d+)$/i
 const SASARAN_IND = /^(SS|SP|SK)\.(\d+)\.(\d+)$/i
 
+/** Akses grup regex aman untuk strict / noUncheckedIndexedAccess (TS2532). */
+function matchGroup(match: RegExpMatchArray | null, index: number): string | undefined {
+  if (match == null) return undefined
+  const g = match[index]
+  return typeof g === 'string' ? g : undefined
+}
+
 export function parseSasaranSequenceFromKode(
   level: RenstraSasaranLevel,
   kode: string | null | undefined,
@@ -40,28 +47,37 @@ export function parseSasaranSequenceFromKode(
   const raw = String(kode ?? '').trim()
   if (!raw) return null
   const ind = raw.match(SASARAN_IND)
-  if (ind && ind[1].toUpperCase() === level) return Number(ind[2])
+  const indLvl = matchGroup(ind, 1)
+  const indSasaran = matchGroup(ind, 2)
+  if (indLvl?.toUpperCase() === level && indSasaran != null) return Number(indSasaran)
   const only = raw.match(SASARAN_ONLY)
-  if (only && only[1].toUpperCase() === level) return Number(only[2])
+  const onlyLvl = matchGroup(only, 1)
+  const onlySasaran = matchGroup(only, 2)
+  if (onlyLvl?.toUpperCase() === level && onlySasaran != null) return Number(onlySasaran)
   const legacy = new RegExp(`^${level}[.\\-](\\d+)$`, 'i').exec(raw)
-  if (legacy) return Number(legacy[1])
+  const legacySeq = matchGroup(legacy, 1)
+  if (legacySeq != null) return Number(legacySeq)
   return null
 }
 
 export function parseVisiSequenceFromKode(kode: string | null | undefined): number | null {
   const raw = String(kode ?? '').trim()
   const dot = /^V\.(\d+)$/i.exec(raw)
-  if (dot) return Number(dot[1])
+  const dotSeq = matchGroup(dot, 1)
+  if (dotSeq != null) return Number(dotSeq)
   const leg = /^V-(\d+)$/i.exec(raw)
-  return leg ? Number(leg[1]) : null
+  const legSeq = matchGroup(leg, 1)
+  return legSeq != null ? Number(legSeq) : null
 }
 
 export function parseTujuanSequenceFromKode(kode: string | null | undefined): number | null {
   const raw = String(kode ?? '').trim()
   const dot = /^T\.(\d+)$/i.exec(raw)
-  if (dot) return Number(dot[1])
+  const tDotSeq = matchGroup(dot, 1)
+  if (tDotSeq != null) return Number(tDotSeq)
   const leg = /^T-(\d+)$/i.exec(raw)
-  return leg ? Number(leg[1]) : null
+  const tLegSeq = matchGroup(leg, 1)
+  return tLegSeq != null ? Number(tLegSeq) : null
 }
 
 /** Normalisasi kode sasaran (SS/SP/SK) ke bentuk SS.01 */
@@ -93,20 +109,21 @@ export function normalizeSasaranIndikatorKode(
   const rawS = String(raw ?? '').trim().replace(/^EXCEL-/i, '')
   const hierarchical = rawS.match(SASARAN_IND)
   const sasaranSeq = parseSasaranSequenceFromKode(level, sasaranKode)
-  if (hierarchical && hierarchical[1].toUpperCase() === level) {
-    const dbSasaranSeq = Number(hierarchical[2])
-    const indSeq = Number(hierarchical[3])
+  const hLvl = matchGroup(hierarchical, 1)
+  const hSasaran = matchGroup(hierarchical, 2)
+  const hInd = matchGroup(hierarchical, 3)
+  if (hLvl?.toUpperCase() === level && hSasaran != null && hInd != null) {
+    const dbSasaranSeq = Number(hSasaran)
+    const indSeq = Number(hInd)
     if (sasaranSeq != null && dbSasaranSeq === sasaranSeq) {
-      return formatSasaranIndikatorKode(level, sasaranSeq, indSeq)
-    }
-    if (sasaranSeq != null) {
       return formatSasaranIndikatorKode(level, sasaranSeq, indSeq)
     }
     return formatSasaranIndikatorKode(level, dbSasaranSeq, indSeq)
   }
   if (sasaranSeq != null) {
     const subMatch = rawS.match(/\.(\d+)$/)
-    const sub = subMatch ? Number(subMatch[1]) : urutFallback
+    const subSeq = matchGroup(subMatch, 1)
+    const sub = subSeq != null ? Number(subSeq) : urutFallback
     return formatSasaranIndikatorKode(level, sasaranSeq, sub)
   }
   return formatSasaranIndikatorKode(level, 1, Math.max(1, urutFallback))
@@ -124,7 +141,9 @@ export function normalizeMisiKode(
 ): string {
   if (raw) {
     const m = String(raw).trim().match(/^V[.\-](\d+)\.(\d+)$/i)
-    if (m) return formatMisiKode(Number(m[1]), Number(m[2]))
+    const v = matchGroup(m, 1)
+    const mi = matchGroup(m, 2)
+    if (v != null && mi != null) return formatMisiKode(Number(v), Number(mi))
   }
   return formatMisiKode(visiSeq, misiSeq)
 }
@@ -140,7 +159,9 @@ export function formatKodeTampilan(kode: string | null | undefined): string {
   if (!raw || raw === '—') return raw || '—'
 
   const misi = /^V[.\-](\d+)\.(\d+)$/i.exec(raw)
-  if (misi) return formatMisiKode(Number(misi[1]), Number(misi[2]))
+  const misiV = matchGroup(misi, 1)
+  const misiM = matchGroup(misi, 2)
+  if (misiV != null && misiM != null) return formatMisiKode(Number(misiV), Number(misiM))
 
   const visiSeq = parseVisiSequenceFromKode(raw)
   if (visiSeq != null && /^V[.\-]/i.test(raw)) return formatVisiKode(visiSeq)
@@ -151,15 +172,21 @@ export function formatKodeTampilan(kode: string | null | undefined): string {
   for (const level of ['SS', 'SP', 'SK'] as RenstraSasaranLevel[]) {
     if (!new RegExp(`^${level}[.\\-]`, 'i').test(raw)) continue
     const ind = raw.match(new RegExp(`^${level}[.\\-](\\d+)\\.(\\d+)$`, 'i'))
-    if (ind) return formatSasaranIndikatorKode(level, Number(ind[1]), Number(ind[2]))
+    const indS = matchGroup(ind, 1)
+    const indI = matchGroup(ind, 2)
+    if (indS != null && indI != null) {
+      return formatSasaranIndikatorKode(level, Number(indS), Number(indI))
+    }
     const seq = parseSasaranSequenceFromKode(level, raw)
     if (seq != null) return formatSasaranKode(level, seq)
   }
 
   const legacyIk = /^(IKSS|IKSP|IKSK)[-]?(\d+)$/i.exec(raw)
-  if (legacyIk) {
-    const level = legacyIk[1].slice(2).toUpperCase() as RenstraSasaranLevel
-    return formatSasaranIndikatorKode(level, 1, Number(legacyIk[2]))
+  const ikPrefix = matchGroup(legacyIk, 1)
+  const ikSeq = matchGroup(legacyIk, 2)
+  if (ikPrefix && ikSeq != null) {
+    const level = ikPrefix.slice(2).toUpperCase() as RenstraSasaranLevel
+    return formatSasaranIndikatorKode(level, 1, Number(ikSeq))
   }
 
   return raw
