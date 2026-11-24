@@ -414,6 +414,22 @@
       @close="showAddPanel = false"
       @added="onIndikatorAdded"
     />
+
+    <MasterConfirmDialog
+      :open="removeConfirmOpen"
+      :title="removeConfirmCopy.title"
+      :message="removeConfirmCopy.message"
+      :hint="removeConfirmCopy.hint"
+      eyebrow="Perencanaan sasaran program"
+      confirm-text="Hapus dari daftar"
+      cancel-text="Batal"
+      :loading="removePhase"
+      loading-text="Menghapus…"
+      variant="danger"
+      @update:open="removeConfirmOpen = $event"
+      @confirm="executeRemoveFromPlanning"
+      @cancel="removeConfirmOpen = false"
+    />
   </div>
 </template>
 
@@ -432,6 +448,12 @@ import {
   IconShieldCheck,
 } from '@tabler/icons-vue'
 import PerencanaanSpTambahIndikatorPanel from '@/components/kinerja/PerencanaanSpTambahIndikatorPanel.vue'
+import MasterConfirmDialog from '@/components/UI/MasterConfirmDialog.vue'
+import {
+  copyForRemoveFromPlanningList,
+  isRenstraLinkedPlanningCard,
+  type RemovePlanningConfirmCopy,
+} from '@/utils/perencanaanRemoveFromListConfirm'
 import { buildSpPlanningGroups } from '@/utils/buildSpPlanningGroups'
 import {
   findMasterSpById,
@@ -456,12 +478,13 @@ import { useAuthUser } from '~/composables/useAuthUser'
 import { useVerifikatorLevelInputAccess } from '~/composables/useVerifikatorLevelInputAccess'
 import { getRenstraDefaultYear, RENSTRA_YEARS } from '@/utils/masterSasaranDisplay'
 import {
-  getLevelPkUsulan,
+  type LevelPkUsulanRecord,
   levelPkStatusLabel,
   listLevelPkUsulan,
   removeLevelPkUsulan,
   saveLevelPkUsulan,
 } from '@/utils/kinerjaIntegrationStore'
+import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
 import { perencanaanPkStatusUi, type PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 import {
   programIntegrationRowKey,
@@ -483,6 +506,7 @@ import {
   buildProgramPkApiBody,
   mapApiRowToLevelRecord,
   resolveProgramIndikatorIdForApi,
+  resolveProgramPkUsulanFromStore,
 } from '@/utils/programPkUsulanApi'
 import {
   appendLocalProgramPkHistory,
@@ -538,6 +562,12 @@ const selectedRowKey = ref<string | null>(null)
 const actionFeedback = ref<{ tone: 'ok' | 'err' | 'info'; text: string } | null>(null)
 const persistPhase = ref<'draft' | 'proposed' | null>(null)
 const removePhase = ref(false)
+const removeConfirmOpen = ref(false)
+const removeConfirmCopy = ref<RemovePlanningConfirmCopy>({
+  title: '',
+  message: '',
+  hint: '',
+})
 const historyRefreshToken = ref(0)
 const historyPanelRef = ref<InstanceType<typeof ProgramPkUsulanRiwayat> | null>(null)
 const pkApiRows = ref<ProgramPkUsulanApiRow[]>([])
@@ -573,7 +603,7 @@ function resolveInputLockLevel(rowKey: string, recordId: number | string): UnitI
 
 function resolveCardEditState(rowKey: string, recordId: number | string) {
   const y = Number(tahun.value)
-  const stored = Number.isFinite(y) ? getLevelPkUsulan('program', recordId, y) : null
+  const stored = Number.isFinite(y) ? resolveProgramPkUsulanFromStore(recordId, unitKerjaId.value, y) : null
   const status = stored?.status ?? null
   const inputOpen = isIndikatorInputOpen(unitKerjaId.value, '', recordId, rowKey)
   const locked = status === 'proposed' || status === 'approved'
@@ -788,7 +818,7 @@ function tablePkStatusLabel(status: PkUsulanStatus): string {
 }
 
 function targetPkColumn(
-  stored: ReturnType<typeof getLevelPkUsulan>,
+  stored: LevelPkUsulanRecord | null,
 ): { display: string; hint: string } {
   if (stored?.status === 'approved' && stored.targetDisetujui != null) {
     return {
@@ -870,7 +900,7 @@ function buildCardFromMasterRow(row: Record<string, unknown>, lineIndex: number)
   const recordId = resolveProgramRecordId(row, lineIndex)
   const rowKey = programIntegrationRowKey(recordId)
   const y = Number(tahun.value)
-  const stored = Number.isFinite(y) ? getLevelPkUsulan('program', recordId, y) : null
+  const stored = Number.isFinite(y) ? resolveProgramPkUsulanFromStore(recordId, unitKerjaId.value, y) : null
   const pkUi = perencanaanPkStatusUi(
     stored
       ? {
@@ -1127,13 +1157,13 @@ const selectedPkRecord = computed(() => {
   if (!card) return null
   const y = Number(tahun.value)
   if (!Number.isFinite(y)) return null
-  return getLevelPkUsulan('program', card.recordId, y)
+  return resolveProgramPkUsulanFromStore(card.recordId, unitKerjaId.value, y)
 })
 
 function pkStatusForCard(card: CardModel): PkUsulanStatus | null {
   const y = Number(tahun.value)
   if (!Number.isFinite(y)) return null
-  return getLevelPkUsulan('program', card.recordId, y)?.status ?? null
+  return resolveProgramPkUsulanFromStore(card.recordId, unitKerjaId.value, y)?.status ?? null
 }
 
 function canRemoveCardFromPlanning(card: CardModel): boolean {
@@ -1211,7 +1241,7 @@ function openDetail(card: CardModel) {
 function hydrateFormFromStore(card: CardModel) {
   const y = Number(tahun.value)
   if (!Number.isFinite(y)) return
-  const stored = getLevelPkUsulan('program', card.recordId, y)
+  const stored = resolveProgramPkUsulanFromStore(card.recordId, unitKerjaId.value, y)
   const f = formFor(card.rowKey)
   if (stored?.targetUsulan != null) {
     f.targetUsulan = String(stored.targetUsulan)
@@ -1269,7 +1299,7 @@ function syncFormsFromStore() {
   for (const card of cards.value) {
     if (editingKey && card.rowKey === editingKey) continue
     ensureForm(card.rowKey)
-    const stored = getLevelPkUsulan('program', card.recordId, y)
+    const stored = resolveProgramPkUsulanFromStore(card.recordId, unitKerjaId.value, y)
     if (!stored) continue
     const f = cardForms[card.rowKey]
     if (stored.targetUsulan != null) f.targetUsulan = String(stored.targetUsulan)
@@ -1296,10 +1326,14 @@ function persistToLocalCache(
   linkReferensi: string,
 ) {
   const y = Number(tahun.value)
-  const existing = getLevelPkUsulan('program', card.recordId, y)
+  const ukId = card.unitKerjaId ?? unitKerjaId.value
+  const storeId = pkUsulanStoreRecordId('program', card.recordId, ukId)
+  const existing =
+    resolveProgramPkUsulanFromStore(storeId, ukId, y) ??
+    resolveProgramPkUsulanFromStore(card.recordId, ukId, y)
   saveLevelPkUsulan({
     level: 'program',
-    recordId: card.recordId,
+    recordId: storeId,
     rowKey: card.rowKey,
     tahun: y,
     unitKerja: unitName.value || 'Unit Kerja',
@@ -1461,20 +1495,26 @@ async function submitUsulan() {
   }
 }
 
-async function removeFromPlanning() {
+function removeFromPlanning() {
   const card = selectedCard.value
   if (!card || !canRemoveCardFromPlanning(card)) return
-  const label = card.indikatorLabel.trim() || card.kodeIk
   const y = Number(tahun.value)
-  const msg = [
-    `Keluarkan «${label}» dari daftar perencanaan ${y}?`,
-    '',
-    '• Indikator Renstra: hanya usulan PK tahun ini yang dihapus. Indikator tetap di master dan di dropdown.',
-    '• Indikator usulan unit (belum disetujui): hanya usulan perencanaan yang dihapus — belum masuk master.',
-    '',
-    'Lanjutkan?',
-  ].join('\n')
-  if (!window.confirm(msg)) return
+  if (!Number.isFinite(y)) return
+  removeConfirmCopy.value = copyForRemoveFromPlanningList({
+    indikatorLabel: card.indikatorLabel.trim() || card.kodeIk,
+    tahun: y,
+    fromRenstraMaster: isRenstraLinkedPlanningCard(card),
+  })
+  removeConfirmOpen.value = true
+}
+
+async function executeRemoveFromPlanning() {
+  const card = selectedCard.value
+  if (!card || !canRemoveCardFromPlanning(card)) {
+    removeConfirmOpen.value = false
+    return
+  }
+  const y = Number(tahun.value)
 
   const indId = resolveProgramIndikatorIdForApi(card.recordId, card.indikatorProgramId)
   const pkId =
@@ -1516,6 +1556,7 @@ async function removeFromPlanning() {
     toast.error('Gagal hapus', programPkApiMessage(e))
   } finally {
     removePhase.value = false
+    removeConfirmOpen.value = false
   }
 }
 

@@ -422,6 +422,22 @@
       @close="showAddPanel = false"
       @added="onIndikatorAdded"
     />
+
+    <MasterConfirmDialog
+      :open="removeConfirmOpen"
+      :title="removeConfirmCopy.title"
+      :message="removeConfirmCopy.message"
+      :hint="removeConfirmCopy.hint"
+      eyebrow="Perencanaan sasaran strategis"
+      confirm-text="Hapus dari daftar"
+      cancel-text="Batal"
+      :loading="removePhase"
+      loading-text="Menghapus…"
+      variant="danger"
+      @update:open="removeConfirmOpen = $event"
+      @confirm="executeRemoveFromPlanning"
+      @cancel="removeConfirmOpen = false"
+    />
   </div>
 </template>
 
@@ -440,6 +456,12 @@ import {
   IconShieldCheck,
 } from '@tabler/icons-vue'
 import PerencanaanSsTambahIndikatorPanel from '@/components/kinerja/PerencanaanSsTambahIndikatorPanel.vue'
+import MasterConfirmDialog from '@/components/UI/MasterConfirmDialog.vue'
+import {
+  copyForRemoveFromPlanningList,
+  isRenstraLinkedPlanningCard,
+  type RemovePlanningConfirmCopy,
+} from '@/utils/perencanaanRemoveFromListConfirm'
 import { buildSsPlanningGroups } from '@/utils/buildSsPlanningGroups'
 import {
   findMasterSsById,
@@ -554,6 +576,12 @@ const selectedRowKey = ref<string | null>(null)
 const actionFeedback = ref<{ tone: 'ok' | 'err' | 'info'; text: string } | null>(null)
 const persistPhase = ref<'draft' | 'proposed' | null>(null)
 const removePhase = ref(false)
+const removeConfirmOpen = ref(false)
+const removeConfirmCopy = ref<RemovePlanningConfirmCopy>({
+  title: '',
+  message: '',
+  hint: '',
+})
 const historyRefreshToken = ref(0)
 const historyPanelRef = ref<InstanceType<typeof StrategisPkUsulanRiwayat> | null>(null)
 const pkApiRows = ref<StrategisPkUsulanApiRow[]>([])
@@ -1481,20 +1509,26 @@ async function submitUsulan() {
   }
 }
 
-async function removeFromPlanning() {
+function removeFromPlanning() {
   const card = selectedCard.value
   if (!card || !canRemoveCardFromPlanning(card)) return
-  const label = card.indikatorLabel.trim() || card.kodeIk
   const y = Number(tahun.value)
-  const msg = [
-    `Keluarkan «${label}» dari daftar perencanaan ${y}?`,
-    '',
-    '• Indikator Renstra: hanya usulan PK tahun ini yang dihapus. Indikator tetap di master dan di dropdown.',
-    '• Indikator usulan unit (belum disetujui): hanya usulan perencanaan yang dihapus — belum masuk master.',
-    '',
-    'Lanjutkan?',
-  ].join('\n')
-  if (!window.confirm(msg)) return
+  if (!Number.isFinite(y)) return
+  removeConfirmCopy.value = copyForRemoveFromPlanningList({
+    indikatorLabel: card.indikatorLabel.trim() || card.kodeIk,
+    tahun: y,
+    fromRenstraMaster: isRenstraLinkedPlanningCard(card),
+  })
+  removeConfirmOpen.value = true
+}
+
+async function executeRemoveFromPlanning() {
+  const card = selectedCard.value
+  if (!card || !canRemoveCardFromPlanning(card)) {
+    removeConfirmOpen.value = false
+    return
+  }
+  const y = Number(tahun.value)
 
   const indId = resolveStrategisIndikatorIdForApi(card.recordId, card.indikatorStrategisId)
   const pkId =
@@ -1536,6 +1570,7 @@ async function removeFromPlanning() {
     toast.error('Gagal hapus', strategisPkApiMessage(e))
   } finally {
     removePhase.value = false
+    removeConfirmOpen.value = false
   }
 }
 
