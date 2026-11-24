@@ -1,122 +1,240 @@
 <template>
-  <div class="vk-level space-y-4 pb-8">
-    <!-- Sasaran kegiatan: daftar unit → rekapan lebar → halaman tinjau -->
-    <template v-if="variant === 'kegiatan'">
-      <details class="vk-tw-fold">
-        <summary>Kelola jendela triwulan</summary>
-        <PemantauanTwVerifikatorPanel level="kegiatan" :tahun="tahun" />
-      </details>
+  <div
+    class="vk-level space-y-4 pb-8"
+    :class="{ 'vk-level--pemantauan vk-level--full-bleed': isPemantauanSasaranVariant(variant) }"
+  >
+    <!-- SS / SP / SK: daftar unit → rekapan lebar → halaman tinjau -->
+    <template v-if="isPemantauanSasaranVariant(variant)">
+      <template v-if="kegiatanScreen === 'list'">
+        <header class="mp-hero mp-hero--pemantauan">
+          <h1 class="mp-title">{{ readOnly ? config.title.replace('Verifikasi laporan', 'Pemantauan laporan') : config.title }}</h1>
+          <p class="mp-sub">{{ readOnly ? 'Ringkasan laporan triwulan berdasarkan unit dan indikator.' : config.subtitle }}</p>
+        </header>
 
-      <div class="vk-stats vk-stats--inline">
-        <div class="vk-stat">
-          <p class="vk-stat-label">Menunggu</p>
-          <p class="vk-stat-value">{{ menungguCount }}</p>
-        </div>
-        <div class="vk-stat">
-          <p class="vk-stat-label">Disetujui</p>
-          <p class="vk-stat-value vk-stat-ok">{{ disetujuiCount }}</p>
-        </div>
-        <div class="vk-stat">
-          <p class="vk-stat-label">Revisi</p>
-          <p class="vk-stat-value vk-stat-bad">{{ ditolakCount }}</p>
-        </div>
-      </div>
+        <section class="mp-workspace" aria-label="Triwulan dan ringkasan pemantauan">
+          <div class="mp-workspace-head">
+            <div>
+              <p class="mp-workspace-eyebrow">Triwulan aktif · {{ tahun }}</p>
+              <p v-if="activeTwCalendarLabel" class="mp-workspace-cal">
+                Kalender sistem: <strong>{{ activeTwCalendarLabel }}</strong>
+              </p>
+            </div>
+            <p class="mp-workspace-tw-label">{{ twShort[activeKegiatanTw] }}</p>
+          </div>
 
-      <div class="vk-table-panel">
-        <div class="vk-toolbar">
-          <VerifikatorInputLockButton
-            lock-scope="global"
-            :open="allRowsOpen"
-            class="vk-lock-inline"
-            @update:open="onGlobalInputOpen"
-          />
-          <input
-            v-model="searchQuery"
-            type="search"
-            class="vk-search"
-            placeholder="Cari kode IK, indikator…"
-          />
-          <FilterDropdown
-            v-if="kegiatanScreen === 'units'"
-            v-model="unitFilter"
-            :options="unitFilterOptions"
-            :icon="IconBuilding"
-            placeholder="Semua unit"
-            class="vk-unit-dd"
-          />
-          <select v-model="triwulanFilter" class="vk-select">
-            <option value="all">Semua TW</option>
-            <option v-for="tw in twOrder" :key="tw" :value="tw">{{ twShort[tw] }}</option>
-          </select>
-          <select v-model="statusFilter" class="vk-select">
-            <option value="all">Semua status</option>
-            <option value="menunggu">Menunggu verifikasi</option>
-            <option value="disetujui">Disetujui</option>
-            <option value="ditolak">Perlu revisi</option>
-            <option value="draft">Draft</option>
-            <option value="belum">Belum dilaporkan</option>
-          </select>
-          <FilterDropdown
-            v-model="tahun"
-            :options="yearOptions"
-            :icon="IconCalendarEvent"
-            placeholder="Tahun"
-            class="vk-year-dd"
-          />
-        </div>
+          <div class="mp-tw-strip" role="tablist" :aria-label="`Pilih triwulan ${tahun}`">
+            <button
+              v-for="card in kegiatanTwCards"
+              :key="card.tw"
+              type="button"
+              role="tab"
+              class="mp-tw-tab"
+              :class="{
+                'is-on': activeKegiatanTw === card.tw,
+                'is-live': card.isCalendarActive,
+              }"
+              :aria-selected="activeKegiatanTw === card.tw"
+              @click="setActiveTw(card.tw)"
+            >
+              <span class="mp-tw-tab-name">{{ twShort[card.tw] }}</span>
+              <span class="mp-tw-tab-period">{{ card.period }}</span>
+              <span class="mp-tw-tab-st" :class="card.badgeClass">{{ card.statusLabel }}</span>
+            </button>
+          </div>
 
-        <nav v-if="kegiatanScreen !== 'units'" class="vk-crumb" aria-label="Navigasi">
-          <button type="button" class="vk-crumb-link" @click="backToUnits">Daftar unit</button>
-          <template v-if="activeUnit">
-            <span class="vk-crumb-sep">/</span>
+          <p class="mp-workspace-kpi-hint">Klik angka untuk menyaring daftar unit di bawah.</p>
+          <div class="mp-stats-bar">
             <button
               type="button"
-              class="vk-crumb-link"
-              :class="{ 'is-current': kegiatanScreen === 'unit' }"
-              @click="backToUnit"
+              class="mp-stat"
+              :class="{ 'is-on': statusFilter === 'menunggu' }"
+              @click="toggleStatusFilter('menunggu')"
             >
-              {{ activeUnit.unitLabel }}
+              <b class="mp-stat-n mp-stat-n--a">{{ menungguCount }}</b>
+              <span>Menunggu tinjauan</span>
             </button>
-          </template>
-          <template v-if="kegiatanScreen === 'tinjau' && selectedRow">
-            <span class="vk-crumb-sep">/</span>
-            <span class="vk-crumb-here">{{ selectedRow.kodeIk }} · {{ selectedRow.triwulanLabel }}</span>
-          </template>
-        </nav>
-
-        <div v-if="loading" class="p-10 text-center text-sm text-slate-500">Memuat…</div>
-        <div v-else-if="kegiatanScreen === 'units'">
-          <div v-if="!filteredGroups.length" class="p-10 text-center text-sm text-slate-500">
-            Belum ada data pemantauan untuk filter ini.
+            <button
+              type="button"
+              class="mp-stat"
+              :class="{ 'is-on': statusFilter === 'ditolak' }"
+              @click="toggleStatusFilter('ditolak')"
+            >
+              <b class="mp-stat-n mp-stat-n--r">{{ ditolakCount }}</b>
+              <span>Dikembalikan</span>
+            </button>
+            <button
+              type="button"
+              class="mp-stat"
+              :class="{ 'is-on': statusFilter === 'disetujui' }"
+              @click="toggleStatusFilter('disetujui')"
+            >
+              <b class="mp-stat-n mp-stat-n--s">{{ disetujuiCount }}</b>
+              <span>Disetujui</span>
+            </button>
+            <button
+              type="button"
+              class="mp-stat"
+              :class="{ 'is-on': statusFilter === 'belum_lapor' }"
+              @click="toggleStatusFilter('belum_lapor')"
+            >
+              <b class="mp-stat-n">{{ belumLaporCount }}</b>
+              <span>Belum diajukan</span>
+            </button>
           </div>
-          <VerifikatorPemantauanUnitDirectory v-else :groups="filteredGroups" @open="openKegiatanUnit" />
+
+          <div class="mp-prog-compact">
+            <div class="mp-prog-row">
+              <span class="mp-mu">Kelengkapan {{ twShort[activeKegiatanTw] }}</span>
+              <span class="mp-mu">{{ disetujuiCount }} / {{ totalIndicatorsKegiatan }} disetujui</span>
+            </div>
+            <div class="mp-prog-bar"><i :style="{ width: `${kelengkapanPct}%` }" /></div>
+          </div>
+
+          <details v-if="!readOnly" class="mp-period-admin">
+            <summary>Kelola periode triwulan (buka, kunci, revisi)</summary>
+            <PemantauanTwVerifikatorPanel
+              v-if="integrationLevel"
+              :level="integrationLevel"
+              :tahun="tahun"
+              embedded
+            />
+          </details>
+        </section>
+
+        <div class="vk-table-panel mp-panel">
+          <div class="vk-toolbar mp-flt">
+            <input
+              v-model="searchQuery"
+              type="search"
+              class="vk-search"
+              placeholder="Cari kode, indikator, atau unit…"
+            />
+            <FilterDropdown
+              v-model="unitFilter"
+              :options="unitFilterOptions"
+              :icon="IconBuilding"
+              placeholder="Semua unit"
+              class="vk-unit-dd"
+            />
+            <select v-model="statusFilterUi" class="vk-select">
+              <option value="all">Semua status</option>
+              <option value="menunggu">Diajukan</option>
+              <option value="ditolak">Perlu revisi</option>
+              <option value="disetujui">Disetujui</option>
+              <option value="belum_lapor">Belum diajukan</option>
+            </select>
+            <FilterDropdown
+              v-model="tahun"
+              :options="yearOptions"
+              :icon="IconCalendarEvent"
+              placeholder="Tahun"
+              class="vk-year-dd"
+            />
+            <VerifikatorInputLockButton
+              v-if="!readOnly"
+              lock-scope="global"
+              :open="allRowsOpen"
+              show-label
+              @update:open="onGlobalInputOpen"
+            />
+            <button type="button" class="vk-btn-xs" @click="expandAll">Buka semua</button>
+            <button type="button" class="vk-btn-xs" @click="collapseAll">Tutup semua</button>
+          </div>
+
+          <div v-if="!readOnly && menungguCount > 0" class="mp-antrian-bar" role="region" aria-label="Antrian verifikasi">
+            <p class="mp-antrian-copy">
+              <strong>{{ menungguCount }}</strong> laporan menunggu di {{ twShort[activeKegiatanTw] }}.
+              <strong>Tinjau</strong> untuk setujui atau tolak — tolak selalu butuh catatan.
+              Centang (opsional) hanya untuk <strong>setuju massal</strong> tanpa buka tiap form.
+            </p>
+            <div class="mp-antrian-actions">
+              <button
+                type="button"
+                class="mp-antrian-btn mp-antrian-btn--ok"
+                :disabled="acting"
+                @click="bulkApproveAllAntrian"
+              >
+                Setujui semua antrian
+              </button>
+              <button
+                v-if="bulkSelected.size > 0"
+                type="button"
+                class="mp-antrian-btn mp-antrian-btn--ok"
+                :disabled="acting"
+                @click="bulkApprove"
+              >
+                Setujui terpilih ({{ bulkSelected.size }})
+              </button>
+              <button
+                v-if="bulkSelected.size > 0"
+                type="button"
+                class="mp-antrian-btn"
+                @click="bulkSelected = new Set()"
+              >
+                Bersihkan centang
+              </button>
+            </div>
+          </div>
+
+          <div v-if="loading" class="p-10 text-center text-sm text-slate-500">Memuat…</div>
+          <div v-else-if="!sortedKegiatanGroups.length" class="p-10 text-center text-sm text-slate-500">
+            {{ pemantauanListEmptyMessage }}
+          </div>
+          <div v-else class="unit-stack">
+            <VerifikatorPemantauanKegiatanUnitAccordion
+              v-for="(g, gi) in sortedKegiatanGroups"
+              :key="g.groupKey"
+              :group="g"
+              :active-tw="activeKegiatanTw"
+              :triwulan-label="twShort[activeKegiatanTw]"
+              :selected="bulkSelected"
+              :unit-open="isUnitInputOpen(g.unitLabel)"
+              :indikator-open="indikatorOpenFn"
+              :filter-indicator="indicatorPassesFilter"
+              :bulk-select-enabled="bulkSelectEnabled"
+              :read-only="readOnly"
+              :default-open="gi < 3 || menungguInGroup(g) > 0"
+              :is-super-admin="isSuperAdmin"
+              @update:selected="bulkSelected = $event"
+              @review="openKegiatanReview"
+              @unit-lock="(open) => onUnitLock(g.unitLabel, open)"
+              @indikator-lock="onIndikatorLock"
+            />
+          </div>
         </div>
-        <div v-else-if="kegiatanScreen === 'unit' && activeUnit" class="vk-unit-stage">
-          <VerifikatorPemantauanKegiatanUnitTable
-            layout="spacious"
-            :rows="activeUnit.rows"
-            :selected-row-key="selectedRow?.rowKey ?? null"
-            @select="openKegiatanReview"
-          />
-        </div>
-        <div v-else-if="kegiatanScreen === 'tinjau' && selectedRow" class="vk-review-stage">
-          <VerifikatorPemantauanReviewPanel
-            class="vk-review-panel--full"
-            :row="selectedRow"
-            :tahun="tahun"
-            v-model:catatan="catatan"
-            :acting="acting"
-            @close="backToUnit"
-            @approve="approve"
-            @reject="reject"
-          />
-        </div>
+
+      </template>
+
+      <div v-else-if="kegiatanScreen === 'tinjau' && selectedRow" class="vk-review-stage">
+        <VerifikatorPemantauanReviewPanel
+          layout="page"
+          :row="selectedRow"
+          :tahun="tahun"
+          v-model:catatan="catatan"
+          :acting="acting"
+          :queue-label="queueLabel"
+          :queue-prev="queueIndex > 0"
+          :queue-next="queueIndex >= 0 && queueIndex < reviewQueue.length - 1"
+          :read-only="readOnly"
+          :is-super-admin="isSuperAdmin"
+          @close="backToList"
+          @approve="approveThenQueue"
+          @reject="rejectThenQueue"
+          @queue-prev="queueNav(-1)"
+          @queue-next="queueNav(1)"
+          @edit="onEditLaporan"
+          @delete="onDeleteLaporan"
+          @laporan-updated="onLaporanUpdatedBySuperAdmin"
+        />
       </div>
     </template>
 
     <template v-else>
-      <details v-if="integrationLevel" class="vk-tw-fold">
-        <summary>Kelola jendela triwulan</summary>
+      <details v-if="integrationLevel" class="vk-tw-period-fold">
+        <summary class="vk-tw-period-sum">
+          <span class="vk-tw-period-sum-title">Periode pelaporan triwulan</span>
+          <span class="vk-tw-period-sum-hint">Atur akses pengisian & revisi · tahun {{ tahun }}</span>
+        </summary>
         <PemantauanTwVerifikatorPanel :level="integrationLevel" :tahun="tahun" />
       </details>
 
@@ -189,7 +307,7 @@
 
         <div v-if="loading" class="p-8 text-center text-sm text-slate-500">Memuat laporan…</div>
         <div v-else-if="!filteredGroups.length" class="p-8 text-center text-sm text-slate-500">
-          Belum ada laporan pemantauan untuk tahun ini.
+          {{ pemantauanListEmptyMessage }}
         </div>
         <div v-else class="unit-stack">
           <article
@@ -256,13 +374,14 @@ import { computed, ref, watch, onMounted } from 'vue'
 import { IconBuilding, IconCalendarEvent, IconChevronDown } from '@tabler/icons-vue'
 import FilterDropdown from '@/components/FilterDropdown.vue'
 import VerifikatorLaporanUnitTable from '@/components/verifikator/VerifikatorLaporanUnitTable.vue'
-import VerifikatorPemantauanKegiatanUnitTable from '@/components/verifikator/VerifikatorPemantauanKegiatanUnitTable.vue'
 import PemantauanTwVerifikatorPanel from '@/components/verifikator/PemantauanTwVerifikatorPanel.vue'
 import VerifikatorPemantauanReviewPanel from '@/components/verifikator/VerifikatorPemantauanReviewPanel.vue'
-import VerifikatorPemantauanUnitDirectory from '@/components/verifikator/VerifikatorPemantauanUnitDirectory.vue'
+import VerifikatorPemantauanKegiatanUnitAccordion from '@/components/verifikator/VerifikatorPemantauanKegiatanUnitAccordion.vue'
+import type { VerifikatorPemantauanIndicatorLine } from '@/utils/verifikatorPemantauanKegiatanTable'
 import VerifikatorReviewPanel from '@/components/verifikator/VerifikatorReviewPanel.vue'
 import VerifikatorInputLockButton from '@/components/verifikator/VerifikatorInputLockButton.vue'
 import { useVerifikatorLevelInputAccess } from '~/composables/useVerifikatorLevelInputAccess'
+import { useAuthUser } from '~/composables/useAuthUser'
 import { VERIFIKATOR_LAPORAN_APPROVE_API } from '~/composables/useVerifikatorLaporanUsulan'
 import { getRenstraDefaultYear, RENSTRA_YEARS } from '@/utils/masterSasaranDisplay'
 import {
@@ -273,17 +392,45 @@ import {
 } from '@/utils/verifikatorLaporanRows'
 import {
   buildKegiatanLaporanVerifikatorGroups,
+  buildProgramLaporanVerifikatorGroups,
+  buildStrategisLaporanVerifikatorGroups,
   countLaporanByStatus,
 } from '@/utils/buildVerifikatorLaporanGroups'
+import { buildPemantauanKegiatanRekapSections } from '@/utils/verifikatorPemantauanKegiatanTable'
 import type { KinerjaIntegrationLevel, LaporanTriwulan } from '@/utils/kinerjaIntegrationStore'
-import { PEMANTAUAN_TW_ORDER } from '@/utils/unitPemantauanTriwulan'
-import { activeTriwulanForDate } from '@/utils/unitPemantauanTriwulan'
+import {
+  activeTriwulanForDate,
+  PEMANTAUAN_TW_LABEL,
+  PEMANTAUAN_TW_ORDER,
+} from '@/utils/unitPemantauanTriwulan'
+import { getPemantauanTwAccess } from '@/utils/pemantauanTwAccessStore'
+import { loadPemantauanTwCalendar } from '@/utils/pemantauanTwCalendarStore'
+import { buildVerifikatorTwWindowMeta } from '@/utils/verifikatorPemantauanTwWindow'
 import { pemantauanSearchBlob, type PemantauanVariant } from '@/utils/pemantauanDisplay'
 import { useToast } from '#imports'
 import { getLevelLaporan, patchLevelLaporanStatus, saveLevelLaporan } from '@/utils/kinerjaIntegrationStore'
+import { hydrateKegiatanPkFromApi } from '@/utils/kegiatanPkUsulanApi'
+import { hydrateProgramPkFromApi } from '@/utils/programPkUsulanApi'
+import { hydrateStrategisPkFromApi } from '@/utils/strategisPkUsulanApi'
 import { useKinerjaIntegrationSync } from '~/composables/useKinerjaIntegrationSync'
+import {
+  normalizeUnitList,
+  type UnitKerjaRow,
+  unitDirectoryNamesForPemantauanVariant,
+  unitLabelMatchesFilter,
+} from '@/utils/sasaranUnitFilter'
 
-const props = defineProps<{ variant: PemantauanVariant }>()
+const props = withDefaults(defineProps<{ variant: PemantauanVariant; readOnly?: boolean }>(), { readOnly: false })
+
+function isPemantauanSasaranVariant(v: PemantauanVariant): v is 'strategis' | 'program' | 'kegiatan' {
+  return v === 'strategis' || v === 'program' || v === 'kegiatan'
+}
+
+const { authUser } = useAuthUser()
+const isSuperAdmin = computed(() => {
+  const result = authUser.value?.role_kode === 'super_admin'
+  return result
+})
 
 const CONFIG: Record<PemantauanVariant, { title: string; subtitle: string; api: string }> = {
   strategis: {
@@ -298,8 +445,7 @@ const CONFIG: Record<PemantauanVariant, { title: string; subtitle: string; api: 
   },
   kegiatan: {
     title: 'Verifikasi laporan · Sasaran kegiatan',
-    subtitle:
-      'Tinjau capaian indikator, analisa triwulan, laporan tahunan (TW IV), dan realisasi rencana aksi — satu paket per indikator.',
+    subtitle: 'Verifikasi laporan capaian indikator kegiatan per unit.',
     api: '/api/pemantauan-kegiatan',
   },
   'rencana-aksi': {
@@ -320,18 +466,38 @@ const catatan = ref('')
 const acting = ref(false)
 const integrationRev = ref(0)
 const triwulanFilter = ref<LaporanTriwulan | 'all'>('all')
-const statusFilter = ref<'all' | VerifikatorLaporanStatusBucket>('all')
+type StatusFilterKegiatan = 'all' | VerifikatorLaporanStatusBucket | 'belum_lapor'
+const statusFilter = ref<StatusFilterKegiatan>('all')
 const unitFilter = ref('all')
-type KegiatanScreen = 'units' | 'unit' | 'tinjau'
-const kegiatanScreen = ref<KegiatanScreen>('units')
-const activeUnit = ref<VerifikatorLaporanUnitGroup | null>(null)
+type KegiatanScreen = 'list' | 'tinjau'
+const kegiatanScreen = ref<KegiatanScreen>('list')
+const activeKegiatanTw = ref<LaporanTriwulan>('III')
+const bulkSelected = ref(new Set<string>())
 const twOrder = PEMANTAUAN_TW_ORDER
 const twShort: Record<LaporanTriwulan, string> = {
-  I: 'TW 1',
-  II: 'TW 2',
-  III: 'TW 3',
-  IV: 'TW 4',
+  I: 'Triwulan I',
+  II: 'Triwulan II',
+  III: 'Triwulan III',
+  IV: 'Triwulan IV',
 }
+
+const activeTwCalendarLabel = computed(() => {
+  if (!isPemantauanSasaranVariant(props.variant)) return ''
+  const y = Number(tahun.value)
+  if (!Number.isFinite(y)) return ''
+  const tw = activeTriwulanForDate(new Date(), y)
+  return tw ? PEMANTAUAN_TW_LABEL[tw] : 'Di luar tahun Renstra yang dipilih'
+})
+
+const kegiatanTwCards = computed(() => {
+  void integrationRev.value
+  const level = integrationLevel.value
+  if (!level) return []
+  const y = Number(tahun.value)
+  if (!Number.isFinite(y)) return []
+  const access = getPemantauanTwAccess(level, y)
+  return PEMANTAUAN_TW_ORDER.map((tw) => buildVerifikatorTwWindowMeta(tw, y, access))
+})
 
 const integrationLevel = computed((): KinerjaIntegrationLevel | null => {
   if (props.variant === 'kegiatan') return 'kegiatan'
@@ -343,8 +509,10 @@ const integrationLevel = computed((): KinerjaIntegrationLevel | null => {
 const scopeKey = computed(() => `laporan-${props.variant}-${tahun.value}`)
 const {
   allRowsOpen,
-  isRowInputOpen,
-  setRowInputOpen,
+  isUnitInputOpen,
+  isIndikatorInputOpen,
+  setUnitInputOpen,
+  setIndikatorInputOpen,
   closeAllUnitInput,
   openAllUnitInput,
   persistGlobalAccess,
@@ -360,40 +528,262 @@ const { data: raw, pending: loading, refresh } = useFetch(() => listApiUrl.value
   default: () => [],
 })
 
-const skFetchUrl = computed(() =>
-  props.variant === 'kegiatan' ? '/api/sasaran-kegiatan' : null,
-)
-const { data: skRaw } = useFetch(skFetchUrl, {
+const masterFetchUrl = computed(() => {
+  if (props.variant === 'kegiatan') return '/api/sasaran-kegiatan'
+  if (props.variant === 'strategis') return '/api/sasaran-strategis'
+  if (props.variant === 'program') return '/api/sasaran-program'
+  return null
+})
+const { data: masterRaw } = useFetch(masterFetchUrl, {
   lazy: true,
   default: () => [],
 })
 
+const { data: unitDirectory } = useFetch<UnitKerjaRow[]>('/api/unit-kerja', {
+  lazy: true,
+  default: () => [],
+})
+
+const masterUnits = computed(() => normalizeUnitList(unitDirectory.value))
+
+function groupMatchesUnitFilter(g: VerifikatorLaporanUnitGroup): boolean {
+  return unitLabelMatchesFilter(g.unitLabel, unitFilter.value, masterUnits.value)
+}
+
 useKinerjaIntegrationSync(() => {
   integrationRev.value++
+  void syncVerifierPemantauanCaches()
 })
+
+async function syncVerifierPemantauanCaches() {
+  if (!isPemantauanSasaranVariant(props.variant)) return
+  const y = Number(tahun.value)
+  if (!Number.isFinite(y)) return
+  try {
+    if (props.variant === 'kegiatan') await hydrateKegiatanPkFromApi({ tahun: y })
+    else if (props.variant === 'program') await hydrateProgramPkFromApi({ tahun: y })
+    else if (props.variant === 'strategis') await hydrateStrategisPkFromApi({ tahun: y })
+  } catch {
+    /* cache lokal */
+  }
+  integrationRev.value++
+}
 
 const groups = computed(() => {
   void integrationRev.value
   if (props.variant === 'kegiatan') {
-    return buildKegiatanLaporanVerifikatorGroups(skRaw.value, tahun.value, triwulanFilter.value)
+    return buildKegiatanLaporanVerifikatorGroups(masterRaw.value, tahun.value, 'all', raw.value)
+  }
+  if (props.variant === 'strategis') {
+    return buildStrategisLaporanVerifikatorGroups(masterRaw.value, tahun.value, 'all', raw.value)
+  }
+  if (props.variant === 'program') {
+    return buildProgramLaporanVerifikatorGroups(masterRaw.value, tahun.value, 'all', raw.value)
   }
   return buildLaporanGroupsByUnit(raw.value, props.variant)
 })
 
+const statusFilterUi = computed({
+  get: () => statusFilter.value,
+  set: (v: StatusFilterKegiatan) => {
+    statusFilter.value = v
+  },
+})
+
+function setActiveTw(tw: LaporanTriwulan) {
+  activeKegiatanTw.value = tw
+  triwulanFilter.value = tw
+  bulkSelected.value = new Set()
+}
+
+function toggleStatusFilter(s: StatusFilterKegiatan) {
+  statusFilter.value = statusFilter.value === s ? 'all' : s
+}
+
+function indicatorPassesFilter(line: VerifikatorPemantauanIndicatorLine) {
+  const r = line.twCells.find((c) => c.tw === activeKegiatanTw.value)?.row
+  if (!r) return statusFilter.value === 'belum_lapor' || statusFilter.value === 'all'
+  if (statusFilter.value === 'all') return true
+  if (statusFilter.value === 'belum_lapor') return r.status === 'belum' || r.status === 'draft'
+  return r.status === statusFilter.value
+}
+
+function groupHasVisibleIndicators(g: VerifikatorLaporanUnitGroup) {
+  const sections = buildKegiatanSectionsForFilter(g)
+  return sections.some((s) => s.indicators.some((line) => indicatorPassesFilter(line)))
+}
+
+function buildKegiatanSectionsForFilter(g: VerifikatorLaporanUnitGroup) {
+  return buildPemantauanKegiatanRekapSections(g.rows)
+}
+
+const sortedKegiatanGroups = computed(() => {
+  if (!isPemantauanSasaranVariant(props.variant)) return []
+  const q = searchQuery.value.trim().toLowerCase()
+  return groups.value
+    .filter((g) => groupMatchesUnitFilter(g))
+  .filter((g) => {
+    if (!q) return groupHasVisibleIndicators(g)
+    return g.rows.some((r) => rowMatchesQuery(r, g.unitLabel, q)) && groupHasVisibleIndicators(g)
+  })
+    .sort((a, b) => menungguInGroupOnTw(b) - menungguInGroupOnTw(a))
+})
+
+function menungguInGroupOnTw(g: VerifikatorLaporanUnitGroup) {
+  return g.rows.filter((r) => r.triwulan === activeKegiatanTw.value && r.status === 'menunggu').length
+}
+
+const allIndicatorsOnActiveTw = computed(() => uniqueRowsOnTw(groups.value))
+
+function uniqueRowsOnTw(src: VerifikatorLaporanUnitGroup[]) {
+  const rows: VerifikatorLaporanRow[] = []
+  const seenGlobal = new Set<string>()
+  for (const g of src) {
+    for (const r of g.rows) {
+      if (r.triwulan !== activeKegiatanTw.value) continue
+      const key = `${g.groupKey}:${r.recordId}`
+      if (seenGlobal.has(key)) continue
+      seenGlobal.add(key)
+      rows.push(r)
+    }
+  }
+  return rows
+}
+
+const totalIndicatorsKegiatan = computed(() => allIndicatorsOnActiveTw.value.length)
+
+const kelengkapanPct = computed(() =>
+  totalIndicatorsKegiatan.value
+    ? Math.round(
+        (allIndicatorsOnActiveTw.value.filter((r) => r.status === 'disetujui').length
+          / totalIndicatorsKegiatan.value)
+          * 100,
+      )
+    : 0,
+)
+
+const reviewQueue = computed(() =>
+  sortedKegiatanGroups.value
+    .flatMap((g) => g.rows)
+    .filter((r) => r.triwulan === activeKegiatanTw.value && r.status === 'menunggu'),
+)
+
+const bulkSelectEnabled = computed(() => !props.readOnly && menungguCount.value > 0)
+
+const queueIndex = computed(() =>
+  selectedRow.value ? reviewQueue.value.findIndex((r) => r.rowKey === selectedRow.value?.rowKey) : -1,
+)
+
+const queueLabel = computed(() => {
+  const n = reviewQueue.value.length
+  const i = queueIndex.value
+  if (i >= 0) return `Antrian ${i + 1} dari ${n}`
+  return n ? `${n} dalam antrian` : ''
+})
+
+function indikatorOpenFn(line: VerifikatorPemantauanIndicatorLine) {
+  const r = line.twCells.find((c) => c.tw === activeKegiatanTw.value)?.row
+  if (!r) return true
+  return isIndikatorInputOpen(null, r.unitLabel, r.recordId, r.rowKey)
+}
+
+async function onUnitLock(unitLabel: string, open: boolean) {
+  await setUnitInputOpen(unitLabel, open, { unitLabel })
+}
+
+async function onIndikatorLock(line: VerifikatorPemantauanIndicatorLine, open: boolean) {
+  const r = line.twCells.find((c) => c.tw === activeKegiatanTw.value)?.row
+  if (!r) return
+  await setIndikatorInputOpen(r.recordId, r.rowKey, open, { indikatorLabel: r.kodeIk })
+}
+
+async function bulkApproveKeys(keys: string[], successLabel: string) {
+  if (!keys.length) return
+  acting.value = true
+  let done = 0
+  try {
+    for (const key of keys) {
+      const r = findRowByKey(key)
+      if (!r || r.status !== 'menunggu') continue
+      selectedRow.value = r
+      catatan.value = ''
+      await approve()
+      done++
+    }
+    bulkSelected.value = new Set()
+    if (done) {
+      if (VERIFIKATOR_LAPORAN_APPROVE_API) toast.success('Disetujui', `${successLabel} (${done} laporan)`)
+      else toast.info('Keputusan tersimpan di browser', `${successLabel} (${done} laporan). Belum tersinkron ke server.`)
+    }
+  } finally {
+    acting.value = false
+    selectedRow.value = null
+  }
+}
+
+async function bulkApprove() {
+  await bulkApproveKeys([...bulkSelected.value], 'Terpilih')
+}
+
+async function bulkApproveAllAntrian() {
+  const keys = reviewQueue.value.map((r) => r.rowKey)
+  await bulkApproveKeys(keys, 'Semua antrian')
+}
+
+function findRowByKey(rowKey: string) {
+  for (const g of groups.value) {
+    const hit = g.rows.find((r) => r.rowKey === rowKey)
+    if (hit) return hit
+  }
+  return null
+}
+
 const unitFilterOptions = computed(() => {
-  const units = new Set<string>()
-  for (const g of groups.value) units.add(g.unitLabel)
-  return ['all', ...[...units].sort((a, b) => a.localeCompare(b, 'id'))]
+  const items: { value: string; label: string }[] = [{ value: 'all', label: 'Semua unit' }]
+  const seen = new Set<string>(['all'])
+
+  if (isPemantauanSasaranVariant(props.variant) && masterUnits.value.length) {
+    for (const n of unitDirectoryNamesForPemantauanVariant(props.variant, masterUnits.value)) {
+      const key = n.toLowerCase()
+      if (!seen.has(key)) {
+        seen.add(key)
+        items.push({ value: n, label: n })
+      }
+    }
+  }
+
+  for (const g of groups.value) {
+    const n = g.unitLabel.trim()
+    const key = n.toLowerCase()
+    if (n && !seen.has(key)) {
+      seen.add(key)
+      items.push({ value: n, label: n })
+    }
+  }
+
+  return items.sort((a, b) => (a.value === 'all' ? -1 : a.label.localeCompare(b.label, 'id')))
+})
+
+const pemantauanListEmptyMessage = computed(() => {
+  if (unitFilter.value !== 'all') {
+    const hasUnitInMaster = groups.value.some((g) => groupMatchesUnitFilter(g))
+    if (!hasUnitInMaster) {
+      return `Belum ada laporan atau indikator siap pemantauan (PK disetujui) untuk ${unitFilter.value} pada tahun ${tahun.value}.`
+    }
+  }
+  return 'Belum ada data pemantauan untuk filter ini.'
 })
 
 const filteredGroups = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   return groups.value
-    .filter((g) => unitFilter.value === 'all' || g.unitLabel === unitFilter.value)
+    .filter((g) => groupMatchesUnitFilter(g))
     .map((g) => ({
       ...g,
       rows: g.rows.filter((r) => {
-        if (statusFilter.value !== 'all' && r.status !== statusFilter.value) return false
+        if (statusFilter.value === 'belum_lapor') {
+          if (r.status !== 'belum' && r.status !== 'draft') return false
+        } else if (statusFilter.value !== 'all' && r.status !== statusFilter.value) return false
         if (!q) return true
         return rowMatchesQuery(r, g.unitLabel, q)
       }),
@@ -402,9 +792,26 @@ const filteredGroups = computed(() => {
 })
 
 const totalRows = computed(() => filteredGroups.value.reduce((n, g) => n + g.rows.length, 0))
-const menungguCount = computed(() => countLaporanByStatus(filteredGroups.value, 'menunggu'))
-const disetujuiCount = computed(() => countLaporanByStatus(filteredGroups.value, 'disetujui'))
-const ditolakCount = computed(() => countLaporanByStatus(filteredGroups.value, 'ditolak'))
+const menungguCount = computed(() =>
+  isPemantauanSasaranVariant(props.variant)
+    ? allIndicatorsOnActiveTw.value.filter((r) => r.status === 'menunggu').length
+    : countLaporanByStatus(filteredGroups.value, 'menunggu'),
+)
+const disetujuiCount = computed(() =>
+  isPemantauanSasaranVariant(props.variant)
+    ? allIndicatorsOnActiveTw.value.filter((r) => r.status === 'disetujui').length
+    : countLaporanByStatus(filteredGroups.value, 'disetujui'),
+)
+const ditolakCount = computed(() =>
+  isPemantauanSasaranVariant(props.variant)
+    ? allIndicatorsOnActiveTw.value.filter((r) => r.status === 'ditolak').length
+    : countLaporanByStatus(filteredGroups.value, 'ditolak'),
+)
+const belumLaporCount = computed(() =>
+  isPemantauanSasaranVariant(props.variant)
+    ? allIndicatorsOnActiveTw.value.filter((r) => r.status === 'belum' || r.status === 'draft').length
+    : 0,
+)
 
 function menungguInGroup(g: VerifikatorLaporanUnitGroup) {
   return g.rows.filter((r) => r.status === 'menunggu').length
@@ -433,7 +840,8 @@ function toggleGroup(key: string) {
 }
 
 function expandAll() {
-  expandedKeys.value = new Set(filteredGroups.value.map((g) => g.groupKey))
+  const src = isPemantauanSasaranVariant(props.variant) ? sortedKegiatanGroups.value : filteredGroups.value
+  expandedKeys.value = new Set(src.map((g) => g.groupKey))
 }
 
 function collapseAll() {
@@ -454,34 +862,66 @@ function onSelectRow(row: VerifikatorLaporanRow) {
   catatan.value = lap?.catatanVerifikator ?? ''
 }
 
-function openKegiatanUnit(group: VerifikatorLaporanUnitGroup) {
-  activeUnit.value = group
-  kegiatanScreen.value = 'unit'
-  selectedRow.value = null
-  catatan.value = ''
-}
-
 function openKegiatanReview(row: VerifikatorLaporanRow) {
   onSelectRow(row)
   kegiatanScreen.value = 'tinjau'
 }
 
-function backToUnits() {
-  kegiatanScreen.value = 'units'
-  activeUnit.value = null
+function backToList() {
+  kegiatanScreen.value = 'list'
   selectedRow.value = null
   catatan.value = ''
 }
 
-function backToUnit() {
-  kegiatanScreen.value = 'unit'
-  selectedRow.value = null
-  catatan.value = ''
+function afterKegiatanDecision(goQueue = false) {
+  if (!isPemantauanSasaranVariant(props.variant)) return
+  if (goQueue && reviewQueue.value.length) {
+    const next = reviewQueue.value.find((r) => r.rowKey !== selectedRow.value?.rowKey) ?? reviewQueue.value[0]
+    if (next) {
+      openKegiatanReview(next)
+      return
+    }
+  }
+  backToList()
 }
 
-function afterKegiatanDecision() {
-  if (props.variant !== 'kegiatan') return
-  backToUnit()
+function queueNav(delta: number) {
+  const q = reviewQueue.value
+  const i = queueIndex.value
+  if (!q.length || i < 0) return
+  const nx = q[(i + delta + q.length) % q.length]
+  if (nx) openKegiatanReview(nx)
+}
+
+async function approveThenQueue() {
+  await approve()
+  if (isPemantauanSasaranVariant(props.variant)) afterKegiatanDecision(true)
+}
+
+async function rejectThenQueue() {
+  await reject()
+  if (isPemantauanSasaranVariant(props.variant)) afterKegiatanDecision(true)
+}
+
+function onLaporanUpdatedBySuperAdmin() {
+  integrationRev.value++
+  void refresh()
+}
+
+function onEditLaporan() {
+  if (!selectedRow.value) return
+  console.log('Edit laporan:', selectedRow.value.recordId)
+  // TODO: Implement edit modal for super admin
+  // For now, just show a notification
+  alert(`Edit laporan ${selectedRow.value.indikatorLabel} - Feature coming soon`)
+}
+
+function onDeleteLaporan() {
+  if (!selectedRow.value) return
+  console.log('Delete laporan:', selectedRow.value.recordId)
+  // TODO: Implement delete with confirmation modal for super admin
+  // For now, just show a notification
+  alert(`Delete laporan ${selectedRow.value.indikatorLabel} - Feature coming soon`)
 }
 
 async function onGlobalInputOpen(open: boolean) {
@@ -511,9 +951,8 @@ async function approve() {
           updatedAt: new Date().toISOString(),
         })
         integrationRev.value++
-        toast.success('Disetujui', `${r.triwulanLabel} · ${r.indikatorLabel}`)
-        selectedRow.value = null
-        afterKegiatanDecision()
+        toast.info('Keputusan tersimpan di browser', 'Persetujuan belum tersinkron ke server.')
+        if (!isPemantauanSasaranVariant(props.variant) || kegiatanScreen.value !== 'tinjau') selectedRow.value = null
         return
       }
       toast.info('Setuju', `Laporan ID ${r.recordId} — hubungkan VERIFIKATOR_LAPORAN_APPROVE_API.`)
@@ -548,9 +987,8 @@ async function reject() {
           catatanVerifikator: catatan.value.trim(),
         })
         integrationRev.value++
-        toast.success('Minta revisi', `${r.triwulanLabel} · ${r.indikatorLabel}`)
-        selectedRow.value = null
-        afterKegiatanDecision()
+        toast.info('Keputusan tersimpan di browser', 'Permintaan revisi belum tersinkron ke server.')
+        if (!isPemantauanSasaranVariant(props.variant) || kegiatanScreen.value !== 'tinjau') selectedRow.value = null
         return
       }
       toast.info('Tolak', `Laporan ID ${r.recordId} — hubungkan API verifikasi laporan.`)
@@ -574,28 +1012,29 @@ async function reject() {
   }
 }
 
-watch(tahun, () => {
-  if (props.variant === 'kegiatan') backToUnits()
+watch(tahun, (y) => {
+  if (isPemantauanSasaranVariant(props.variant)) backToList()
   else selectedRow.value = null
-  refresh()
+  bulkSelected.value = new Set()
+  void syncVerifierPemantauanCaches().finally(() => refresh())
+  const n = Number(y)
+  if (Number.isFinite(n)) void loadPemantauanTwCalendar(n)
 })
 
 watch(filteredGroups, () => {
-  if (props.variant !== 'kegiatan') {
-    autoExpand()
-    return
-  }
-  if (!activeUnit.value) return
-  const fresh = filteredGroups.value.find((g) => g.groupKey === activeUnit.value!.groupKey)
-  if (fresh) activeUnit.value = fresh
+  if (!isPemantauanSasaranVariant(props.variant)) autoExpand()
 }, { flush: 'post' })
 
 onMounted(() => {
-  refresh()
+  void syncVerifierPemantauanCaches().finally(() => refresh())
   const y = Number(tahun.value)
+  if (Number.isFinite(y)) void loadPemantauanTwCalendar(y)
   const active = Number.isFinite(y) ? activeTriwulanForDate(new Date(), y) : null
-  if (active) triwulanFilter.value = active
-  if (props.variant !== 'kegiatan') autoExpand()
+  if (active) {
+    triwulanFilter.value = active
+    activeKegiatanTw.value = active
+  }
+  if (!isPemantauanSasaranVariant(props.variant)) autoExpand()
 })
 </script>
 
@@ -634,18 +1073,43 @@ onMounted(() => {
   color: #64748b;
   max-width: 42rem;
 }
-.vk-tw-fold {
+.vk-tw-period-fold {
   font-size: 0.8125rem;
   border: 1px solid #e2e8f0;
-  border-radius: 0.5rem;
+  border-radius: 0.65rem;
   background: #fff;
-  padding: 0.35rem 0.65rem;
+  padding: 0.45rem 0.75rem;
+  max-width: 22rem;
 }
-.vk-tw-fold summary {
+.vk-tw-period-sum {
   cursor: pointer;
-  font-weight: 700;
-  color: #475569;
-  padding: 0.35rem 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.25rem 0;
+}
+.vk-tw-period-sum::-webkit-details-marker {
+  display: none;
+}
+.vk-tw-period-sum-title {
+  font-weight: 800;
+  color: #1c4b7d;
+  font-size: 0.8125rem;
+}
+.vk-tw-period-sum-hint {
+  font-size: 0.6875rem;
+  color: #6a7488;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.mp-cal-hint {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  color: #6a7488;
+}
+.mp-cal-hint strong {
+  color: #1c4b7d;
 }
 .vk-stats {
   display: grid;
@@ -856,5 +1320,442 @@ onMounted(() => {
   text-transform: uppercase;
   color: #94a3b8;
   margin: 0 0 0.25rem;
+}
+.mp-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+.mp-hero--pemantauan {
+  display: block;
+  margin-bottom: 0.65rem;
+}
+.mp-workspace {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 1rem 1rem 0.85rem;
+  margin-bottom: 0.85rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.mp-workspace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.mp-workspace-eyebrow {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.mp-workspace-cal {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+.mp-workspace-cal strong {
+  color: #1d5691;
+  font-weight: 700;
+}
+.mp-workspace-tw-label {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  color: #1d5691;
+}
+.mp-tw-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin-bottom: 0.85rem;
+}
+@media (max-width: 900px) {
+  .mp-tw-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.mp-tw-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #e8ecf1;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+  cursor: pointer;
+  font: inherit;
+  color: #334155;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+.mp-tw-tab:hover {
+  background: #f1f5f9;
+}
+.mp-tw-tab.is-on {
+  background: #eff6ff;
+  border-color: #2663a3;
+}
+.mp-tw-tab.is-live:not(.is-on) {
+  border-color: #93c5fd;
+}
+.mp-tw-tab-name {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+.mp-tw-tab-period {
+  font-size: 0.6875rem;
+  color: #64748b;
+}
+.mp-tw-tab-st {
+  display: inline-block;
+  margin-top: 0.1rem;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #475569;
+}
+.mp-tw-tab-st.mp-badge--wait {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.mp-tw-tab-st.mp-badge--draft,
+.mp-tw-tab-st.mp-badge--kosong {
+  background: #f1f5f9;
+  color: #64748b;
+}
+.mp-tw-tab-st.mp-badge--rev {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.mp-workspace-kpi-hint {
+  margin: 0 0 0.4rem;
+  font-size: 0.6875rem;
+  color: #94a3b8;
+}
+.mp-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid #e8ecf1;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #fafbfc;
+}
+@media (max-width: 768px) {
+  .mp-stats-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.mp-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  padding: 0.55rem 0.75rem;
+  border: none;
+  border-right: 1px solid #e8ecf1;
+  border-bottom: 1px solid #e8ecf1;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  color: #475569;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.mp-stats-bar .mp-stat:nth-child(4n) {
+  border-right: none;
+}
+@media (max-width: 768px) {
+  .mp-stats-bar .mp-stat:nth-child(2n) {
+    border-right: none;
+  }
+  .mp-stats-bar .mp-stat:nth-child(n + 3) {
+    border-bottom: none;
+  }
+}
+.mp-stat.is-on {
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px #93c5fd;
+}
+.mp-stat-n {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #0f172a;
+}
+.mp-stat-n--a {
+  color: #1d4ed8;
+}
+.mp-stat-n--r {
+  color: #b91c1c;
+}
+.mp-stat-n--s {
+  color: #047857;
+}
+.mp-prog-compact {
+  margin-top: 0.75rem;
+}
+.mp-prog-compact .mp-prog-bar {
+  margin-bottom: 0;
+}
+.mp-period-admin {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e8ecf1;
+}
+.mp-period-admin summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #475569;
+  user-select: none;
+}
+.mp-period-admin summary::-webkit-details-marker {
+  display: none;
+}
+.mp-period-admin summary::before {
+  content: '▸ ';
+  color: #94a3b8;
+}
+.mp-period-admin[open] summary::before {
+  content: '▾ ';
+}
+.mp-period-admin[open] summary {
+  margin-bottom: 0.65rem;
+  color: #1d5691;
+}
+.mp-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #17233a;
+}
+.mp-sub {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  color: #6a7488;
+  max-width: 42rem;
+}
+.mp-tws {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+@media (max-width: 700px) {
+  .mp-tws {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.mp-tw {
+  border: 1px solid #e3e7ee;
+  background: #fff;
+  border-radius: 10px;
+  padding: 8px 12px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: #17233a;
+}
+.mp-tw.is-on {
+  border-color: #1c4b7d;
+  box-shadow: inset 0 -3px 0 #1c4b7d;
+}
+.mp-tw b {
+  display: block;
+  font-size: 14px;
+}
+.mp-tw-period {
+  display: block;
+  font-size: 11px;
+  color: #6a7488;
+  margin-top: 2px;
+}
+.mp-tw-st {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.mp-tw-st.mp-badge--wait {
+  background: #e5eefc;
+  color: #1d5fc4;
+}
+.mp-tw-st.mp-badge--draft {
+  background: #eceff4;
+  color: #6a7488;
+}
+.mp-tw-st.mp-badge--kosong {
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+.mp-tw-st.mp-badge--rev {
+  background: #fde7ea;
+  color: #b42335;
+}
+.mp-tw-foot {
+  display: block;
+  font-size: 10px;
+  color: #b45309;
+  font-weight: 600;
+  margin-top: 4px;
+}
+.mp-tw.is-live {
+  border-color: #1c4b7d;
+}
+.mp-mu {
+  color: #6a7488;
+  font-size: 12px;
+}
+.mp-kpi {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+@media (max-width: 700px) {
+  .mp-kpi {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.mp-k {
+  background: #fff;
+  border: 1px solid #e3e7ee;
+  border-radius: 10px;
+  padding: 8px 12px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: #17233a;
+}
+.mp-k.is-on {
+  border-color: #1c4b7d;
+}
+.mp-k b {
+  font-size: 20px;
+  display: block;
+}
+.mp-k--a b {
+  color: #1d5fc4;
+}
+.mp-k--r b {
+  color: #b42335;
+}
+.mp-k--s b {
+  color: #0f7a4a;
+}
+.mp-prog-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #6a7488;
+}
+.mp-prog-bar {
+  height: 6px;
+  background: #eceff4;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 6px 0 12px;
+}
+.mp-prog-bar i {
+  display: block;
+  height: 100%;
+  background: #0f7a4a;
+}
+.vk-level--pemantauan {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.vk-level--full-bleed {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+}
+.vk-level--pemantauan .vk-table-panel.mp-panel {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.625rem;
+  overflow: visible;
+  min-width: 0;
+}
+.vk-level--pemantauan .vk-toolbar.mp-flt {
+  min-width: 0;
+}
+.vk-level--pemantauan .vk-search {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.vk-level--pemantauan .unit-stack {
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  background: #f8fafc;
+  min-width: 0;
+}
+.mp-panel {
+  width: 100%;
+  min-width: 0;
+}
+.mp-antrian-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  margin: 0 0.75rem 0.65rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.5rem;
+  background: #eff6ff;
+}
+.mp-antrian-copy {
+  margin: 0;
+  flex: 1 1 16rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: #1e3a5f;
+}
+.mp-antrian-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+.mp-antrian-btn {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  border-radius: 0.4rem;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #0f172a;
+  cursor: pointer;
+}
+.mp-antrian-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.mp-antrian-btn--ok {
+  background: #0f7a4a;
+  border-color: #0f7a4a;
+  color: #fff;
 }
 </style>

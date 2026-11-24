@@ -1,5 +1,5 @@
 <template>
-  <div class="vk-page-shell">
+  <div class="vk-page-shell vk-page-shell--fluid">
     <div class="vk-page-body">
       <slot />
     </div>
@@ -15,9 +15,15 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  width: 100%;
+  max-width: none;
 }
 .vk-page-body {
   min-width: 0;
   width: 100%;
+  max-width: none;
+}
+.vk-page-shell--fluid {
+  align-self: stretch;
 }
 </style>

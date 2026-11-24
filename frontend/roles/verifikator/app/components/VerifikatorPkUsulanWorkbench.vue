@@ -2,12 +2,9 @@
   <div class="vk-workbench space-y-5">
     <div class="vk-hero">
       <div>
-        <p class="vk-eyebrow">Verifikator · Perencanaan · Sasaran strategis</p>
-        <h1 class="vk-title">Verifikasi usulan Target PK (SS)</h1>
-        <p class="vk-sub">
-          Hanya tingkat <strong>sasaran strategis</strong>: tinjau usulan Target PK per indikator SS, setujui/tolak,
-          baseline, dan buka/tutup input. Program, kegiatan, dan rencana aksi ada di tab lain (pratinjau / menyusul).
-        </p>
+        <p v-if="audienceEyebrow" class="vk-eyebrow">{{ audienceEyebrow }}</p>
+        <h1 class="vk-title">{{ audienceTitle }}</h1>
+        <p v-if="audienceSubtitle" class="vk-sub">{{ audienceSubtitle }}</p>
         <p v-if="contextUnitLabel" class="vk-unit-context">
           Unit: {{ contextUnitLabel }}
           <VerifikatorInputLockButton
@@ -20,6 +17,7 @@
         </p>
       </div>
       <VerifikatorInputLockButton
+        v-if="!isSuperAdminAudience"
         lock-scope="global"
         :open="allRowsOpen"
         show-label
@@ -62,6 +60,14 @@
             placeholder="Unit"
             class="vk-unit-dd"
           />
+          <button
+            v-if="isSuperAdminAudience"
+            type="button"
+            class="vk-btn-add-usulan"
+            @click="focusManualUsulanAdd"
+          >
+            + Tambah usulan
+          </button>
           <select v-model="statusFilter" class="vk-select">
             <option value="all">Semua yang ada usulan</option>
             <option value="master">Semua indikator (master)</option>
@@ -78,7 +84,7 @@
             placeholder="Tahun"
             class="vk-year-dd"
           />
-          <label class="vk-queue-toggle">
+          <label v-if="!isSuperAdminAudience" class="vk-queue-toggle">
             <input v-model="queueOnly" type="checkbox" />
             <span>Hanya antrian</span>
           </label>
@@ -148,7 +154,7 @@
                       <th class="col-num">Target Renstra</th>
                       <th class="col-num">Target PK</th>
                       <th class="col-status">Status</th>
-                      <th class="col-input">Input</th>
+                      <th v-if="!isSuperAdminAudience" class="col-input">Input</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -173,7 +179,7 @@
                       <td class="col-status">
                         <span class="pill" :class="pillClass(row.status)">{{ statusTableLabel(row) }}</span>
                       </td>
-                      <td class="col-input" @click.stop>
+                      <td v-if="!isSuperAdminAudience" class="col-input" @click.stop>
                         <VerifikatorInputLockButton
                           lock-scope="indikator"
                           :open="indikatorInputOpenForPkRow(row)"
@@ -193,7 +199,9 @@
 
       <aside v-if="selectedRow" class="vk-review-panel">
         <div class="vk-review-head">
-          <h2 class="text-sm font-bold text-slate-900">Tinjau usulan · {{ selectedRow.unitKerja }}</h2>
+          <h2 class="text-sm font-bold text-slate-900">
+            {{ isSuperAdminAudience ? 'Usulan PK manual' : 'Tinjau usulan' }} · {{ selectedRow.unitKerja }}
+          </h2>
           <p class="vk-review-kode mt-1">
             <span class="ik-pill ik-pill--sm">{{ selectedRow.kodeIk }}</span>
             <span class="vk-review-ss">{{ selectedRow.kodeSs }}</span>
@@ -245,37 +253,118 @@
             </ul>
           </div>
 
-          <div>
+          <div v-if="!isSuperAdminAudience">
             <label class="field-label">Catatan (wajib saat menolak)</label>
             <textarea v-model="catatan" rows="3" class="field-input" placeholder="Alasan penolakan atau catatan verifikator…" />
           </div>
 
-          <div class="flex gap-2 pt-2">
-            <button
-              type="button"
-              class="vk-btn-approve flex-1"
-              :disabled="acting"
-              @click="approve"
-            >
-              Setuju
-            </button>
-            <button
-              type="button"
-              class="vk-btn-reject flex-1"
-              :disabled="acting"
-              @click="reject"
-            >
-              Tolak
-            </button>
+          <template v-if="isSuperAdminAudience">
+            <p v-if="selectedRow.status === 'empty'" class="text-[11px] text-blue-800 bg-blue-50 border border-blue-100 rounded px-2 py-1.5">
+              Indikator belum punya usulan — isi form lalu <strong>Tambah usulan</strong> atas nama unit terkait.
+            </p>
+            <label class="field-label">Baseline</label>
+            <input
+              v-model="adminBaseline"
+              type="number"
+              step="any"
+              class="field-input"
+              placeholder="Nilai baseline"
+            />
+            <label class="field-label">Target PK (usulan)</label>
+            <input
+              v-model="adminTargetPk"
+              type="number"
+              step="any"
+              class="field-input"
+              placeholder="Nilai usulan"
+            />
+            <label class="field-label">Target disetujui (opsional)</label>
+            <input
+              v-model="adminTargetDisetujui"
+              type="number"
+              step="any"
+              class="field-input"
+              placeholder="Setelah acc"
+            />
+            <label class="field-label">Status usulan</label>
+            <select v-model="adminStatus" class="field-input">
+              <option value="draft">Draft</option>
+              <option value="proposed">Diusulkan</option>
+              <option value="approved">Disetujui</option>
+              <option value="rejected">Ditolak</option>
+            </select>
+          </template>
+          <div class="flex flex-wrap gap-2 pt-2">
+            <template v-if="isSuperAdminAudience">
+              <button
+                type="button"
+                class="vk-btn-approve flex-1 min-w-[7rem]"
+                :disabled="acting"
+                @click="saveAdminPk"
+              >
+                {{ adminSavePkLabel }}
+              </button>
+              <button
+                v-if="canAdminDeletePk"
+                type="button"
+                class="vk-btn-reject flex-1 min-w-[7rem]"
+                :disabled="acting"
+                @click="deleteAdminPk"
+              >
+                Hapus usulan
+              </button>
+              <button
+                v-if="selectedRow.status === 'proposed'"
+                type="button"
+                class="vk-btn-approve flex-1 min-w-[7rem]"
+                :disabled="acting"
+                @click="approve"
+              >
+                Setuju
+              </button>
+              <button
+                v-if="selectedRow.status === 'proposed'"
+                type="button"
+                class="vk-btn-reject flex-1 min-w-[7rem]"
+                :disabled="acting"
+                @click="reject"
+              >
+                Tolak
+              </button>
+            </template>
+            <template v-else>
+              <button type="button" class="vk-btn-approve flex-1" :disabled="acting" @click="approve">
+                Setuju
+              </button>
+              <button type="button" class="vk-btn-reject flex-1" :disabled="acting" @click="reject">
+                Tolak
+              </button>
+            </template>
           </div>
         </div>
       </aside>
     </div>
   </div>
+
+  <MasterConfirmDialog
+    v-if="isSuperAdminAudience"
+    v-model:open="confirm.dlg.open"
+    :eyebrow="confirm.dlg.eyebrow"
+    :title="confirm.dlg.title"
+    :message="confirm.dlg.message"
+    :hint="confirm.dlg.hint"
+    :confirm-text="confirm.dlg.confirmText"
+    :cancel-text="confirm.dlg.cancelText"
+    :variant="confirm.dlg.variant"
+    @confirm="confirm.onConfirm"
+    @cancel="confirm.onCancel"
+  />
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
+import MasterConfirmDialog from '@/components/UI/MasterConfirmDialog.vue'
+import { useMasterConfirm } from '@/composables/useMasterConfirm'
 import { IconBuilding, IconCalendarEvent, IconChevronDown } from '@tabler/icons-vue'
 import FilterDropdown from '@/components/FilterDropdown.vue'
 import KinerjaTargetMetric from '@/components/kinerja/KinerjaTargetMetric.vue'
@@ -300,14 +389,52 @@ import {
 } from '@/utils/verifikatorPkQueue'
 import { fetchPemantauanCapaianStrategis } from '@/utils/verifikatorBaselineAcuan'
 import { useToast } from '#imports'
+import {
+  apiAdminSaveStrategisPk,
+  apiDeleteStrategisPk,
+  buildStrategisPkApiBody,
+} from '@/utils/strategisPkUsulanApi'
+import { resolveUnitKerjaIdFromLabel, type UnitKerjaRow } from '@/utils/sasaranUnitFilter'
+
+const props = withDefaults(
+  defineProps<{ audience?: 'verifikator' | 'super_admin' }>(),
+  { audience: 'verifikator' },
+)
+const isSuperAdminAudience = computed(() => props.audience === 'super_admin')
+const audienceEyebrow = computed(() =>
+  isSuperAdminAudience.value ? '' : 'Verifikator · Perencanaan · Sasaran strategis',
+)
+const audienceTitle = computed(() =>
+  isSuperAdminAudience.value ? 'Sasaran Strategis' : 'Verifikasi usulan Target PK (SS)',
+)
+const audienceSubtitle = computed(() =>
+  isSuperAdminAudience.value
+    ? ''
+    : 'Hanya tingkat sasaran strategis: tinjau usulan Target PK per indikator SS, setujui/tolak, baseline, dan buka/tutup input.',
+)
 
 const toast = useToast()
+const confirm = useMasterConfirm()
+const { data: unitDirectory } = useFetch<UnitKerjaRow[]>('/api/unit-kerja', {
+  lazy: true,
+  default: () => [],
+})
+const adminTargetPk = ref<string>('')
+const adminTargetDisetujui = ref<string>('')
+const adminBaseline = ref<string>('')
+const adminStatus = ref<string>('draft')
 const capaianByIndikatorId = ref<Map<number, number>>(new Map())
 const baselineAcuanRev = ref(0)
 const searchQuery = ref('')
 const statusFilter = ref('all')
 const unitFilter = ref('all')
 const queueOnly = ref(true)
+
+if (isSuperAdminAudience.value) {
+  statusFilter.value = 'master'
+  queueOnly.value = false
+}
+
 const expandedKeys = ref<Set<string>>(new Set())
 const tahun = ref(getRenstraDefaultYear())
 const yearOptions = [...RENSTRA_YEARS]
@@ -499,6 +626,20 @@ function collapseAll() {
   expandedKeys.value = new Set()
 }
 
+const adminSavePkLabel = computed(() => {
+  const r = selectedRow.value
+  if (!r || r.status === 'empty') return 'Tambah usulan'
+  return 'Simpan perubahan'
+})
+
+function focusManualUsulanAdd() {
+  statusFilter.value = 'belum'
+  queueOnly.value = false
+  expandAll()
+  selectedRow.value = null
+  toast.info('Usulan manual', 'Pilih baris indikator yang belum diusulkan, lalu isi form di panel kanan.')
+}
+
 function autoExpandGroups() {
   const groups = filteredGroups.value
   if (!groups.length) {
@@ -538,7 +679,27 @@ const reviewHistory = computed(() => {
 
 watch(selectedRow, (r) => {
   catatan.value = ''
-  workingPaperUrl.value = ''
+  workingPaperUrl.value = r?.pk?.linkReferensi?.trim() ?? ''
+  adminTargetPk.value =
+    r?.pk?.targetUsulan != null && Number.isFinite(Number(r.pk.targetUsulan))
+      ? String(r.pk.targetUsulan)
+      : ''
+  adminTargetDisetujui.value =
+    r?.pk?.targetDisetujui != null && Number.isFinite(Number(r.pk.targetDisetujui))
+      ? String(r.pk.targetDisetujui)
+      : ''
+  adminStatus.value = String(
+    r?.pk?.status ?? (r?.status && r.status !== 'empty' ? r.status : 'proposed'),
+  )
+  const bl = r?.baseline ?? r?.pk?.baselineNilai
+  adminBaseline.value =
+    bl != null && Number.isFinite(Number(bl)) ? String(bl) : ''
+})
+
+const canAdminDeletePk = computed(() => {
+  const r = selectedRow.value
+  if (!r) return false
+  return r.status !== 'empty' && r.status != null
 })
 
 watch(tahun, () => {
@@ -578,7 +739,122 @@ function resolveRowUnitKerjaId(r: VerifikatorPkQueueRow): number | null {
   if (r.unitKerjaId != null && Number.isFinite(r.unitKerjaId) && r.unitKerjaId > 0) return r.unitKerjaId
   const pk = pkByIndikatorId.value.get(r.indikatorStrategisId)
   if (pk?.unitKerjaId != null && Number.isFinite(pk.unitKerjaId) && pk.unitKerjaId > 0) return pk.unitKerjaId
-  return null
+  return resolveUnitKerjaIdFromLabel(r.unitKerja, unitDirectory.value ?? [])
+}
+
+async function saveAdminPk() {
+  const r = selectedRow.value
+  if (!r) return
+  const unitKerjaId = resolveRowUnitKerjaId(r)
+  if (unitKerjaId == null) {
+    toast.error('Data unit', 'Unit kerja tidak ditemukan.')
+    return
+  }
+  const targetUsulan = adminTargetPk.value.trim() === '' ? null : Number(adminTargetPk.value)
+  if (targetUsulan != null && !Number.isFinite(targetUsulan)) {
+    toast.error('Validasi', 'Target PK harus angka.')
+    return
+  }
+  const baselineParsed =
+    adminBaseline.value.trim() === '' ? null : Number(adminBaseline.value)
+  const body = buildStrategisPkApiBody(
+    {
+      ssId: r.sasaranStrategisId,
+      unitKerjaId,
+      recordId: r.indikatorStrategisId,
+      indikatorStrategisId: r.indikatorStrategisId,
+    },
+    Number(tahun.value),
+    {
+      targetUsulan,
+      linkReferensi: workingPaperUrl.value.trim(),
+      baselineNilai:
+        baselineParsed != null && Number.isFinite(baselineParsed) ? baselineParsed : r.baseline ?? null,
+    },
+  )
+  if (!body) {
+    toast.error('Validasi', 'Data indikator / SS tidak lengkap.')
+    return
+  }
+  const targetDisetujui =
+    adminTargetDisetujui.value.trim() === '' ? null : Number(adminTargetDisetujui.value)
+  const wasNew = r.status === 'empty'
+  if (!wasNew && r.status && r.status !== 'empty') {
+    const label =
+      r.status === 'proposed'
+        ? 'Diusulkan'
+        : r.status === 'approved'
+          ? 'Disetujui'
+          : r.status === 'draft'
+            ? 'Draft'
+            : r.status === 'rejected'
+              ? 'Ditolak'
+              : r.status
+    const ok = await confirm.ask({
+      eyebrow: 'Perhatian',
+      title: 'Ganti usulan yang sudah ada?',
+      message: `Unit ini sudah punya usulan PK (status: ${label}). Perubahan akan tampil sama di layar unit dan verifikator.`,
+      hint: 'Sasaran Strategis · bantuan manual Super Admin.',
+      confirmText: 'Ya, simpan perubahan',
+      variant: 'primary',
+    })
+    if (!ok) return
+  }
+  acting.value = true
+  try {
+    await apiAdminSaveStrategisPk({
+      ...body,
+      status: adminStatus.value,
+      targetDisetujui: Number.isFinite(targetDisetujui as number) ? targetDisetujui : null,
+    })
+    await refreshPk()
+    refresh()
+    toast.success(
+      wasNew ? 'Ditambahkan' : 'Tersimpan',
+      wasNew ? 'Usulan PK ditambahkan atas nama unit.' : 'Usulan PK diperbarui.',
+    )
+    selectedRow.value = null
+  } catch (err: unknown) {
+    toast.error('Gagal menyimpan', err instanceof Error ? err.message : 'Coba lagi.')
+  } finally {
+    acting.value = false
+  }
+}
+
+async function deleteAdminPk() {
+  const r = selectedRow.value
+  if (!r) return
+  const unitKerjaId = resolveRowUnitKerjaId(r)
+  if (unitKerjaId == null) {
+    toast.error('Data unit', 'Unit kerja tidak ditemukan.')
+    return
+  }
+  const ok = await confirm.ask({
+    eyebrow: 'Hapus data',
+    title: 'Hapus usulan Target PK?',
+    message: `${r.kodeIk} · ${r.indikatorNama}`,
+    hint: `Sasaran Strategis · ${r.unitKerja} · tahun ${tahun.value}. Usulan dihapus dari database.`,
+    confirmText: 'Ya, hapus usulan',
+    variant: 'danger',
+  })
+  if (!ok) return
+  acting.value = true
+  try {
+    await apiDeleteStrategisPk({
+      indikatorStrategisId: r.indikatorStrategisId,
+      pkUsulanId: r.pk?.pkUsulanId ?? undefined,
+      unitKerjaId,
+      tahun: Number(tahun.value),
+    })
+    await refreshPk()
+    refresh()
+    toast.success('Dihapus', 'Usulan PK dihapus.')
+    selectedRow.value = null
+  } catch (err: unknown) {
+    toast.error('Gagal hapus', err instanceof Error ? err.message : 'Coba lagi.')
+  } finally {
+    acting.value = false
+  }
 }
 
 async function approve() {
@@ -1101,5 +1377,19 @@ async function reject() {
 .vk-btn-xs {
   font-size: 0.75rem;
   padding: 0.35rem 0.55rem;
+}
+.vk-btn-add-usulan {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid #2663a3;
+  background: #2663a3;
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vk-btn-add-usulan:hover {
+  background: #1e4f82;
 }
 </style>

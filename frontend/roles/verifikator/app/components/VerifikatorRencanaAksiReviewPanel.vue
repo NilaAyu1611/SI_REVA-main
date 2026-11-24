@@ -61,6 +61,7 @@
 
       <section class="ra-act-section">
         <h3 class="ra-act-title">Daftar aktivitas</h3>
+        <slot name="activity-notice" />
         <p v-if="!activities.length" class="ra-empty">Belum ada aktivitas.</p>
         <div v-else class="ra-act-scroll">
           <table class="ra-act-table">
@@ -68,12 +69,18 @@
               <tr>
                 <th class="ra-act-th-no">No</th>
                 <th class="ra-act-th-uraian">Uraian aktivitas</th>
+                <th v-if="manageActivities" class="ra-act-th-uraian">Kelola</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="(a, i) in activities" :key="a.id">
                 <td class="ra-act-td-no">{{ i + 1 }}</td>
-                <td class="ra-act-td-uraian">{{ a.uraian }}</td>
+                <td class="ra-act-td-uraian">
+                  <slot name="activity-description" :activity="a">{{ a.uraian }}</slot>
+                </td>
+                <td v-if="manageActivities" class="ra-act-td-uraian">
+                  <slot name="activity-actions" :activity="a" />
+                </td>
               </tr>
             </tbody>
           </table>
@@ -84,6 +91,8 @@
         v-if="indikatorKinerjaId > 0"
         class="ra-wf-embed"
         :indikator-kinerja-id="indikatorKinerjaId"
+        :planning-level="row.planningLevel ?? 'kegiatan'"
+        :unit-kerja-id="row.unitKerjaId ?? null"
         :tahun="tahunNum"
         :activity-count="activities.length"
         :indikator-label="row.indikatorLabel"
@@ -95,7 +104,7 @@
         compact
       />
 
-      <section class="ra-decision">
+      <section v-if="!manageActivities" class="ra-decision">
         <label class="field-label">Catatan verifikator</label>
         <textarea
           :value="catatan"
@@ -132,7 +141,10 @@
 import { computed } from 'vue'
 import PerencanaanRaPaketWorkflowPanel from '@/components/kinerja/PerencanaanRaPaketWorkflowPanel.vue'
 import type { LevelRencanaAksiLine } from '@/utils/kinerjaIntegrationStore'
-import { getLevelPkUsulan, levelPkStatusLabel } from '@/utils/kinerjaIntegrationStore'
+import { raPreviewStatusLabel } from '@/utils/rencanaAksiPaketIntegration'
+import { getRaPaketUsulanFromStore } from '@/utils/raPaketRecordId'
+import type { RaPlanningLevel } from '@/utils/raPaketUsulanApi'
+import { resolveRaPlanningLevelFromPreviewRow } from '@/utils/raPlanningLevel'
 import type { VerifikatorPreviewUnitRow } from '@/utils/verifikatorLevelPreviewRows'
 
 const props = withDefaults(
@@ -146,6 +158,7 @@ const props = withDefaults(
     rejectDisabled: boolean
     actionHint: string
     layout?: 'panel' | 'page'
+    manageActivities?: boolean
   }>(),
   { layout: 'panel' },
 )
@@ -160,16 +173,19 @@ defineEmits<{
 const tahunNum = computed(() => Number(props.tahun))
 const indikatorKinerjaId = computed(() => Number(props.row.recordId ?? 0))
 
-const pkKegiatan = computed(() => {
-  const y = tahunNum.value
-  if (!Number.isFinite(y) || !indikatorKinerjaId.value) return null
-  return getLevelPkUsulan('kegiatan', props.row.recordId, y)
-})
+const planningLevel = computed(
+  (): RaPlanningLevel => resolveRaPlanningLevelFromPreviewRow(props.row),
+)
 
 const raPaket = computed(() => {
   const y = tahunNum.value
   if (!Number.isFinite(y) || !indikatorKinerjaId.value) return null
-  return getLevelPkUsulan('rencana-aksi', props.row.recordId, y)
+  return getRaPaketUsulanFromStore(
+    planningLevel.value,
+    props.row.recordId,
+    y,
+    props.row.unitKerjaId,
+  )
 })
 
 const shortActionHint = computed(() => {
@@ -180,11 +196,8 @@ const shortActionHint = computed(() => {
 })
 
 const pkDisplay = computed(() => {
-  const approved = raPaket.value?.targetDisetujui ?? pkKegiatan.value?.targetDisetujui
-  if (approved != null) return String(approved)
   const t = String(props.row.usulanDisplay ?? '').trim()
-  if (t && t !== '—') return t
-  return props.row.targetDisplay || '—'
+  return t || '—'
 })
 
 const baselineDisplay = computed(() => {
@@ -194,17 +207,13 @@ const baselineDisplay = computed(() => {
 })
 
 const paketStatusLabel = computed(() => {
-  const s = raPaket.value?.status ?? props.row.pkStatus
-  if (!props.row.pkApproved) return 'Menunggu target PK'
-  if (!s || s === 'empty') {
-    return props.activities.length > 0 ? 'Draft aktivitas' : 'Belum diajukan'
-  }
-  return levelPkStatusLabel(s)
+  return raPreviewStatusLabel(props.row)
 })
 
 const paketPillClass = computed(() => {
   if (!props.row.pkApproved) return 'ra-mini-pill--muted'
-  return pillForStatus(raPaket.value?.status ?? props.row.pkStatus)
+  if ((props.row.raCount ?? 0) === 0 && props.row.pkStatus === 'approved') return 'ra-mini-pill--muted'
+  return pillForStatus(props.row.pkStatus)
 })
 
 const raCatatan = computed(() => {

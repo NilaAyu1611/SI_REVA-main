@@ -1,261 +1,485 @@
 <template>
-  <aside class="vr-panel">
-    <header class="vr-head">
-      <button type="button" class="vr-close" aria-label="Tutup" @click="$emit('close')">×</button>
-      <nav class="vr-flow" aria-label="Konteks laporan">
-        <span>{{ row.unitLabel }}</span>
-        <span class="vr-sep">›</span>
-        <span>{{ row.sasaranKode }}</span>
-        <span class="vr-sep">›</span>
-        <span>{{ row.kodeIk }}</span>
-        <span class="vr-sep">›</span>
-        <strong>{{ row.triwulanLabel }}</strong>
-      </nav>
-      <p class="vr-sas-title">{{ row.sasaranTitle }}</p>
-      <p class="vr-ik-title">{{ row.indikatorLabel }}</p>
-      <p class="vr-status" :class="`vr-status--${row.status}`">{{ row.statusLabel }} · Tahun {{ tahun }}</p>
+  <section class="vr-shell" :class="{ 'vr-shell--page': layout === 'page' }">
+    <header v-if="layout === 'page'" class="vr-topbar">
+      <button type="button" class="vr-back" @click="$emit('close')">
+        ← Kembali ke daftar
+      </button>
+      <div v-if="queueLabel" class="vr-queue">
+        <span class="vr-mu">{{ queueLabel }}</span>
+        <button
+          type="button"
+          class="vr-nav"
+          :disabled="!queuePrev"
+          @click="$emit('queue-prev')"
+        >
+          ‹ Sebelumnya
+        </button>
+        <button
+          type="button"
+          class="vr-nav"
+          :disabled="!queueNext"
+          @click="$emit('queue-next')"
+        >
+          Berikutnya ›
+        </button>
+      </div>
     </header>
 
-    <div v-if="!laporan" class="vr-body vr-empty">
-      Unit belum mengisi atau mengajukan laporan triwulan ini.
-    </div>
-    <div v-else class="vr-body">
-      <ul class="vr-tw-timeline" aria-label="Status laporan per triwulan">
-        <li
-          v-for="item in twTimeline"
-          :key="item.tw"
-          class="vr-tw-timeline-item"
-          :class="{ 'is-here': item.tw === row.triwulan, [`st--${item.bucket}`]: true }"
+    <VerifikatorPemantauanEditModal
+      :is-open="showEditModal"
+      :row="row"
+      :tahun="tahun"
+      :level="level"
+      :laporan="laporan"
+      @close="showEditModal = false"
+      @save="onModalSave"
+    />
+    <div class="vr-panel" :class="{ 'vr-panel--page': layout === 'page' }">
+      <header class="vr-head">
+        <button
+          v-if="layout !== 'page'"
+          type="button"
+          class="vr-close"
+          aria-label="Tutup"
+          @click="$emit('close')"
         >
-          <span class="vr-tw-tl-label">{{ item.label }}</span>
-          <span class="vr-tw-tl-val">{{ item.summary }}</span>
-        </li>
-      </ul>
-
-      <section class="vr-sec">
-        <h3 class="vr-sec-title">Capaian indikator</h3>
-        <dl class="vr-metrics">
-          <div><dt>Target Renstra</dt><dd>{{ row.targetRenstraDisplay ?? '—' }}</dd></div>
-          <div><dt>Target PK</dt><dd>{{ row.targetDisplay }}</dd></div>
-          <div><dt>Capaian TW</dt><dd>{{ row.realisasiDisplay }}</dd></div>
-        </dl>
-        <div class="vr-pb" aria-hidden="true">
-          <i :style="{ width: `${Math.min(100, Math.max(0, row.capaianPct))}%` }" />
-        </div>
-        <p class="vr-pb-cap">{{ row.capaianPct }}% terhadap Target PK</p>
-      </section>
-
-      <section v-if="laporan.linkReferensi" class="vr-sec">
-        <h3 class="vr-sec-title">Kertas kerja / bukti</h3>
-        <a
-          v-if="isUrl(laporan.linkReferensi)"
-          :href="laporan.linkReferensi"
-          target="_blank"
-          rel="noopener"
-          class="vr-link"
-        >{{ laporan.linkReferensi }}</a>
-        <p v-else class="vr-text">{{ laporan.linkReferensi }}</p>
-      </section>
-
-      <section v-if="row.triwulan !== 'IV'" class="vr-sec">
-        <h3 class="vr-sec-title">Analisa triwulan (TW I–III)</h3>
-        <div v-if="laporan.analisaPencapaian" class="vr-field">
-          <p class="vr-label">Pencapaian</p>
-          <p class="vr-text">{{ laporan.analisaPencapaian }}</p>
-        </div>
-        <div v-if="laporan.analisaPermasalahan" class="vr-field">
-          <p class="vr-label">Permasalahan</p>
-          <p class="vr-text">{{ laporan.analisaPermasalahan }}</p>
-        </div>
-        <div v-if="laporan.rencanaTindakLanjut" class="vr-field">
-          <p class="vr-label">Tindak lanjut</p>
-          <p class="vr-text">{{ laporan.rencanaTindakLanjut }}</p>
-        </div>
-        <p
-          v-if="!laporan.analisaPencapaian && !laporan.analisaPermasalahan && !laporan.rencanaTindakLanjut"
-          class="vr-muted"
-        >
-          Belum ada narasi analisa.
+          ×
+        </button>
+        <nav class="vr-flow" aria-label="Konteks laporan">
+          <span>{{ row.unitLabel }}</span>
+          <span class="vr-sep">›</span>
+          <span>{{ row.sasaranKode }}</span>
+          <span class="vr-sep">›</span>
+          <span>{{ row.kodeIk }}</span>
+          <span class="vr-sep">›</span>
+          <strong>{{ row.triwulanLabel }}</strong>
+        </nav>
+        <p class="vr-sas-title">{{ row.sasaranTitle }}</p>
+        <p class="vr-ik-title">{{ row.indikatorLabel }}</p>
+        <p class="vr-status" :class="`vr-status--${row.status}`">
+          {{ row.statusLabel }} · Tahun {{ tahun }}
         </p>
-      </section>
+      </header>
 
-      <section v-if="row.triwulan === 'IV'" class="vr-sec">
-        <h3 class="vr-sec-title">Analisis capaian kinerja tahunan</h3>
-        <ol v-if="analisisPoints.length" class="vr-analisis">
-          <li v-for="(text, i) in analisisPoints" :key="i">
-            <span class="vr-n">{{ i + 1 }}.</span>
-            <div>
-              <p class="vr-an-label">{{ tw4Labels[i] }}</p>
-              <p class="vr-text">{{ text || '—' }}</p>
+      <div v-if="!laporan" class="vr-body vr-empty">
+        Unit belum mengisi atau mengajukan laporan triwulan ini.
+      </div>
+      <div
+        v-else
+        class="vr-body"
+        :class="{ 'vr-body--split': layout === 'page' }"
+      >
+        <div class="vr-main">
+          <ul class="vr-tw-timeline" aria-label="Status laporan per triwulan">
+            <li
+              v-for="item in twTimeline"
+              :key="item.tw"
+              class="vr-tw-timeline-item"
+              :class="{
+                'is-here': item.tw === row.triwulan,
+                [`st--${item.bucket}`]: true,
+              }"
+            >
+              <span class="vr-tw-tl-label">{{ item.label }}</span>
+              <span class="vr-tw-tl-val">{{ item.summary }}</span>
+            </li>
+          </ul>
+
+          <section class="vr-sec vr-sec--ringkas">
+            <h3 class="vr-sec-title">Ringkasan capaian</h3>
+            <div class="vr-g4">
+              <div class="vr-box">
+                <span class="vr-mu">Realisasi</span
+                ><b>{{ row.realisasiDisplay }}</b>
+              </div>
+              <div class="vr-box">
+                <span class="vr-mu">Target PK</span
+                ><b>{{ row.targetDisplay }}</b>
+              </div>
+              <div class="vr-box">
+                <span class="vr-mu">Capaian vs PK</span
+                ><b>{{ row.capaianPct }}%</b>
+              </div>
+              <div class="vr-box">
+                <span class="vr-mu">Target Renstra</span
+                ><b>{{ row.targetRenstraDisplay ?? "—" }}</b>
+              </div>
             </div>
-          </li>
-        </ol>
-        <div v-if="laporan.usulanTargetTahunDepan != null" class="vr-usulan">
-          <p class="vr-label">{{ usulanLabel }}</p>
-          <p class="vr-text">
-            <strong>{{ laporan.usulanTargetTahunDepan }}</strong>
-            <template v-if="laporan.usulanTargetAlasan"> — {{ laporan.usulanTargetAlasan }}</template>
-          </p>
+          </section>
+
+          <section v-if="laporan.linkReferensi" class="vr-sec">
+            <h3 class="vr-sec-title">Kertas kerja / bukti</h3>
+            <a
+              v-if="isUrl(laporan.linkReferensi)"
+              :href="laporan.linkReferensi"
+              target="_blank"
+              rel="noopener"
+              class="vr-link"
+              >{{ laporan.linkReferensi }}</a
+            >
+            <p v-else class="vr-text">{{ laporan.linkReferensi }}</p>
+          </section>
+
+          <section v-if="row.triwulan !== 'IV'" class="vr-sec">
+            <h3 class="vr-sec-title">Analisa triwulan (TW I–III)</h3>
+            <div v-if="laporan.analisaPencapaian" class="vr-field">
+              <p class="vr-label">Pencapaian</p>
+              <p class="vr-text">{{ laporan.analisaPencapaian }}</p>
+            </div>
+            <div v-if="laporan.analisaPermasalahan" class="vr-field">
+              <p class="vr-label">Permasalahan</p>
+              <p class="vr-text">{{ laporan.analisaPermasalahan }}</p>
+            </div>
+            <div v-if="laporan.rencanaTindakLanjut" class="vr-field">
+              <p class="vr-label">Tindak lanjut</p>
+              <p class="vr-text">{{ laporan.rencanaTindakLanjut }}</p>
+            </div>
+            <p
+              v-if="
+                !laporan.analisaPencapaian &&
+                !laporan.analisaPermasalahan &&
+                !laporan.rencanaTindakLanjut
+              "
+              class="vr-muted"
+            >
+              Belum ada narasi analisa.
+            </p>
+          </section>
+
+          <section v-if="row.triwulan === 'IV'" class="vr-sec">
+            <h3 class="vr-sec-title">Analisis capaian kinerja tahunan</h3>
+            <ol v-if="analisisPoints.length" class="vr-analisis">
+              <li v-for="(text, i) in analisisPoints" :key="i">
+                <span class="vr-n">{{ i + 1 }}.</span>
+                <div>
+                  <p class="vr-an-label">{{ tw4Labels[i] }}</p>
+                  <p class="vr-text">{{ text || "—" }}</p>
+                </div>
+              </li>
+            </ol>
+            <div
+              v-if="laporan.usulanTargetTahunDepan != null"
+              class="vr-usulan"
+            >
+              <p class="vr-label">{{ usulanLabel }}</p>
+              <p class="vr-text">
+                <strong>{{ laporan.usulanTargetTahunDepan }}</strong>
+                <template v-if="laporan.usulanTargetAlasan">
+                  — {{ laporan.usulanTargetAlasan }}</template
+                >
+              </p>
+            </div>
+          </section>
+
+          <section class="vr-sec vr-sec--ra">
+            <h3 class="vr-sec-title">Realisasi rencana aksi</h3>
+            <p class="vr-muted vr-ra-note">
+              Aktivitas dan realisasi berikut berasal dari laporan yang
+              tersimpan, dan dapat berbeda dari rencana aksi terbaru.
+            </p>
+            <table v-if="laporan.capaianAksi?.length" class="vr-ra">
+              <thead>
+                <tr>
+                  <th>Aktivitas (perencanaan)</th>
+                  <th>Capaian / realisasi TW</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="line in laporan.capaianAksi" :key="line.id">
+                  <td>{{ line.uraian }}</td>
+                  <td>{{ line.capaian?.trim() ? line.capaian : "—" }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p v-else class="vr-muted">Belum ada entri realisasi aktivitas.</p>
+          </section>
         </div>
-      </section>
 
-      <section class="vr-sec vr-sec--ra">
-        <h3 class="vr-sec-title">Realisasi rencana aksi</h3>
-        <p class="vr-muted vr-ra-note">
-          Aktivitas mengikuti sasaran kegiatan indikator ini (satu paket laporan dengan capaian IK).
-        </p>
-        <table v-if="laporan.capaianAksi?.length" class="vr-ra">
-          <thead>
-            <tr>
-              <th>Aktivitas (perencanaan)</th>
-              <th>Capaian / realisasi TW</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="line in laporan.capaianAksi" :key="line.id">
-              <td>{{ line.uraian }}</td>
-              <td>{{ line.capaian?.trim() ? line.capaian : '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else class="vr-muted">Belum ada entri realisasi aktivitas.</p>
-      </section>
+        <aside class="vr-aside">
+          <section
+            v-if="!readOnly || (readOnly && isSuperAdmin)"
+            class="vr-sec vr-sec--act vr-card"
+          >
+            <h3 class="vr-sec-title">
+              {{ readOnly && isSuperAdmin ? "Kelola laporan" : "Keputusan" }}
+            </h3>
+            <p
+              v-if="laporan.catatanVerifikator && !readOnly"
+              class="vr-catatan-prev"
+            >
+              <strong>Catatan sebelumnya:</strong>
+              {{ laporan.catatanVerifikator }}
+            </p>
+            <label v-if="!readOnly" class="vr-label">Catatan verifikator</label>
+            <textarea
+              v-if="!readOnly"
+              :value="catatan"
+              rows="3"
+              class="vr-input"
+              :placeholder="
+                canAct
+                  ? 'Wajib diisi jika minta revisi'
+                  : 'Hanya baca — menunggu pengajuan unit'
+              "
+              :disabled="!canAct"
+              @input="
+                $emit(
+                  'update:catatan',
+                  ($event.target as HTMLTextAreaElement).value,
+                )
+              "
+            />
+            <div class="vr-actions vr-actions--col">
+              <template v-if="readOnly && isSuperAdmin">
+                <button
+                  type="button"
+                  class="vr-btn vr-btn--ok"
+                  :disabled="acting"
+                  @click="showEditModal = true"
+                >
+                  ✎ Edit
+                </button>
+                <button
+                  type="button"
+                  class="vr-btn vr-btn--no"
+                  :disabled="acting"
+                  @click="$emit('delete')"
+                >
+                  🗑 Hapus
+                </button>
+              </template>
+              <template v-else>
+                <button
+                  type="button"
+                  class="vr-btn vr-btn--ok"
+                  :disabled="acting || !canAct"
+                  @click="$emit('approve')"
+                >
+                  Setujui
+                </button>
+                <button
+                  type="button"
+                  class="vr-btn vr-btn--no"
+                  :disabled="acting || !canAct"
+                  @click="$emit('reject')"
+                >
+                  Tolak / Revisi
+                </button>
+              </template>
+            </div>
+            <p v-if="!canAct && !readOnly" class="vr-hint">
+              {{
+                row.status === "menunggu"
+                  ? "Menunggu pengajuan unit."
+                  : row.status === "ditolak"
+                    ? "Dikembalikan ke unit."
+                    : row.status === "disetujui"
+                      ? "Sudah disetujui."
+                      : "Unit belum mengajukan."
+              }}
+            </p>
+          </section>
 
-      <section v-if="laporan.updatedAt" class="vr-sec vr-sec--meta">
-        <h3 class="vr-sec-title">Riwayat pengajuan</h3>
-        <ul class="vr-history">
-          <li>
-            <span>Terakhir diperbarui unit</span>
-            <time>{{ formatTime(laporan.updatedAt) }}</time>
-          </li>
-          <li v-if="laporan.status === 'proposed'">
-            <span>Menunggu keputusan verifikator</span>
-          </li>
-          <li v-else-if="laporan.status === 'approved'">
-            <span>Disetujui verifikator</span>
-          </li>
-          <li v-else-if="laporan.status === 'rejected'">
-            <span>Diminta revisi</span>
-          </li>
-        </ul>
-        <p v-if="laporan.catatanVerifikator" class="vr-catatan-prev">
-          <strong>Catatan sebelumnya:</strong> {{ laporan.catatanVerifikator }}
-        </p>
-      </section>
-
-      <section class="vr-sec vr-sec--act">
-        <label class="vr-label">Catatan verifikator</label>
-        <textarea
-          :value="catatan"
-          rows="3"
-          class="vr-input"
-          :placeholder="canAct ? 'Wajib diisi jika minta revisi' : 'Hanya baca — menunggu pengajuan unit'"
-          :disabled="!canAct"
-          @input="$emit('update:catatan', ($event.target as HTMLTextAreaElement).value)"
-        />
-        <div class="vr-actions">
-          <button type="button" class="vr-btn vr-btn--ok" :disabled="acting || !canAct" @click="$emit('approve')">
-            Setujui laporan
-          </button>
-          <button type="button" class="vr-btn vr-btn--no" :disabled="acting || !canAct" @click="$emit('reject')">
-            Minta revisi
-          </button>
-        </div>
-        <p v-if="!canAct" class="vr-hint">
-          Verifikasi hanya pada status <strong>menunggu verifikasi</strong> (unit sudah mengajukan).
-        </p>
-      </section>
+          <section v-if="laporan.updatedAt" class="vr-sec vr-card">
+            <h3 class="vr-sec-title">Riwayat</h3>
+            <ul class="vr-history">
+              <li>
+                <span>Terakhir diperbarui unit</span>
+                <time>{{ formatTime(laporan.updatedAt) }}</time>
+              </li>
+              <li v-if="laporan.status === 'proposed'">
+                <span>Menunggu keputusan verifikator</span>
+              </li>
+              <li v-else-if="laporan.status === 'approved'">
+                <span>Disetujui verifikator</span>
+              </li>
+              <li v-else-if="laporan.status === 'rejected'">
+                <span>Diminta revisi</span>
+              </li>
+            </ul>
+          </section>
+        </aside>
+      </div>
     </div>
-  </aside>
+  </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { KinerjaIntegrationLevel, LaporanTriwulan } from '@/utils/kinerjaIntegrationStore'
-import { getLevelLaporan, listLevelLaporan } from '@/utils/kinerjaIntegrationStore'
+import { computed, ref } from "vue";
+import Alert from "@/components/UI/alert.vue";
+import VerifikatorPemantauanEditModal from "./VerifikatorPemantauanEditModal.vue";
+import type {
+  KinerjaIntegrationLevel,
+  LaporanTriwulan,
+} from "@/utils/kinerjaIntegrationStore";
+import {
+  getLevelLaporan,
+  listLevelLaporan,
+} from "@/utils/kinerjaIntegrationStore";
 import {
   PEMANTAUAN_ANALISIS_TW4_LABELS,
   PEMANTAUAN_USULAN_TARGET_LABEL,
-} from '@/utils/pemantauanAnalisisTw4'
-import { PEMANTAUAN_TW_ORDER } from '@/utils/unitPemantauanTriwulan'
+} from "@/utils/pemantauanAnalisisTw4";
+import { PEMANTAUAN_TW_ORDER } from "@/utils/unitPemantauanTriwulan";
 import {
   verifikatorLaporanStatusBucket,
   verifikatorLaporanStatusLabel,
   verifikatorTriwulanShort,
   type VerifikatorLaporanRow,
-} from '@/utils/verifikatorLaporanRows'
-import { formatPemantauanNum } from '@/utils/pemantauanDisplay'
+} from "@/utils/verifikatorLaporanRows";
+import { formatPemantauanNum } from "@/utils/pemantauanDisplay";
 
-const props = defineProps<{
-  row: VerifikatorLaporanRow
-  tahun: string | number
-  catatan: string
-  acting?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    row: VerifikatorLaporanRow;
+    tahun: string | number;
+    catatan: string;
+    acting?: boolean;
+    layout?: "aside" | "page";
+    queueLabel?: string;
+    queuePrev?: boolean;
+    queueNext?: boolean;
+    readOnly?: boolean;
+    isSuperAdmin?: boolean;
+  }>(),
+  { layout: "aside", queuePrev: false, queueNext: false },
+);
 
-defineEmits<{
-  close: []
-  approve: []
-  reject: []
-  'update:catatan': [value: string]
-}>()
+const emit = defineEmits<{
+  close: [];
+  approve: [];
+  reject: [];
+  "update:catatan": [value: string];
+  "queue-prev": [];
+  "queue-next": [];
+  edit: [];
+  delete: [];
+  "laporan-updated": [];
+}>();
 
-const level = computed((): KinerjaIntegrationLevel => props.row.integrationLevel ?? 'kegiatan')
-const tw4Labels = PEMANTAUAN_ANALISIS_TW4_LABELS
-const usulanLabel = PEMANTAUAN_USULAN_TARGET_LABEL
+const level = computed(
+  (): KinerjaIntegrationLevel => props.row.integrationLevel ?? "kegiatan",
+);
+const tw4Labels = PEMANTAUAN_ANALISIS_TW4_LABELS;
+const usulanLabel = PEMANTAUAN_USULAN_TARGET_LABEL;
+const showEditModal = ref(false);
 
 const laporan = computed(() => {
-  const y = Number(props.tahun)
-  if (!Number.isFinite(y)) return null
-  return getLevelLaporan(level.value, props.row.recordId, y, props.row.triwulan)
-})
+  const y = Number(props.tahun);
+  if (!Number.isFinite(y)) return null;
+  return getLevelLaporan(
+    level.value,
+    props.row.recordId,
+    y,
+    props.row.triwulan,
+  );
+});
 
-const canAct = computed(() => props.row.status === 'menunggu' && laporan.value?.status === 'proposed')
+const canAct = computed(
+  () => props.row.status === "menunggu" && laporan.value?.status === "proposed",
+);
 
 const analisisPoints = computed(() => {
-  const lap = laporan.value
-  if (!lap?.analisisCapaianKinerja?.length) return []
-  return PEMANTAUAN_ANALISIS_TW4_LABELS.map((_, i) => lap.analisisCapaianKinerja?.[i]?.trim() ?? '')
-})
+  const lap = laporan.value;
+  if (!lap?.analisisCapaianKinerja?.length) return [];
+  return PEMANTAUAN_ANALISIS_TW4_LABELS.map(
+    (_, i) => lap.analisisCapaianKinerja?.[i]?.trim() ?? "",
+  );
+});
 
 const twTimeline = computed(() => {
-  const y = Number(props.tahun)
-  if (!Number.isFinite(y)) return []
+  const y = Number(props.tahun);
+  if (!Number.isFinite(y)) return [];
   const all = listLevelLaporan().filter(
-    (r) => r.level === level.value && String(r.recordId) === String(props.row.recordId) && r.tahun === y,
-  )
+    (r) =>
+      r.level === level.value &&
+      String(r.recordId) === String(props.row.recordId) &&
+      r.tahun === y,
+  );
   return PEMANTAUAN_TW_ORDER.map((tw: LaporanTriwulan) => {
-    const lap = all.find((r) => r.triwulan === tw) ?? getLevelLaporan(level.value, props.row.recordId, y, tw)
-    const hasRealisasi = lap?.realisasi != null
-    const bucket = verifikatorLaporanStatusBucket(lap?.status, hasRealisasi)
+    const lap =
+      all.find((r) => r.triwulan === tw) ??
+      getLevelLaporan(level.value, props.row.recordId, y, tw);
+    const hasRealisasi = lap?.realisasi != null;
+    const bucket = verifikatorLaporanStatusBucket(lap?.status, hasRealisasi);
     const cap =
-      hasRealisasi && lap?.realisasi != null ? formatPemantauanNum(lap.realisasi) : '—'
+      hasRealisasi && lap?.realisasi != null
+        ? formatPemantauanNum(lap.realisasi)
+        : "—";
     return {
       tw,
       label: verifikatorTriwulanShort(tw),
       bucket,
       summary: `${cap} · ${verifikatorLaporanStatusLabel(bucket)}`,
-    }
-  })
-})
+    };
+  });
+});
 
 function isUrl(s: string) {
-  return /^https?:\/\//i.test(s.trim())
+  return /^https?:\/\//i.test(s.trim());
+}
+
+function onModalSave() {
+  showEditModal.value = false;
+  emit("laporan-updated");
 }
 
 function formatTime(iso: string) {
   try {
-    return new Intl.DateTimeFormat('id-ID', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(new Date(iso))
+    return new Intl.DateTimeFormat("id-ID", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(iso));
   } catch {
-    return iso
+    return iso;
   }
 }
 </script>
 
 <style scoped>
+.vr-shell--page {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.vr-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.8125rem;
+}
+.vr-back {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--sv-brand-700, #1c4b7d);
+  cursor: pointer;
+}
+.vr-queue {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.vr-mu {
+  color: #6a7488;
+  font-size: 12px;
+}
+.vr-nav {
+  font-size: 0.75rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background: #fff;
+  cursor: pointer;
+}
+.vr-nav:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .vr-panel {
   background: #fff;
   border: 1px solid #e2e8f0;
@@ -264,6 +488,60 @@ function formatTime(iso: string) {
   top: 1rem;
   max-height: calc(100vh - 2rem);
   overflow: auto;
+}
+.vr-panel--page {
+  position: static;
+  max-height: none;
+  border-radius: 12px;
+  border-color: #e3e7ee;
+}
+.vr-body--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 920px) {
+  .vr-body--split {
+    grid-template-columns: 1fr;
+  }
+}
+.vr-g4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .vr-g4 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.vr-box {
+  background: #f3f5f9;
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.vr-box b {
+  font-size: 18px;
+  display: block;
+}
+.vr-card {
+  border: 1px solid #e3e7ee;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.vr-actions--col {
+  flex-direction: column;
+}
+.vr-aside {
+  position: sticky;
+  top: 10px;
+}
+@media (max-width: 920px) {
+  .vr-aside {
+    position: static;
+  }
 }
 .vr-head {
   position: relative;

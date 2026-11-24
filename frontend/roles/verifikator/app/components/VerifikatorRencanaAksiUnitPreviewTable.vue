@@ -49,6 +49,7 @@
             <td class="col-aksi">
               <span v-if="activityCount(row) > 0" class="ra-count-pill">{{ activityCount(row) }}</span>
               <span v-else class="aksi-empty">0</span>
+              <span v-if="hasUnknownActivityYear?.(row)" class="block text-xs text-amber-700">Ada aktivitas tanpa tahun</span>
             </td>
             <td class="col-status">
               <span class="vut-pill" :class="pillClass(row)">{{ statusTableLabel(row) }}</span>
@@ -72,6 +73,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import VerifikatorInputLockButton from '@/components/verifikator/VerifikatorInputLockButton.vue'
+import { raPreviewStatusLabel } from '@/utils/rencanaAksiPaketIntegration'
 import {
   sasaranSectionsForUnitRows,
   type VerifikatorPreviewUnitRow,
@@ -83,6 +85,7 @@ const props = defineProps<{
   selectedRowKey?: string | null
   showInputColumn?: boolean
   isIndikatorInputOpen?: (row: VerifikatorPreviewUnitRow) => boolean
+  hasUnknownActivityYear?: (row: VerifikatorPreviewUnitRow) => boolean
 }>()
 
 const emit = defineEmits<{
@@ -120,24 +123,12 @@ function targetPkCell(row: VerifikatorPreviewUnitRow): string {
 }
 
 function statusTableLabel(row: VerifikatorPreviewUnitRow): string {
-  if (!row.pkApproved) return 'Menunggu target PK'
-  switch (row.pkStatus) {
-    case 'approved':
-      return 'Disetujui'
-    case 'proposed':
-      return 'Menunggu verifikasi'
-    case 'rejected':
-      return 'Ditolak'
-    case 'draft':
-      return (row.raCount ?? 0) > 0 ? 'Draft' : 'Belum diusulkan'
-    default:
-      if ((row.raCount ?? 0) === 0) return 'Belum ada aktivitas'
-      return row.statusLabel === 'Belum ada rencana aksi' ? 'Belum diusulkan' : row.statusLabel
-  }
+  return raPreviewStatusLabel(row)
 }
 
 function pillClass(row: VerifikatorPreviewUnitRow): string {
   if (!row.pkApproved) return 'vut-pill--muted'
+  if (activityCount(row) === 0 && row.pkStatus === 'approved') return 'vut-pill--muted'
   switch (row.pkStatus) {
     case 'proposed':
       return 'vut-pill--warn'
