@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import id.go.sireva.common.JsonValues;
 import id.go.sireva.indikatorKinerja.IndikatorKinerja;
 import id.go.sireva.indikatorKinerja.IndikatorKinerjaService;
+import id.go.sireva.notification.NotificationService;
 import id.go.sireva.perjanjiankinerja.PerjanjianKinerjaRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,16 +26,19 @@ public class PkUsulanKegiatanService {
     private final PkUsulanKegiatanHistoryRepository historyRepository;
     private final PerjanjianKinerjaRepository perjanjianKinerjaRepository;
     private final IndikatorKinerjaService indikatorKinerjaService;
+    private final NotificationService notificationService;
 
     public PkUsulanKegiatanService(
             PkUsulanKegiatanRepository repository,
             PkUsulanKegiatanHistoryRepository historyRepository,
             PerjanjianKinerjaRepository perjanjianKinerjaRepository,
-            IndikatorKinerjaService indikatorKinerjaService) {
+            IndikatorKinerjaService indikatorKinerjaService,
+            NotificationService notificationService) {
         this.repository = repository;
         this.historyRepository = historyRepository;
         this.perjanjianKinerjaRepository = perjanjianKinerjaRepository;
         this.indikatorKinerjaService = indikatorKinerjaService;
+        this.notificationService = notificationService;
     }
 
     public List<Map<String, Object>> listHistory(long indikatorKinerjaId, long unitKerjaId, int tahun) {
@@ -104,12 +108,10 @@ public class PkUsulanKegiatanService {
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
         Long skId = JsonValues.longValue(body, "skId");
-        if (skId == null) {
-            skId = repository.resolveSkIdForIndikator(indikatorId)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "SK indikator tidak ditemukan."));
-        }
-        if (!repository.indikatorBelongsToSk(indikatorId, skId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indikator tidak terikat ke sasaran kegiatan (skId).");
+        long resolvedSkId = repository.resolveSkIdForIndikator(indikatorId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "SK indikator tidak ditemukan."));
+        if (skId == null || !repository.indikatorBelongsToSk(indikatorId, skId)) {
+            skId = resolvedSkId;
         }
 
         BigDecimal baseline = JsonValues.decimal(body, "baselineNilai", "baseline");
@@ -248,6 +250,15 @@ public class PkUsulanKegiatanService {
         }
 
         appendHistoryFromRow(row, submit ? "submitted" : "draft_saved", "unit", null);
+        if (submit) {
+            String label = pkIndikatorLabel(row);
+            notificationService.notifyRole(
+                    "verifikator",
+                    "pk_submitted",
+                    "Usulan PK kegiatan diajukan",
+                    "Ada usulan PK \"" + label + "\" tahun " + tahun + " menunggu verifikasi.",
+                    "/verifikator/perencanaan/sasaran-kegiatan");
+        }
         long indOut = historyIndikatorId(row);
         Long pkId = row.get("id") != null ? ((Number) row.get("id")).longValue() : pkUsulanId;
         return enrichResponse(row, indOut, unitKerjaId, tahun, pkId);
@@ -299,6 +310,13 @@ public class PkUsulanKegiatanService {
         syncPerjanjianKinerja(current, linkedIndikatorId, unitKerjaId, tahun, approved);
 
         appendHistoryFromRow(row, "approved", "verifikator", null);
+        String label = pkIndikatorLabel(row);
+        notificationService.notifyUsersInUnit(
+                unitKerjaId,
+                "pk_approved",
+                "Usulan PK disetujui",
+                "Usulan PK \"" + label + "\" tahun " + tahun + " telah disetujui verifikator.",
+                "/unit-kerja/perencanaan/sasaran-kegiatan");
         return enrichResponse(row, linkedIndikatorId, unitKerjaId, tahun);
     }
 
@@ -347,8 +365,27 @@ public class PkUsulanKegiatanService {
         }
 
         appendHistoryFromRow(row, "rejected", "verifikator", catatan);
+        String label = pkIndikatorLabel(row);
+        notificationService.notifyUsersInUnit(
+                unitKerjaId,
+                "pk_rejected",
+                "Usulan PK perlu revisi",
+                "Usulan PK \"" + label + "\" tahun " + tahun + " dikembalikan: " + catatan.trim(),
+                "/unit-kerja/perencanaan/sasaran-kegiatan");
         long indOut = historyIndikatorId(row);
         return enrichResponse(row, indOut, unitKerjaId, tahun, pkId);
+    }
+
+    private static String pkIndikatorLabel(Map<String, Object> row) {
+        String nama = String.valueOf(row.getOrDefault("namaIkuUsulan", "")).trim();
+        if (!nama.isBlank()) {
+            return nama;
+        }
+        nama = String.valueOf(row.getOrDefault("indikatorKinerja", "")).trim();
+        if (!nama.isBlank()) {
+            return nama;
+        }
+        return "Indikator kegiatan";
     }
 
     private static void lockEditableUsulan(Map<String, Object> existing) {
