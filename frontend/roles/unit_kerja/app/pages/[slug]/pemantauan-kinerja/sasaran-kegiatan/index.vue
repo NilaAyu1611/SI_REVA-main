@@ -1,40 +1,28 @@
 <template>
-  <div v-if="useUnitCardPemantauan" class="space-y-4 pb-10 px-1">
-    <KinerjaModuleNav
-      v-if="showMultiLevelNav"
-      mode="pemantauan"
-      active="kegiatan"
-      class="px-1"
-    />
-    <UnitPemantauanKegiatanWorkbench />
+  <SuperAdminPemantauanManage v-if="isSuperAdmin" level="kegiatan" />
+  <div v-else-if="useUnitCardPemantauan" class="space-y-4 pb-10 px-1">
+    <UnitPemantauanLevelWorkbench level="kegiatan" />
   </div>
-  <PemantauanKinerjaIndex v-else variant="kegiatan" :filter-rows="filterByUnit" />
+  <VerifikatorPemantauanPageShell v-else>
+    <VerifikatorLaporanLevelWorkbench variant="kegiatan" :read-only="true" />
+  </VerifikatorPemantauanPageShell>
 </template>
 
 <script setup lang="ts">
 definePageMeta({ layout: 'dashboard' })
 
 import { computed } from 'vue'
-import KinerjaModuleNav from '@/components/kinerja/KinerjaModuleNav.vue'
-import PemantauanKinerjaIndex from '@/components/pemantauan/PemantauanKinerjaIndex.vue'
-import UnitPemantauanKegiatanWorkbench from '@/components/unit/UnitPemantauanKegiatanWorkbench.vue'
+import UnitPemantauanLevelWorkbench from '@/components/unit/UnitPemantauanLevelWorkbench.vue'
+import SuperAdminPemantauanManage from '@/components/superadmin/SuperAdminPemantauanManage.vue'
+import VerifikatorLaporanLevelWorkbench from '@/components/verifikator/VerifikatorLaporanLevelWorkbench.vue'
+import VerifikatorPemantauanPageShell from '@/components/verifikator/VerifikatorPemantauanPageShell.vue'
 import { useAuthUser } from '~/composables/useAuthUser'
-import { resolveUnitKinerjaScope } from '@/utils/unitKinerjaScope'
 
-const { authUser, role } = useAuthUser()
+const { role } = useAuthUser()
 const normalizedRole = computed(() => String(role.value || '').toLowerCase().replace(/\s+/g, '_'))
 const isSuperAdmin = computed(() => normalizedRole.value === 'super_admin')
-const isUnitKerja = computed(() => normalizedRole.value === 'unit_kerja')
-const useUnitCardPemantauan = computed(() => isUnitKerja.value)
-const showMultiLevelNav = computed(() => resolveUnitKinerjaScope(authUser.value).level !== 2)
-const loggedUnit = computed(() => String(authUser.value?.unit_kerja || '').trim())
-
-function filterByUnit(rows: Record<string, unknown>[]) {
-  if (isSuperAdmin.value || !loggedUnit.value) return rows
-  const u = loggedUnit.value.toLowerCase()
-  return rows.filter((r) => {
-    const uk = String(r.unitKerjaNama ?? r.unit_kerja ?? r.pengampu ?? '').toLowerCase()
-    return uk.includes(u)
-  })
-}
+const useUnitCardPemantauan = computed(() => {
+  const r = normalizedRole.value
+  return r === 'unit_kerja' || r === 'pimpinan'
+})
 </script>
