@@ -38,14 +38,34 @@ public class VisiRepository {
         return count == null ? 0 : count;
     }
 
-    public int sequenceForVisiId(long visiId) {
-        List<Long> ids = jdbcTemplate.queryForList("SELECT id FROM sireva.visi ORDER BY id", Long.class);
+    public int nextVisiSequenceForPeriode(Integer periodeId) {
+        Integer count;
+        if (periodeId == null) {
+            count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM sireva.visi WHERE periode_id IS NULL", Integer.class);
+        } else {
+            count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM sireva.visi WHERE periode_id = ?", Integer.class, periodeId);
+        }
+        int n = count == null ? 0 : count;
+        return Math.max(1, n + 1);
+    }
+
+    public int sequenceForVisiInPeriode(long visiId, Integer periodeId) {
+        List<Long> ids;
+        if (periodeId == null) {
+            ids = jdbcTemplate.queryForList(
+                    "SELECT id FROM sireva.visi WHERE periode_id IS NULL ORDER BY id", Long.class);
+        } else {
+            ids = jdbcTemplate.queryForList(
+                    "SELECT id FROM sireva.visi WHERE periode_id = ? ORDER BY id", Long.class, periodeId);
+        }
         for (int i = 0; i < ids.size(); i++) {
             if (ids.get(i) == visiId) {
                 return i + 1;
             }
         }
-        return countAll() + 1;
+        return nextVisiSequenceForPeriode(periodeId);
     }
 
     public List<Visi> save(VisiRequest request) {
