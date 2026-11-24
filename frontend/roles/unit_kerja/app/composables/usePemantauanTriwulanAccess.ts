@@ -1,12 +1,14 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
-import type { KinerjaIntegrationLevel, LaporanTriwulan, PkUsulanStatus } from '@/utils/kinerjaIntegrationStore'
+import type { KinerjaIntegrationLevel, LaporanTriwulan } from '@/utils/kinerjaIntegrationStore'
+import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 import {
   activeTriwulanForDate,
   resolvePemantauanTwUnitAccess,
   type PemantauanTwUnitAccess,
 } from '@/utils/unitPemantauanTriwulan'
-import { getPemantauanTwAccess } from '@/utils/pemantauanTwAccessStore'
+import { getPemantauanTwAccess, loadPemantauanTwAccess } from '@/utils/pemantauanTwAccessStore'
+import { loadPemantauanTwCalendar } from '@/utils/pemantauanTwCalendarStore'
 import { useKinerjaIntegrationSync } from '~/composables/useKinerjaIntegrationSync'
 
 export function usePemantauanTriwulanAccess(
@@ -16,7 +18,14 @@ export function usePemantauanTriwulanAccess(
   const rev = ref(0)
 
   useKinerjaIntegrationSync(() => {
-    rev.value++
+    const y = Number(tahun.value)
+    if (Number.isFinite(y)) {
+      void loadPemantauanTwAccess(level, y).then(() => {
+        rev.value++
+      })
+    } else {
+      rev.value++
+    }
   })
 
   const accessState = computed(() => {
@@ -43,8 +52,21 @@ export function usePemantauanTriwulanAccess(
     })
   }
 
-  watch(tahun, () => {
+  watch(tahun, (y) => {
     rev.value++
+    const n = Number(y)
+    if (!Number.isFinite(n)) return
+    void Promise.all([loadPemantauanTwCalendar(n), loadPemantauanTwAccess(level, n)]).then(() => {
+      rev.value++
+    })
+  })
+
+  onMounted(() => {
+    const n = Number(tahun.value)
+    if (!Number.isFinite(n)) return
+    void Promise.all([loadPemantauanTwCalendar(n), loadPemantauanTwAccess(level, n)]).then(() => {
+      rev.value++
+    })
   })
 
   return { accessState, activeTw, twAccess, refreshTwAccess: () => rev.value++ }
