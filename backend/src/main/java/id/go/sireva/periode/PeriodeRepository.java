@@ -34,7 +34,18 @@ public class PeriodeRepository {
         return jdbcTemplate.query("SELECT " + COLUMNS + " FROM sireva.periode WHERE id = ?", ROW_MAPPER, id);
     }
 
+    private void syncPeriodeIdSequence() {
+        jdbcTemplate.queryForObject("""
+                SELECT setval(
+                    pg_get_serial_sequence('sireva.periode', 'id'),
+                    COALESCE((SELECT MAX(id) FROM sireva.periode), 0) + 1,
+                    false
+                )
+                """, Long.class);
+    }
+
     public Optional<Periode> create(PeriodeRequest request) {
+        syncPeriodeIdSequence();
         return jdbcTemplate.query("""
                 INSERT INTO sireva.periode (nama, tahun_mulai, tahun_selesai, is_active)
                 VALUES (?, ?, ?, ?)
@@ -61,5 +72,29 @@ public class PeriodeRepository {
 
     public void clearActiveFlag() {
         jdbcTemplate.update("UPDATE sireva.periode SET is_active = false WHERE is_active = true");
+    }
+
+    public boolean hasOverlappingSpan(int tahunMulai, int tahunSelesai, Long excludeId) {
+        String sql = """
+                SELECT COUNT(*) FROM sireva.periode
+                WHERE tahun_mulai <= ? AND tahun_selesai >= ?
+                """ + (excludeId != null ? " AND id <> ?" : "");
+        Integer count = excludeId != null
+                ? jdbcTemplate.queryForObject(sql, Integer.class, tahunSelesai, tahunMulai, excludeId)
+                : jdbcTemplate.queryForObject(sql, Integer.class, tahunSelesai, tahunMulai);
+        return count != null && count > 0;
+    }
+
+    /** Satu baris `tahun` per tahun kalender dalam periode (untuk VMT / referensi). */
+    public void seedTahunRowsForPeriode(long periodeId, int tahunMulai, int tahunSelesai) {
+        for (int y = tahunMulai; y <= tahunSelesai; y++) {
+            jdbcTemplate.update("""
+                    INSERT INTO sireva.tahun (tahun, periode_id)
+                    SELECT ?, ?
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM sireva.tahun WHERE periode_id = ? AND tahun = ?
+                    )
+                    """, y, periodeId, periodeId, y);
+        }
     }
 }
