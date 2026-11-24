@@ -82,7 +82,22 @@ public class ApiExceptionHandler {
             return "Sasaran program bentrok dengan data lama (termasuk yang pernah dihapus). "
                     + "Muat ulang halaman lalu simpan lagi; sistem akan memilih nomor SP berikutnya.";
         }
+        if (lower.contains("periode_pkey")) {
+            return "Penomoran periode di database tidak sinkron (biasanya setelah data diimpor manual). "
+                    + "Restart backend setelah npm run db:migrate, lalu tambah periode lagi.";
+        }
+        if (lower.contains("periode") && lower.contains("tahun_mulai")) {
+            return "Periode dengan tahun mulai yang sama sudah ada. Ubah rentang atau gunakan menu Edit.";
+        }
         if (lower.contains("unique") || lower.contains("duplicate key")) {
+            if (lower.contains("periode_tahun_mulai")
+                    || (lower.contains("periode") && lower.contains("tahun_mulai") && !lower.contains("periode_pkey"))) {
+                return "Periode dengan tahun mulai yang sama sudah ada. Ubah rentang atau gunakan menu Edit.";
+            }
+            if (lower.contains("periode") || lower.contains("tahun_selesai")) {
+                return "Periode Renstra ini sudah terdaftar atau rentang tahun bentrok. "
+                        + "Periksa daftar periode; periode lama tidak perlu dihapus.";
+            }
             return "Data duplikat: kode atau kombinasi field sudah ada. Periksa kode SS/IKSS atau gunakan Edit.";
         }
         return "Data tidak valid atau masih digunakan oleh data lain.";
