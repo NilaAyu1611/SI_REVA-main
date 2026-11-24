@@ -1,6 +1,5 @@
 package id.go.sireva.indikatorKinerja;
 
-import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -89,7 +88,7 @@ public class IndikatorKinerjaService {
         }
 
         if (targets != null && targets.isObject()) {
-            targets.fields().forEachRemaining(entry -> {
+            targets.properties().forEach(entry -> {
                 int year;
                 try {
                     year = Integer.parseInt(entry.getKey());
@@ -121,10 +120,6 @@ public class IndikatorKinerjaService {
         return Map.of("success", true, "message", "Data berhasil dihapus");
     }
 
-    /**
-     * Hapus indikator usulan unit yang terlanjur masuk master sebelum verifikator setuju.
-     * Indikator Renstra tidak disentuh (mengembalikan false).
-     */
     @Transactional
     public boolean tryDeletePrematureUsulanUnit(long id) {
         IndikatorKinerja row = repository.findActiveById(id).orElse(null);
