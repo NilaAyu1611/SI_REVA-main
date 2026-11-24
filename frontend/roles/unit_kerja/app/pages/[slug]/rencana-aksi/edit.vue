@@ -51,6 +51,27 @@
                 <option v-for="i in filteredIndikatorList" :key="i.id" :value="i.id">{{ i.namaSk }}</option>
               </select>
             </div>
+
+            <div v-if="indikatorKinerjaOptions.length" class="space-y-2">
+              <label class="block text-sm font-bold text-slate-700 ml-1">
+                Indikator kinerja (SK.n) <span class="text-red-500">*</span>
+              </label>
+              <select
+                v-model="form.indikatorKinerjaId"
+                class="field-input"
+                :class="{ 'bg-slate-50 cursor-not-allowed': !isSuperAdmin }"
+                :disabled="!isSuperAdmin"
+              >
+                <option :value="null" disabled>Pilih indikator</option>
+                <option v-for="opt in indikatorKinerjaOptions" :key="opt.id" :value="opt.id">
+                  {{ opt.label }}
+                </option>
+              </select>
+              <p v-if="!form.indikatorKinerjaId" class="text-xs text-amber-700 m-0">
+                Belum terhubung indikator — aktivitas tidak tampil di Perencanaan unit. Super Admin dapat pilih di sini lalu
+                simpan.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -158,7 +179,12 @@ import MasterConfirmDialog from '@/components/UI/MasterConfirmDialog.vue';
 import { extractApiErrorMessage } from '~/utils/apiErrorMessage';
 import KinerjaModuleNotice from '@/components/kinerja/KinerjaModuleNotice.vue';
 import { useRencanaAksiModule } from '@/composables/useRencanaAksiModule';
-import { findMasterSkById } from '@/utils/masterSasaranKegiatanApi';
+import { findMasterSkById } from '@/utils/masterSasaranKegiatanApi'
+import {
+  parseSasaranKegiatanApiList,
+  prepareMasterSasaranKegiatanRows,
+} from '@/utils/masterSasaranKegiatanRows'
+import { displaySkIndikatorKode, parseIkskSequenceFromDbKode } from '@/utils/renstraIndikatorKode';
 import { buildSasaranProgramOptionsForUnitSk } from '@/utils/renstraFormCascade';
 
 const { copy, routes } = useRencanaAksiModule('master');
@@ -181,6 +207,7 @@ const form = ref<any>({
   id: id,
   sasaranProgramId: null,
   indikatorId: null,
+  indikatorKinerjaId: null as number | null,
   namaAksi: '',
 });
 
@@ -209,6 +236,39 @@ const filteredSasaranProgramList = computed(() => {
     unit,
   ).map((sp) => ({ id: sp.id, namaSp: `[${sp.kode}] ${sp.text}` }));
 });
+
+const preparedSkRows = computed(() =>
+  prepareMasterSasaranKegiatanRows(parseSasaranKegiatanApiList(rawSasaranKegiatan.value ?? [])),
+)
+
+const skKodeForForm = computed(() => {
+  const skId = Number(form.value.indikatorId ?? 0)
+  if (!skId) return 'SK-1'
+  const list = Array.isArray(rawSasaranKegiatan.value)
+    ? rawSasaranKegiatan.value
+    : rawSasaranKegiatan.value?.data || []
+  return findMasterSkById(list, skId)?.kode ?? 'SK-1'
+})
+
+const indikatorKinerjaOptions = computed(() => {
+  const skId = Number(form.value.indikatorId ?? 0)
+  if (!skId) return []
+  const skKode = skKodeForForm.value
+  const hits: Array<{ id: number; label: string; rank: number }> = []
+  for (const row of preparedSkRows.value) {
+    if (Number(row.id) !== skId) continue
+    const indId = Number(row.indikatorId ?? row.indikator_id ?? 0)
+    if (!indId) continue
+    const kodeDb = String((row as Record<string, unknown>).kode_iku ?? (row as Record<string, unknown>).kodeIku ?? '')
+    const rank = parseIkskSequenceFromDbKode(kodeDb) ?? hits.length + 1
+    const nama = String(row.indikatorNama ?? row.nama_iku ?? '').trim()
+    if (!nama) continue
+    const label = `${displaySkIndikatorKode(skKode, kodeDb, rank)}: ${nama}`
+    if (!hits.some((h) => h.id === indId)) hits.push({ id: indId, label, rank })
+  }
+  hits.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, 'id'))
+  return hits
+})
 
 const filteredIndikatorList = computed(() => {
   if (!rawSasaranKegiatan.value) return [];
@@ -240,10 +300,13 @@ onMounted(async () => {
     const existingData = Array.isArray(res) ? res[0] : res;
     
     if (existingData) {
+      const iku =
+        Number(existingData.indikatorKinerjaId ?? existingData.indikator_kinerja_id ?? 0) || null
       form.value = {
         id: existingData.id,
         sasaranProgramId: null, // Set dynamically
         indikatorId: existingData.indikatorId,
+        indikatorKinerjaId: iku,
         namaAksi: existingData.namaRencanaAksi,
       };
       
@@ -276,6 +339,9 @@ function validateForm(): string | null {
   const nama = String(form.value.namaAksi ?? '').trim();
   if (!nama) return 'Uraian rencana aksi wajib diisi.';
   if (nama.length < 10) return 'Uraian rencana aksi minimal 10 karakter.';
+  if (isSuperAdmin.value && indikatorKinerjaOptions.value.length && !form.value.indikatorKinerjaId) {
+    return 'Pilih indikator kinerja (SK.n) agar tersinkron ke Perencanaan unit.';
+  }
   return null;
 }
 
@@ -312,20 +378,21 @@ const handleSubmit = async () => {
 
   submitting.value = true;
   try {
-    await $fetch<any>('/api/rencana-aksi', {
-      method: 'PUT',
-      body: {
-        id: form.value.id,
-        indikatorId: form.value.indikatorId,
-        namaAksi: form.value.namaAksi.trim(),
-        target: 0,
-        tw1: 0,
-        tw2: 0,
-        tw3: 0,
-        tw4: 0,
-        tahun: currentYear
-      }
-    });
+    const body: Record<string, unknown> = {
+      id: form.value.id,
+      indikatorId: form.value.indikatorId,
+      namaAksi: form.value.namaAksi.trim(),
+      target: 0,
+      tw1: 0,
+      tw2: 0,
+      tw3: 0,
+      tw4: 0,
+      tahun: currentYear,
+    }
+    if (form.value.indikatorKinerjaId) {
+      body.indikatorKinerjaId = Number(form.value.indikatorKinerjaId)
+    }
+    await $fetch<any>('/api/rencana-aksi', { method: 'PUT', body });
 
     toast.success('Perubahan tersimpan');
     await router.push(routes.value.list);

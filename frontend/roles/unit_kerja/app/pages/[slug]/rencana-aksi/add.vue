@@ -1,5 +1,6 @@
 <template>
-  <div class="master-ra-form w-full max-w-5xl mx-auto pb-28 space-y-5">
+  <SuperAdminRencanaAksiAdd v-if="isSuperAdmin" />
+  <div v-else class="master-ra-form w-full max-w-5xl mx-auto pb-28 space-y-5">
     <KinerjaModuleNotice feature="rencana-aksi" scope="master" />
     <header class="form-page-hero">
       <div class="form-hero-accent" aria-hidden="true" />
@@ -32,6 +33,12 @@
             <select id="ra-unit" v-model="form.unit_kerja" required class="field-input" :disabled="unitLocked">
               <option value="" disabled>Pilih unit</option>
               <option v-for="u in unitList" :key="u.id" :value="u.nama">{{ u.nama }}</option>
+            </select>
+          </div>
+          <div class="space-y-1.5 max-w-xl">
+            <label class="field-label" for="ra-tahun">Tahun aktivitas <span class="req">*</span></label>
+            <select id="ra-tahun" v-model.number="activityYear" required class="field-input">
+              <option v-for="year in [2025, 2026, 2027, 2028, 2029]" :key="year" :value="year">{{ year }}</option>
             </select>
           </div>
 
@@ -80,9 +87,33 @@
             </p>
           </div>
 
-          <div v-if="ikskPreview" class="iksk-preview-box">
-            <p class="field-label field-label-muted mb-1">Indikator kinerja kegiatan (SK-n.m) — acuan</p>
-            <p class="text-xs text-slate-600 leading-relaxed">{{ ikskPreview }}</p>
+          <div class="space-y-1.5">
+            <label class="field-label" for="ra-iku">
+              Indikator kinerja (SK.n) <span class="req">*</span>
+            </label>
+            <select
+              id="ra-iku"
+              v-model="form.indikatorKinerjaId"
+              required
+              class="field-input"
+              :disabled="!form.skId || !indikatorKinerjaOptions.length"
+            >
+              <option :value="null" disabled>Pilih indikator kinerja</option>
+              <option v-for="opt in indikatorKinerjaOptions" :key="opt.id" :value="opt.id">
+                {{ opt.label }}
+              </option>
+            </select>
+            <p v-if="form.skId && !indikatorKinerjaOptions.length" class="text-xs text-amber-700 m-0">
+              SK ini belum punya indikator di master — lengkapi
+              <NuxtLink :to="`/${route.params.slug}/master-sasaran-kegiatan`" class="font-semibold underline">
+                Master Sasaran Kegiatan
+              </NuxtLink>
+              .
+            </p>
+            <p v-else class="text-xs text-slate-500 m-0 leading-relaxed">
+              Wajib agar aktivitas tampil di menu <strong>Perencanaan → Rencana Aksi</strong> unit pengampu (terhubung
+              ke SK.01.01 / SK.01.02, bukan hanya kartu master Super Admin).
+            </p>
           </div>
         </div>
       </section>
@@ -131,7 +162,11 @@
         <button type="button" class="btn-brand-soft rounded-lg px-4 py-2.5 text-sm" @click="router.push(routes.list)">
           Batal
         </button>
-        <button type="submit" :disabled="submitting || !form.skId" class="btn-page-primary rounded-lg px-5 py-2.5 text-sm">
+        <button
+          type="submit"
+          :disabled="submitting || !form.skId || !form.indikatorKinerjaId"
+          class="btn-page-primary rounded-lg px-5 py-2.5 text-sm"
+        >
           {{ submitting ? 'Menyimpan…' : 'Simpan ke master' }}
         </button>
       </footer>
@@ -169,6 +204,10 @@ import { displaySkIndikatorKode, parseIkskSequenceFromDbKode } from '@/utils/ren
 import MasterConfirmDialog from '@/components/UI/MasterConfirmDialog.vue'
 import KinerjaModuleNotice from '@/components/kinerja/KinerjaModuleNotice.vue'
 import { useRencanaAksiModule } from '@/composables/useRencanaAksiModule'
+import { buildRaKegiatanCreateBody } from '@/utils/rencanaAksiCreateBody'
+import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
+import { requireRaScopedApi } from '@/utils/raScopedApiCapability'
+import SuperAdminRencanaAksiAdd from '@/components/superadmin/SuperAdminRencanaAksiAdd.vue'
 
 const { copy, routes } = useRencanaAksiModule('master')
 
@@ -179,13 +218,18 @@ type RaItem = {
 const router = useRouter()
 const route = useRoute()
 const toast = useToast()
+const requestedYear = Number(route.query.tahun)
+const activityYear = ref([2025, 2026, 2027, 2028, 2029].includes(requestedYear)
+  ? requestedYear : Number(getRenstraDefaultYear()))
 const submitting = ref(false)
 const { authUser, role } = useAuthUser()
+const isSuperAdmin = computed(() => role.value?.toLowerCase() === 'super_admin')
 
 const form = reactive({
   unit_kerja: '',
   sasaranProgramId: null as number | null,
   skId: null as number | null,
+  indikatorKinerjaId: null as number | null,
   rencanaAksiList: [{ namaAksi: '' }] as RaItem[],
 })
 
@@ -218,22 +262,23 @@ const skKodeForForm = computed(() => {
   return findMasterSkById(skData.value ?? [], form.skId)?.kode ?? 'SK-1'
 })
 
-const ikskPreview = computed(() => {
-  if (!form.skId) return ''
+const indikatorKinerjaOptions = computed(() => {
+  if (!form.skId) return []
   const skKode = skKodeForForm.value
-  const hits: Array<{ rank: number; kode: string; nama: string }> = []
+  const hits: Array<{ id: number; label: string; rank: number }> = []
   for (const row of preparedSkRows.value) {
     if (Number(row.id) !== Number(form.skId)) continue
+    const indId = Number(row.indikatorId ?? row.indikator_id ?? 0)
+    if (!indId) continue
     const kodeDb = String((row as Record<string, unknown>).kode_iku ?? (row as Record<string, unknown>).kodeIku ?? '')
     const rank = parseIkskSequenceFromDbKode(kodeDb) ?? hits.length + 1
     const nama = String(row.indikatorNama ?? row.nama_iku ?? '').trim()
     if (!nama) continue
-    hits.push({ rank, kode: kodeDb, nama })
+    const label = `${displaySkIndikatorKode(skKode, kodeDb, rank)}: ${nama}`
+    if (!hits.some((h) => h.id === indId)) hits.push({ id: indId, label, rank })
   }
-  hits.sort((a, b) => a.rank - b.rank)
+  hits.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, 'id'))
   return hits
-    .map((h, idx) => `${displaySkIndikatorKode(skKode, h.kode, idx + 1)}: ${h.nama}`)
-    .join(' · ')
 })
 
 function truncate(s: string, max: number) {
@@ -285,6 +330,7 @@ function validate(): string | null {
   if (!form.unit_kerja.trim()) return 'Unit kerja wajib dipilih.'
   if (!form.sasaranProgramId) return 'Sasaran program wajib dipilih.'
   if (!form.skId) return 'Sasaran kegiatan (SK) wajib dipilih.'
+  if (!form.indikatorKinerjaId) return 'Indikator kinerja (SK.n) wajib dipilih agar tersinkron ke Perencanaan unit.'
   const filled = form.rencanaAksiList.filter((i) => i.namaAksi.trim())
   if (!filled.length) return 'Minimal satu rencana aksi wajib diisi.'
   for (let i = 0; i < filled.length; i++) {
@@ -302,6 +348,7 @@ watch(
   () => {
     form.sasaranProgramId = null
     form.skId = null
+    form.indikatorKinerjaId = null
   },
 )
 
@@ -309,8 +356,22 @@ watch(
   () => form.sasaranProgramId,
   () => {
     form.skId = null
+    form.indikatorKinerjaId = null
   },
 )
+
+watch(
+  () => form.skId,
+  () => {
+    form.indikatorKinerjaId = null
+  },
+)
+
+watch(indikatorKinerjaOptions, (opts) => {
+  if (!opts.length) return
+  if (form.indikatorKinerjaId && opts.some((o) => Number(o.id) === Number(form.indikatorKinerjaId))) return
+  if (opts.length === 1) form.indikatorKinerjaId = Number(opts[0]!.id)
+})
 
 watch(sasaranProgramOptions, (opts) => {
   if (!opts.length) return
@@ -337,6 +398,7 @@ function applyRoutePrefill() {
   const qUnit = typeof route.query.unit === 'string' ? route.query.unit : ''
   const qSk = Number(route.query.skId)
   const qSp = Number(route.query.spId)
+  const qIku = Number(route.query.indikatorKinerjaId)
   if (qUnit) form.unit_kerja = qUnit
   else if (loggedUnit.value && !form.unit_kerja) form.unit_kerja = loggedUnit.value
 
@@ -353,6 +415,7 @@ function applyRoutePrefill() {
     }
   }
   if (Number.isFinite(qSp) && qSp > 0) form.sasaranProgramId = qSp
+  if (Number.isFinite(qIku) && qIku > 0) form.indikatorKinerjaId = qIku
 }
 
 onMounted(() => applyRoutePrefill())
@@ -370,25 +433,29 @@ const handleSubmit = async () => {
     return
   }
   submitting.value = true
+  let saved = 0
   try {
+    const unitId = Number(normalizeUnitList(unitData.value).find((unit) => unit.nama === form.unit_kerja.trim())?.id)
+    if (!Number.isInteger(unitId) || unitId <= 0) throw new Error('Unit kerja belum diketahui.')
+    await requireRaScopedApi()
     for (const item of form.rencanaAksiList.filter((i) => i.namaAksi.trim())) {
       await $fetch('/api/rencana-aksi', {
         method: 'POST',
-        body: {
-          indikatorId: form.skId,
-          namaAksi: item.namaAksi.trim(),
-          target: 0,
-          tw1: 0,
-          tw2: 0,
-          tw3: 0,
-          tw4: 0,
-        },
+        body: buildRaKegiatanCreateBody(
+          Number(form.skId),
+          Number(form.indikatorKinerjaId),
+          item.namaAksi.trim(),
+          unitId,
+          activityYear.value,
+        ),
       })
+      saved++
+      form.rencanaAksiList = form.rencanaAksiList.filter((i) => i !== item)
     }
     toast.success('Rencana aksi tersimpan')
     await router.push(`${routes.value.list}?saved=1`)
   } catch (error: unknown) {
-    toast.error('Gagal menyimpan', extractApiErrorMessage(error, 'Terjadi kesalahan.'))
+    toast.error('Gagal menyimpan', `${saved} aktivitas tersimpan. ${extractApiErrorMessage(error, 'Terjadi kesalahan.')}`)
   } finally {
     submitting.value = false
   }

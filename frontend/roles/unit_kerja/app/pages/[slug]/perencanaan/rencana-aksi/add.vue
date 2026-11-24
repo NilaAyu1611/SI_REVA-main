@@ -35,6 +35,8 @@
     <PerencanaanRaPaketWorkflowPanel
       v-if="form.indikatorKinerjaId && lockedContext"
       :indikator-kinerja-id="form.indikatorKinerjaId"
+      :planning-level="planningLevelFromRoute()"
+      :unit-kerja-id="unitKerjaId"
       :tahun="formTahun"
       :activity-count="activityCountForPicker"
       :indikator-label="contextSummary?.indikatorLabel ?? ''"
@@ -62,10 +64,10 @@
             <dd class="tabular-nums">{{ contextSummary.pkTarget }}</dd>
           </div>
           <div class="ctx-item sm:col-span-2">
-            <dt>Sasaran program</dt>
+            <dt>{{ form.strategisIndikator || routeStrategisAnchor ? 'Sasaran strategis' : 'Sasaran program' }}</dt>
             <dd>{{ contextSummary.spLabel }}</dd>
           </div>
-          <div class="ctx-item sm:col-span-2">
+          <div v-if="!form.programIndikator && !form.strategisIndikator" class="ctx-item sm:col-span-2">
             <dt>Sasaran kegiatan (SK)</dt>
             <dd>{{ contextSummary.skLabel }}</dd>
           </div>
@@ -107,7 +109,15 @@
             </select>
             <p v-if="!flatApprovedIndikatorOptions.length" class="text-xs text-amber-700 m-0">
               Belum ada indikator dengan PK disetujui untuk tahun {{ formTahun }}.
-              Verifikasi target di menu <strong>Sasaran Kegiatan</strong> terlebih dahulu.
+              Verifikasi target di menu
+              <strong>{{
+                form.strategisIndikator || routeStrategisAnchor
+                  ? 'Sasaran Strategis'
+                  : form.programIndikator || routeProgramAnchor
+                    ? 'Sasaran Program'
+                    : 'Sasaran Kegiatan'
+              }}</strong>
+              terlebih dahulu.
             </p>
           </div>
         </div>
@@ -161,7 +171,7 @@
         </button>
         <button
           type="submit"
-          :disabled="submitting || !form.skId || !form.indikatorKinerjaId"
+          :disabled="submitting || !form.indikatorKinerjaId || !canSubmitRencanaAksi"
           class="btn-page-primary rounded-lg px-5 py-2.5 text-sm"
         >
           {{ submitting ? 'Menyimpan…' : 'Simpan rencana aksi' }}
@@ -205,13 +215,18 @@ import KinerjaModuleNotice from '@/components/kinerja/KinerjaModuleNotice.vue'
 import PerencanaanRaPaketWorkflowPanel from '@/components/kinerja/PerencanaanRaPaketWorkflowPanel.vue'
 import UnitInputLockBanner from '@/components/unit/UnitInputLockBanner.vue'
 import { useRencanaAksiModule } from '@/composables/useRencanaAksiModule'
-import {
-  parseRencanaAksiApiList,
-  rencanaAksiIndikatorKinerjaId,
-} from '@/utils/masterRencanaAksiRows'
+import { rencanaAksiLinesForIndikator } from '@/utils/rencanaAksiPaketIntegration'
+import { requireRaScopedApi } from '@/utils/raScopedApiCapability'
 import { getLevelPkUsulan } from '@/utils/kinerjaIntegrationStore'
+import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
 import { hydrateKegiatanPkFromApi } from '@/utils/kegiatanPkUsulanApi'
+import { hydrateProgramPkFromApi, resolveProgramPkUsulanFromStore } from '@/utils/programPkUsulanApi'
+import { hydrateStrategisPkFromApi, resolveStrategisPkUsulanFromStore } from '@/utils/strategisPkUsulanApi'
+import { parseMasterSpFlatList } from '@/utils/masterSasaranProgramApi'
+import { prepareMasterSasaranProgramRows } from '@/utils/masterSasaranProgramRows'
+import { normalizeFlatSasaranList, resolveFlatRowIds } from '@/utils/sasaranStrategisApi'
 import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
+import { rencanaAksiApiUrl, type RaPlanningLevelApi } from '@/utils/rencanaAksiApiQuery'
 
 const { copy, routes } = useRencanaAksiModule('perencanaan')
 
@@ -226,24 +241,43 @@ const submitting = ref(false)
 const contextConfirmed = ref(false)
 const { authUser, role } = useAuthUser()
 
-const integratedFromRoute = computed(() => {
-  const qIku = Number(route.query.indikatorKinerjaId)
-  return Number.isFinite(qIku) && qIku > 0
-})
+function resolveRouteIndikatorId(): number {
+  if (routeStrategisAnchor.value) {
+    const s = Number(route.query.indikatorStrategisId ?? route.query.indikatorKinerjaId)
+    if (Number.isFinite(s) && s > 0) return s
+  }
+  if (routeProgramAnchor.value) {
+    const p = Number(route.query.indikatorProgramId ?? route.query.indikatorKinerjaId)
+    if (Number.isFinite(p) && p > 0) return p
+  }
+  const q = Number(route.query.indikatorKinerjaId)
+  return Number.isFinite(q) && q > 0 ? q : 0
+}
 
-const lockedContext = computed(
-  () => !!form.indikatorKinerjaId && (integratedFromRoute.value || contextConfirmed.value),
-)
+const integratedFromRoute = computed(() => resolveRouteIndikatorId() > 0)
+
+/** Dari daftar RA: URL sudah bawa `indikatorKinerjaId` — tidak perlu dropdown pilih ulang. */
+const lockedContext = computed(() => {
+  if (!form.indikatorKinerjaId) return false
+  if (integratedFromRoute.value) return true
+  if (routeStrategisAnchor.value || routeProgramAnchor.value) return true
+  return contextConfirmed.value
+})
 
 const isSuperAdmin = computed(() => role.value?.toLowerCase() === 'super_admin')
 const isAdmin = computed(() => role.value?.toLowerCase() === 'admin')
 const canPickUnit = computed(() => isSuperAdmin.value || isAdmin.value)
+
+const routeProgramAnchor = computed(() => String(route.query.anchor ?? '').toLowerCase() === 'program')
+const routeStrategisAnchor = computed(() => String(route.query.anchor ?? '').toLowerCase() === 'strategis')
 
 const form = reactive({
   unit_kerja: '',
   sasaranProgramId: null as number | null,
   skId: null as number | null,
   indikatorKinerjaId: null as number | null,
+  programIndikator: false,
+  strategisIndikator: false,
   rencanaAksiList: [{ namaAksi: '' }] as RaItem[],
 })
 
@@ -257,16 +291,30 @@ const listHrefWithTahun = computed(
   () => `${routes.value.list}?tahun=${formTahun.value}`,
 )
 
-const { data: allRaRows } = useFetch('/api/rencana-aksi', { default: () => [] })
+const raRowsFetchUrl = computed(() => {
+  const level: RaPlanningLevelApi = routeStrategisAnchor.value
+    ? 'strategis'
+    : routeProgramAnchor.value
+      ? 'program'
+      : 'kegiatan'
+  const rawInd = Number(route.query.indikatorId ?? route.query.ikuId ?? 0)
+  const q = { planningLevel: level } as Parameters<typeof rencanaAksiApiUrl>[0]
+  if (Number.isFinite(rawInd) && rawInd > 0) {
+    if (level === 'strategis') q.indikatorStrategisId = rawInd
+    else if (level === 'program') q.indikatorProgramId = rawInd
+    else q.indikatorKinerjaId = rawInd
+  }
+  return rencanaAksiApiUrl(q)
+})
+
+const { data: allRaRows } = useFetch(raRowsFetchUrl, { default: () => [] })
 
 const activityCountForPicker = computed(() => {
   const iku = form.indikatorKinerjaId
   if (!iku) return 0
-  let n = 0
-  for (const row of parseRencanaAksiApiList(allRaRows.value ?? [])) {
-    if (rencanaAksiIndikatorKinerjaId(row) === iku) n++
-  }
-  return n
+  return rencanaAksiLinesForIndikator(allRaRows.value, iku, {
+    planningLevel: planningLevelFromRoute(), unitKerjaId: unitKerjaId.value, tahun: formTahun.value,
+  }).length
 })
 
 /** Nomor urut aktivitas di form = lanjutan dari yang sudah ada di tabel (bukan reset ke 1). */
@@ -291,6 +339,8 @@ const nextEmptySlotNo = computed(
 
 const { data: unitData } = useFetch('/api/unit-kerja', { default: () => [] })
 const { data: skData } = useFetch('/api/sasaran-kegiatan', { default: () => [] })
+const { data: spData } = useFetch('/api/sasaran-program', { default: () => [] })
+const { data: ssData } = useFetch('/api/sasaran-strategis', { default: () => [] })
 
 const unitList = computed(() => unitsForSasaranKegiatan(normalizeUnitList(unitData.value)))
 
@@ -315,6 +365,10 @@ const preparedSkRows = computed(() =>
   prepareMasterSasaranKegiatanRows(parseSasaranKegiatanApiList(skData.value ?? [])),
 )
 
+const preparedSpRows = computed(() =>
+  prepareMasterSasaranProgramRows(parseMasterSpFlatList(spData.value ?? [])),
+)
+
 function activeUnitFilter(): string {
   if (canPickUnit.value) return form.unit_kerja.trim()
   return loggedUnit.value
@@ -325,7 +379,48 @@ const effectiveUnitLabel = computed(() => activeUnitFilter() || loggedUnit.value
 const flatApprovedIndikatorOptions = computed(() => {
   const unitFilter = activeUnitFilter()
   const tahun = formTahun.value
-  const opts: { id: number; label: string; sortKey: string }[] = []
+  const opts: { id: number; label: string; sortKey: string; program?: boolean; strategis?: boolean }[] = []
+  if (routeStrategisAnchor.value) {
+    for (const row of normalizeFlatSasaranList(ssData.value ?? [])) {
+      const { ssId, indId } = resolveFlatRowIds(row)
+      if (!ssId || !indId) continue
+      const pk = resolveStrategisPkUsulanFromStore(indId, tahun)
+      if (pk?.status !== 'approved') continue
+      const ssKode = String(row.kodeSs ?? row.kode_ss ?? row.kode ?? `SS-${ssId}`)
+      const kodeDb = String(row.indikatorKode ?? row.indikator_kode ?? row.kode ?? '').trim()
+      const nama = String(row.indikatorNama ?? row.nama ?? '').trim()
+      const target = pk.targetDisetujui ?? pk.targetUsulan
+      const targetBit = target != null ? ` · PK ${target}` : ''
+      opts.push({
+        id: indId,
+        label: `[${ssKode}] ${kodeDb}: ${nama}${targetBit}`,
+        sortKey: `LAN|${ssKode}|${kodeDb}`,
+        strategis: true,
+      })
+    }
+  }
+  if (routeProgramAnchor.value) {
+    for (const row of preparedSpRows.value) {
+      const indId = Number(row.indikatorId ?? row.indikator_id ?? 0)
+      const spId = Number(row.id ?? 0)
+      if (!indId || !spId) continue
+      const unit = String(row.unit_kerja ?? row.unitKerjaNama ?? row.pengampu ?? '').trim()
+      if (unitFilter && unit !== unitFilter) continue
+      const pk = resolveProgramPkUsulanFromStore(indId, unitKerjaId.value, tahun)
+      if (pk?.status !== 'approved') continue
+      const spKode = String(row.kode ?? row.kode_sp ?? `SP-${spId}`)
+      const kodeDb = String(row.kode_iku ?? row.kodeIku ?? row.kode ?? '').trim()
+      const nama = String(row.indikatorNama ?? row.indikator ?? '').trim()
+      const target = pk.targetDisetujui ?? pk.targetUsulan
+      const targetBit = target != null ? ` · PK ${target}` : ''
+      opts.push({
+        id: indId,
+        label: `[${spKode}] ${kodeDb}: ${nama}${targetBit}`,
+        sortKey: `${unit}|${spKode}|${kodeDb}`,
+        program: true,
+      })
+    }
+  }
   for (const row of preparedSkRows.value) {
     const ikuId = Number(row.indikatorId ?? row.indikator_id ?? 0)
     const skId = Number(row.id ?? 0)
@@ -349,12 +444,77 @@ const flatApprovedIndikatorOptions = computed(() => {
     })
   }
   opts.sort((a, b) => a.sortKey.localeCompare(b.sortKey, 'id', { numeric: true }))
-  return opts.map(({ id, label }) => ({ id, label }))
+  return opts.map(({ id, label, program, strategis }) => ({
+    id,
+    label,
+    program: program === true,
+    strategis: strategis === true,
+  }))
 })
 
 const contextSummary = computed(() => {
   const ikuId = form.indikatorKinerjaId
   if (!ikuId) return null
+  if (form.strategisIndikator || routeStrategisAnchor.value) {
+    const row = normalizeFlatSasaranList(ssData.value ?? []).find(
+      (r) => resolveFlatRowIds(r).indId === ikuId,
+    )
+    const pkEarly = resolveStrategisPkUsulanFromStore(ikuId, formTahun.value)
+    const pkTargetEarly =
+      pkEarly?.targetDisetujui ?? pkEarly?.targetUsulan != null
+        ? String(pkEarly.targetDisetujui ?? pkEarly.targetUsulan)
+        : '—'
+    if (!row) {
+      return {
+        indikatorLabel: `Indikator strategis #${ikuId}`,
+        unit: form.unit_kerja || loggedUnit.value || 'Lembaga Administrasi Negara',
+        spLabel: '—',
+        skLabel: '—',
+        pkTarget: pkTargetEarly,
+      }
+    }
+    const ssId = resolveFlatRowIds(row).ssId
+    const ssKode = String(row.kodeSs ?? row.kode_ss ?? row.kode ?? `SS-${ssId}`)
+    const kodeDb = String(row.indikatorKode ?? row.indikator_kode ?? row.kode ?? '').trim()
+    const nama = String(row.indikatorNama ?? row.nama ?? '').trim()
+    const indikatorLabel = [kodeDb, nama].filter(Boolean).join(': ') || nama
+    const ssNama = sasaranNamaTanpaKode(String(row.sasaranText ?? row.nama_ss ?? '').trim())
+    const spLabel = [ssKode, ssNama].filter((x) => x && x !== '—').join(' · ') || '—'
+    const pk = resolveStrategisPkUsulanFromStore(ikuId, formTahun.value)
+    const pkNum = pk?.targetDisetujui ?? pk?.targetUsulan
+    const pkTarget = pkNum != null ? String(pkNum) : '—'
+    return {
+      indikatorLabel,
+      unit: form.unit_kerja || loggedUnit.value || 'LAN',
+      spLabel,
+      skLabel: '—',
+      pkTarget,
+    }
+  }
+  if (form.programIndikator) {
+    const row = preparedSpRows.value.find((r) => Number(r.indikatorId ?? r.indikator_id) === ikuId)
+    if (!row) return null
+    const spId = Number(row.id ?? 0)
+    const spKode = String(row.kode ?? row.kode_sp ?? `SP-${spId}`)
+    const kodeDb = String(row.kode_iku ?? row.kodeIku ?? row.kode ?? '').trim()
+    const nama = String(row.indikatorNama ?? row.indikator ?? '').trim()
+    const indikatorLabel = [kodeDb, nama].filter(Boolean).join(': ') || nama
+    const spNama = sasaranNamaTanpaKode(
+      String(row.sasaran_program_text ?? row.nama_sp ?? '').trim(),
+    )
+    const spLabel = [spKode, spNama].filter((x) => x && x !== '—').join(' · ') || '—'
+    const pk = resolveProgramPkUsulanFromStore(ikuId, unitKerjaId.value, formTahun.value)
+    const pkNum = pk?.targetDisetujui ?? pk?.targetUsulan
+    const pkTarget = pkNum != null ? String(pkNum) : '—'
+    const unit = String(row.unit_kerja ?? row.unitKerjaNama ?? row.pengampu ?? form.unit_kerja ?? '—').trim()
+    return {
+      indikatorLabel,
+      unit,
+      spLabel,
+      skLabel: '—',
+      pkTarget,
+    }
+  }
   const row = preparedSkRows.value.find((r) => Number(r.indikatorId ?? r.indikator_id) === ikuId)
   if (!row) return null
   const skId = Number(row.id ?? 0)
@@ -367,16 +527,86 @@ const contextSummary = computed(() => {
   const spLabel = [sp.kode, sp.nama].filter((x) => x && x !== '—').join(' · ') || '—'
   const skTitle = sasaranNamaTanpaKode(sasaranKegiatanDisplayTitle(row)) || sasaranKegiatanDisplayTitle(row)
   const skLabel = `[${skKode}] ${skTitle}`
-  const pk = getLevelPkUsulan('kegiatan', ikuId, formTahun.value)
+  const scoped = pkUsulanStoreRecordId('kegiatan', ikuId, unitKerjaId.value)
+  const pk =
+    getLevelPkUsulan('kegiatan', scoped, formTahun.value) ??
+    getLevelPkUsulan('kegiatan', ikuId, formTahun.value)
   const pkNum = pk?.targetDisetujui ?? pk?.targetUsulan
   const pkTarget = pkNum != null ? String(pkNum) : '—'
   const unit = String(row.unit_kerja ?? row.unitKerjaNama ?? row.pengampu ?? form.unit_kerja ?? '—').trim()
   return { indikatorLabel, unit, spLabel, skLabel, pkTarget }
 })
 
+function applyStrategisIndikatorContext(indikatorStrategisId: number) {
+  const row = normalizeFlatSasaranList(ssData.value ?? []).find(
+    (r) => resolveFlatRowIds(r).indId === indikatorStrategisId,
+  )
+  if (!row) return false
+  form.strategisIndikator = true
+  form.programIndikator = false
+  form.indikatorKinerjaId = indikatorStrategisId
+  form.skId = null
+  form.sasaranProgramId = null
+  contextConfirmed.value = true
+  syncActivitySequenceStart()
+  return true
+}
+
+function applyProgramIndikatorContext(indikatorProgramId: number) {
+  const row = preparedSpRows.value.find(
+    (r) => Number(r.indikatorId ?? r.indikator_id) === indikatorProgramId,
+  )
+  if (!row) return false
+  form.programIndikator = true
+  form.strategisIndikator = false
+  form.indikatorKinerjaId = indikatorProgramId
+  form.skId = null
+  const spId = Number(row.id ?? 0)
+  form.sasaranProgramId = spId > 0 ? spId : null
+  const unit = String(row.unit_kerja ?? row.unitKerjaNama ?? row.pengampu ?? '').trim()
+  if (unit) form.unit_kerja = unit
+  contextConfirmed.value = true
+  syncActivitySequenceStart()
+  return true
+}
+
+const routeKegiatanFromSkLink = computed(() => {
+  const sk = Number(route.query.skId)
+  return (
+    !routeStrategisAnchor.value &&
+    !routeProgramAnchor.value &&
+    Number.isFinite(sk) &&
+    sk > 0
+  )
+})
+
 function applyIndikatorContext(ikuId: number) {
+  if (routeKegiatanFromSkLink.value) {
+    const row = preparedSkRows.value.find((r) => Number(r.indikatorId ?? r.indikator_id) === ikuId)
+    if (!row) return false
+    form.programIndikator = false
+    form.strategisIndikator = false
+    form.indikatorKinerjaId = ikuId
+    form.skId = Number(row.id ?? 0) || null
+    const spId = Number(row.spId ?? row.sp_id ?? 0)
+    form.sasaranProgramId = spId > 0 ? spId : null
+    const unit = String(row.unit_kerja ?? row.unitKerjaNama ?? row.pengampu ?? '').trim()
+    if (unit) form.unit_kerja = unit
+    contextConfirmed.value = true
+    syncActivitySequenceStart()
+    return true
+  }
+  const opt = flatApprovedIndikatorOptions.value.find((o) => o.id === ikuId)
+  if (opt?.strategis || routeStrategisAnchor.value) {
+    return applyStrategisIndikatorContext(ikuId)
+  }
+  if (opt?.program || routeProgramAnchor.value) {
+    return applyProgramIndikatorContext(ikuId)
+  }
   const row = preparedSkRows.value.find((r) => Number(r.indikatorId ?? r.indikator_id) === ikuId)
   if (!row) return false
+  form.programIndikator = false
+  form.strategisIndikator = false
   form.indikatorKinerjaId = ikuId
   form.skId = Number(row.id ?? 0) || null
   const spId = Number(row.spId ?? row.sp_id ?? 0)
@@ -401,6 +631,8 @@ function clearIndikatorContext() {
   form.indikatorKinerjaId = null
   form.skId = null
   form.sasaranProgramId = null
+  form.programIndikator = false
+  form.strategisIndikator = false
   contextConfirmed.value = false
 }
 
@@ -446,7 +678,10 @@ function confirmRemoveRencanaAksi() {
 
 function validate(): string | null {
   if (!form.indikatorKinerjaId) return 'Pilih indikator (PK disetujui) terlebih dahulu.'
-  if (!form.skId) return 'Konteks SK indikator belum lengkap — muat ulang halaman.'
+  const level = planningLevelFromRoute()
+  if (level === 'kegiatan' && !form.skId) {
+    return 'Konteks SK indikator belum lengkap — muat ulang halaman.'
+  }
   const filled = form.rencanaAksiList.filter((i) => i.namaAksi.trim())
   if (!filled.length) return 'Minimal satu rencana aksi wajib diisi.'
   for (let i = 0; i < filled.length; i++) {
@@ -473,14 +708,45 @@ watch(
   { immediate: true },
 )
 
+function pinIndikatorFromRouteQuery() {
+  const qIku = resolveRouteIndikatorId()
+  if (qIku <= 0) return
+  form.indikatorKinerjaId = qIku
+  if (routeStrategisAnchor.value) {
+    form.strategisIndikator = true
+    form.programIndikator = false
+    return
+  }
+  if (routeProgramAnchor.value) {
+    form.programIndikator = true
+    form.strategisIndikator = false
+    return
+  }
+}
+
 function applyRoutePrefill() {
   const qUnit = typeof route.query.unit === 'string' ? route.query.unit : ''
-  const qIku = Number(route.query.indikatorKinerjaId)
+  const qIku = resolveRouteIndikatorId()
   if (qUnit) form.unit_kerja = qUnit
   else if (loggedUnit.value && !form.unit_kerja) form.unit_kerja = loggedUnit.value
 
-  if (Number.isFinite(qIku) && qIku > 0) {
+  pinIndikatorFromRouteQuery()
+
+  if (qIku > 0) {
+    if (routeStrategisAnchor.value && applyStrategisIndikatorContext(qIku)) return
+    if (routeProgramAnchor.value && applyProgramIndikatorContext(qIku)) return
     if (applyIndikatorContext(qIku)) return
+    if (!routeKegiatanFromSkLink.value) {
+      if (applyStrategisIndikatorContext(qIku)) return
+      if (applyProgramIndikatorContext(qIku)) return
+    }
+    contextConfirmed.value = true
+    return
+  }
+
+  const qSs = Number(route.query.ssId)
+  if (Number.isFinite(qSs) && qSs > 0 && routeStrategisAnchor.value) {
+    /* anchor SS — id indikator wajib dari query indikatorKinerjaId */
   }
 
   const qSk = Number(route.query.skId)
@@ -498,10 +764,24 @@ function applyRoutePrefill() {
 }
 
 onMounted(async () => {
+  pinIndikatorFromRouteQuery()
   try {
     await hydrateKegiatanPkFromApi({ tahun: formTahun.value })
   } catch {
     /* cache lokal */
+  }
+  if (routeStrategisAnchor.value) {
+    try {
+      await hydrateStrategisPkFromApi({ tahun: formTahun.value, unitKerjaId: unitKerjaId.value })
+    } catch {
+      /* cache lokal */
+    }
+  } else if (routeProgramAnchor.value) {
+    try {
+      await hydrateProgramPkFromApi({ tahun: formTahun.value, unitKerjaId: unitKerjaId.value })
+    } catch {
+      /* cache lokal */
+    }
   }
   applyRoutePrefill()
 })
@@ -512,6 +792,84 @@ watch(
   { once: true },
 )
 
+watch(
+  () => spData.value,
+  () => applyRoutePrefill(),
+  { once: true },
+)
+
+watch(
+  () => ssData.value,
+  () => applyRoutePrefill(),
+  { once: true },
+)
+
+function planningLevelFromRoute(): 'strategis' | 'program' | 'kegiatan' {
+  const a = String(route.query.anchor ?? '').toLowerCase()
+  if (a === 'strategis') return 'strategis'
+  if (a === 'program') return 'program'
+  if (routeKegiatanFromSkLink.value || form.skId) return 'kegiatan'
+  if (form.strategisIndikator) return 'strategis'
+  if (form.programIndikator) return 'program'
+  return 'kegiatan'
+}
+
+const canSubmitRencanaAksi = computed(() => {
+  if (!form.indikatorKinerjaId) return false
+  const level = planningLevelFromRoute()
+  if (level === 'strategis' || level === 'program') return true
+  return Boolean(form.skId || form.programIndikator || form.strategisIndikator)
+})
+
+function buildRaCreateBody(ikuId: number, namaAksi: string): Record<string, unknown> {
+  const nums = { target: 0, tw1: 0, tw2: 0, tw3: 0, tw4: 0 }
+  const level = planningLevelFromRoute()
+  const selectedUnit = canPickUnit.value
+    ? normalizeUnitList(unitData.value).find((unit) => unit.nama === form.unit_kerja.trim())?.id
+    : unitKerjaId.value
+  const scopeUnitId = Number(selectedUnit)
+  if (!Number.isInteger(scopeUnitId) || scopeUnitId <= 0) {
+    throw new Error('Unit kerja belum diketahui. Pilih unit kerja atau masuk kembali.')
+  }
+  if (level === 'strategis') {
+    const ssId = Number(route.query.ssId)
+    return {
+      planningLevel: 'strategis',
+      anchor: 'strategis',
+      indikatorStrategisId: ikuId,
+      unitKerjaId: scopeUnitId,
+      tahun: formTahun.value,
+      ...(Number.isFinite(ssId) && ssId > 0 ? { sasaranStrategisId: ssId, ssId } : {}),
+      namaAksi,
+      ...nums,
+    }
+  }
+  if (level === 'program') {
+    const spId = Number(route.query.spId ?? form.sasaranProgramId)
+    return {
+      planningLevel: 'program',
+      anchor: 'program',
+      indikatorProgramId: ikuId,
+      unitKerjaId: scopeUnitId,
+      tahun: formTahun.value,
+      ...(Number.isFinite(spId) && spId > 0 ? { sasaranProgramId: spId, spId } : {}),
+      namaAksi,
+      ...nums,
+    }
+  }
+  const skId = form.skId ?? Number(route.query.skId)
+  return {
+    planningLevel: 'kegiatan',
+    anchor: 'kegiatan',
+    indikatorKinerjaId: ikuId,
+    unitKerjaId: scopeUnitId,
+    tahun: formTahun.value,
+    indikatorId: Number.isFinite(Number(skId)) && Number(skId) > 0 ? Number(skId) : form.skId,
+    namaAksi,
+    ...nums,
+  }
+}
+
 const handleSubmit = async () => {
   const err = validate()
   if (err) {
@@ -519,36 +877,30 @@ const handleSubmit = async () => {
     return
   }
   submitting.value = true
+  let saved = 0
   try {
     const ikuId = form.indikatorKinerjaId
-    for (const item of form.rencanaAksiList.filter((i) => i.namaAksi.trim())) {
-      const created = await $fetch<Record<string, unknown>>('/api/rencana-aksi', {
-        method: 'POST',
-        body: {
-          indikatorKinerjaId: ikuId,
-          indikatorId: form.skId,
-          namaAksi: item.namaAksi.trim(),
-          target: 0,
-          tw1: 0,
-          tw2: 0,
-          tw3: 0,
-          tw4: 0,
-        },
-      })
-      const createdId = Number(created?.id ?? 0)
-      const savedIku = Number(created?.indikatorKinerjaId ?? created?.indikator_kinerja_id ?? 0)
-      if (createdId > 0 && ikuId && savedIku !== ikuId) {
-        await $fetch('/api/rencana-aksi', {
-          method: 'PUT',
-          body: { id: createdId, indikatorKinerjaId: ikuId },
-        })
-      }
+    if (!ikuId) {
+      toast.error('Data belum lengkap', 'Indikator belum terpasang — buka lagi dari daftar rencana aksi.')
+      return
     }
-    toast.success('Rencana aksi tersimpan')
+    await requireRaScopedApi()
+    for (const item of form.rencanaAksiList.filter((i) => i.namaAksi.trim())) {
+      await $fetch<Record<string, unknown>>('/api/rencana-aksi', {
+        method: 'POST',
+        body: buildRaCreateBody(ikuId, item.namaAksi.trim()),
+      })
+      saved++
+      form.rencanaAksiList = form.rencanaAksiList.filter((i) => i !== item)
+    }
     const q = new URLSearchParams({ saved: '1', tahun: String(formTahun.value) })
     await router.push(`${routes.value.list}?${q.toString()}`)
   } catch (error: unknown) {
-    toast.error('Gagal menyimpan', extractApiErrorMessage(error, 'Terjadi kesalahan.'))
+    let msg = extractApiErrorMessage(error, 'Terjadi kesalahan.')
+    if (/indikatorId atau indikatorKinerjaId|Indikator kinerja tidak ditemukan/i.test(msg)) {
+      msg += ' Backend mungkin belum di-restart setelah update SS/SP — stop Java lalu jalankan ulang `mvn spring-boot:run`, dan pastikan migrasi DB 0031 sudah dijalankan.'
+    }
+    toast.error('Gagal menyimpan', `${saved} aktivitas tersimpan. ${msg}`)
   } finally {
     submitting.value = false
   }
