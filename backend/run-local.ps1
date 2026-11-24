@@ -3,6 +3,38 @@ $ErrorActionPreference = 'Stop'
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $environmentFile = Join-Path $repositoryRoot '.env'
 $applicationJar = Join-Path $PSScriptRoot 'target\sireva-backend-0.1.0-SNAPSHOT.jar'
+$javaHomes = @(
+    $env:JAVA_HOME
+    [Environment]::GetEnvironmentVariable('JAVA_HOME', 'User')
+)
+$javaCommand = Get-Command java.exe -ErrorAction SilentlyContinue
+if ($javaCommand) {
+    $javaHomes += Split-Path -Parent (Split-Path -Parent $javaCommand.Source)
+}
+$managedJdkRoot = Join-Path $env:USERPROFILE '.jdk\jdk-21'
+$javaHomes += $managedJdkRoot
+$javaHomes += @(Get-ChildItem -LiteralPath $managedJdkRoot -Directory -ErrorAction SilentlyContinue |
+    Sort-Object Name -Descending | ForEach-Object { $_.FullName })
+$javaHome = $null
+foreach ($candidateHome in $javaHomes) {
+    if (-not $candidateHome) {
+        continue
+    }
+
+    $releaseFile = Join-Path $candidateHome 'release'
+    $candidateJava = Join-Path $candidateHome 'bin\java.exe'
+    if ((Test-Path -LiteralPath $candidateJava -PathType Leaf) -and
+        (Select-String -LiteralPath $releaseFile -Pattern '^JAVA_VERSION="21(?:\.|")' -Quiet -ErrorAction SilentlyContinue)) {
+        $javaHome = $candidateHome
+        break
+    }
+}
+if (-not $javaHome) {
+    throw 'Java 21 is required. Set JAVA_HOME to a Java 21 JDK installation.'
+}
+$javaExecutable = Join-Path $javaHome 'bin\java.exe'
+$env:JAVA_HOME = $javaHome
+$env:Path = (Join-Path $javaHome 'bin') + ';' + $env:Path
 
 if (-not (Test-Path -LiteralPath $environmentFile)) {
     throw "Root .env file was not found: $environmentFile"
@@ -76,4 +108,4 @@ $env:SPRING_DATASOURCE_PASSWORD = $env:DB_PASSWORD
 Write-Host "Database host: $($parsedUrl.Host):$($parsedUrl.Port); database: $databaseName"
 Write-Host "Supabase pooler username detected: $($env:DB_USERNAME.StartsWith('postgres.'))"
 Write-Host 'Starting SIREVA Spring Boot on port 8081. Database credentials are not displayed.'
-& java -jar $applicationJar --server.port=8081
+& $javaExecutable -jar $applicationJar --server.port=8081

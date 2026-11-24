@@ -52,11 +52,34 @@ class VisiMisiTujuanServiceTest {
 
     @Test
     void saveMisiDelegatesRequest() {
-        MisiRequest request = new MisiRequest(null, 1, "M1", "Misi");
-        List<Misi> missions = List.of(new Misi(3L, 1, "M1", "Misi"));
-        when(misiRepository.save(request)).thenReturn(missions);
+        when(visiRepository.find(1L)).thenReturn(List.of(new Visi(1L, 2, "V.01", "Visi", null)));
+        when(misiRepository.nextMisiSequenceForVisi(1, 1, null)).thenReturn(1);
+        MisiRequest request = new MisiRequest(null, 1, null, "Misi");
+        List<Misi> missions = List.of(new Misi(3L, 1, "V.01.01", "Misi"));
+        when(misiRepository.save(argThat(r -> r.visiId() == 1 && "V.01.01".equals(r.kode())))).thenReturn(missions);
 
         assertEquals(missions, service.saveMisi(request));
+    }
+
+    @Test
+    void saveVisiUsesKodeUrutPerPeriode() {
+        when(visiRepository.nextVisiSequenceForPeriode(2)).thenReturn(1);
+        when(visiRepository.save(argThat(r -> r.periodeId() != null && r.periodeId() == 2
+                && "V.01".equals(r.kode()) && "Visi baru".equals(r.visiText()))))
+                .thenReturn(List.of(new Visi(5L, 2, "V.01", "Visi baru", null)));
+
+        List<Visi> saved = service.saveVisi(new VisiRequest(null, 2, "Visi baru", null));
+
+        assertEquals("V.01", saved.get(0).kode());
+        assertEquals(2, saved.get(0).periodeId());
+    }
+
+    @Test
+    void saveVisiRequiresPeriodeOnCreate() {
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.saveVisi(new VisiRequest(null, null, "Visi", null)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
     }
 
     @Test
@@ -73,9 +96,10 @@ class VisiMisiTujuanServiceTest {
 
     @Test
     void saveTujuanDelegatesRequest() {
-        TujuanRequest request = new TujuanRequest(null, 3, "T1", "Tujuan");
-        List<Tujuan> goals = List.of(new Tujuan(4L, 3, "T1", "Tujuan"));
-        when(tujuanRepository.save(request)).thenReturn(goals);
+        when(tujuanRepository.nextTujuanSequenceForMisi(3)).thenReturn(1);
+        TujuanRequest request = new TujuanRequest(null, 3, null, "Tujuan");
+        List<Tujuan> goals = List.of(new Tujuan(4L, 3, "T.01", "Tujuan"));
+        when(tujuanRepository.save(argThat(r -> r.misiId() == 3 && "T.01".equals(r.kode())))).thenReturn(goals);
 
         assertEquals(goals, service.saveTujuan(request));
     }
