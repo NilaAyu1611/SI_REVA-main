@@ -1,7 +1,7 @@
 <template>
   <aside class="sa-review">
     <div class="sa-review-head">
-      <h2 class="sa-review-title">Kelola usulan PK</h2>
+      <h2 class="sa-review-title">{{ hasUsulan ? 'Kelola usulan PK' : 'Tambah usulan PK manual' }}</h2>
       <p class="sa-review-sub">{{ row.unitLabel }} · {{ row.sasaranKode }}</p>
       <p class="sa-review-id">Indikator ID: {{ indikatorId ?? '—' }}</p>
       <button type="button" class="sa-close" aria-label="Tutup" @click="$emit('close')">×</button>
@@ -9,8 +9,11 @@
 
     <div class="sa-review-body">
       <p class="sa-ind">{{ row.indikatorLabel }}</p>
-      <p class="sa-hint">
-        Super Admin: tambah / ubah / hapus usulan langsung di database. Verifikator tetap pakai Setuju/Tolak di menu Verifikasi usulan.
+      <p v-if="!hasUsulan" class="sa-hint sa-hint--add">
+        Unit belum mengirim — simpan di sini atas nama unit yang dipilih (bantuan manual / kendala input).
+      </p>
+      <p v-else-if="unitUsulanActive" class="sa-hint sa-hint--warn">
+        Sudah ada usulan untuk unit ini ({{ existingStatusLabel }}). Perubahan disimpan ke database yang sama — tampil juga di layar unit & antrian verifikator.
       </p>
 
       <div class="sa-readonly">
@@ -19,26 +22,77 @@
       </div>
 
       <label class="field-label">Baseline</label>
-      <input v-model="form.baseline" type="number" step="any" class="field-input" />
+      <input
+        v-model="form.baseline"
+        type="text"
+        inputmode="decimal"
+        class="field-input"
+        autocomplete="off"
+        @input="touchForm"
+        @keydown="touchForm"
+      />
 
       <label class="field-label">Usulan PK</label>
-      <input v-model="form.targetUsulan" type="number" step="any" class="field-input" />
+      <input
+        v-model="form.targetUsulan"
+        type="text"
+        inputmode="decimal"
+        class="field-input"
+        autocomplete="off"
+        @input="touchForm"
+        @keydown="touchForm"
+        @paste="touchForm"
+      />
 
       <label class="field-label">Target disetujui (opsional)</label>
-      <input v-model="form.targetDisetujui" type="number" step="any" class="field-input" />
+      <input
+        v-model="form.targetDisetujui"
+        type="text"
+        inputmode="decimal"
+        class="field-input"
+        autocomplete="off"
+        @input="touchForm"
+      />
+
+      <label class="field-label">Unit kerja (pengampu)</label>
+      <select
+        v-model.number="pickedUnitKerjaId"
+        class="field-input"
+        :disabled="rowPengampuUnitId != null"
+      >
+        <option :value="null" disabled>Pilih unit…</option>
+        <option v-for="u in unitOptions" :key="u.id" :value="u.id">{{ u.nama }}</option>
+      </select>
+      <p v-if="rowPengampuUnitId != null" class="sa-hint">
+        Unit mengikuti pengampu indikator di master — usulan tersimpan untuk unit ini dan tampil di layar unit yang sama.
+      </p>
 
       <label class="field-label">Link kertas kerja</label>
-      <input v-model="form.linkReferensi" type="url" class="field-input" />
+      <input
+        v-model="form.linkReferensi"
+        type="text"
+        inputmode="url"
+        class="field-input"
+        autocomplete="off"
+        placeholder="https://…"
+        @input="touchForm"
+      />
 
       <label class="field-label">Status usulan</label>
-      <select v-model="form.status" class="field-input">
-        <option value="draft">Draft</option>
-        <option value="proposed">Diusulkan</option>
-        <option value="approved">Disetujui</option>
+      <select v-model="form.status" class="field-input" @change="touchForm">
+        <option value="draft">Draft (belum ke verifikator)</option>
+        <option value="proposed">Diusulkan (antrian verifikator)</option>
+        <option value="approved">Disetujui (langkah verifikator)</option>
         <option value="rejected">Ditolak</option>
       </select>
+      <p class="sa-hint sa-hint--status">
+        Hak utama pengusul tetap di unit. Bantuan manual umumnya «Diusulkan» agar verifikator yang menyetujui.
+      </p>
 
       <div class="sa-actions">
+        <p v-if="!canPersist" class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
+          Unit/indikator belum lengkap — pastikan baris punya unit kerja yang terdaftar.
+        </p>
         <button type="button" class="sa-btn sa-btn--primary" :disabled="acting || !canPersist" @click="save">
           {{ acting ? 'Menyimpan…' : hasUsulan ? 'Simpan perubahan' : 'Tambah usulan' }}
         </button>
@@ -54,7 +108,7 @@
       </div>
 
       <KegiatanPkUsulanRiwayat
-        v-if="unitKerjaId != null && (indikatorId != null || pkUsulanId != null)"
+        v-if="showUsulanHistory"
         class="sa-history"
         :indikator-kinerja-id="indikatorId"
         :pk-usulan-id="pkUsulanId"
@@ -65,39 +119,99 @@
       />
     </div>
   </aside>
+
+  <MasterConfirmDialog
+    v-model:open="confirm.dlg.open"
+    :eyebrow="confirm.dlg.eyebrow"
+    :title="confirm.dlg.title"
+    :message="confirm.dlg.message"
+    :hint="confirm.dlg.hint"
+    :confirm-text="confirm.dlg.confirmText"
+    :cancel-text="confirm.dlg.cancelText"
+    :variant="confirm.dlg.variant"
+    :loading="confirm.dlg.loading"
+    @confirm="confirm.onConfirm"
+    @cancel="confirm.onCancel"
+  />
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import MasterConfirmDialog from '@/components/UI/MasterConfirmDialog.vue'
+import { useMasterConfirm } from '@/composables/useMasterConfirm'
 import KegiatanPkUsulanRiwayat from '@/components/kinerja/KegiatanPkUsulanRiwayat.vue'
 import type { VerifikatorPreviewUnitRow } from '@/utils/verifikatorLevelPreviewRows'
-import { getLevelPkUsulan } from '@/utils/kinerjaIntegrationStore'
+import { getLevelPkUsulan, levelPkStatusLabel } from '@/utils/kinerjaIntegrationStore'
+import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
+import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 import {
   apiAdminSaveKegiatanPk,
   apiDeleteKegiatanPk,
   kegiatanPkApiMessage,
-  mapApiRowToLevelRecord,
+  mapApiRowToLevelRecord as mapKegiatanApiRowToLevelRecord,
   resolveKegiatanIndikatorIdForApi,
 } from '@/utils/kegiatanPkUsulanApi'
+import {
+  apiAdminSaveProgramPk,
+  apiDeleteProgramPk,
+  apiListProgramPk,
+  mapApiRowToLevelRecord as mapProgramApiRowToLevelRecord,
+  programPkApiMessage,
+  resolveProgramIndikatorIdForApi,
+  type ProgramPkUsulanApiRow,
+} from '@/utils/programPkUsulanApi'
+import type { KegiatanPkUsulanApiRow } from '@/utils/kegiatanPkUsulanApi'
 import { removeLevelPkUsulan, saveLevelPkUsulan } from '@/utils/kinerjaIntegrationStore'
+import { resolveUnitKerjaIdFromLabel, type UnitKerjaRow } from '@/utils/sasaranUnitFilter'
 import { useToast } from '#imports'
 
 const props = defineProps<{
+  level: 'program' | 'kegiatan'
   row: VerifikatorPreviewUnitRow
   tahun: string
 }>()
 
+export type SuperAdminPkSavedPayload = {
+  level: 'program' | 'kegiatan'
+  apiRow: ProgramPkUsulanApiRow | KegiatanPkUsulanApiRow
+}
+
 const emit = defineEmits<{
   close: []
-  saved: []
+  saved: [payload?: SuperAdminPkSavedPayload]
   deleted: []
 }>()
 
 const toast = useToast()
+const confirm = useMasterConfirm()
 const acting = ref(false)
-const historyRefresh = ref(0)
 
-const form = ref({
+const levelLabel = computed(() => {
+  switch (props.level) {
+    case 'program':
+      return 'Sasaran Program'
+    case 'kegiatan':
+      return 'Sasaran Kegiatan'
+    default:
+      return 'Perencanaan'
+  }
+})
+const historyRefresh = ref(0)
+/** Cegah sync dari tabel/cache menimpa isian yang sedang diketik user. */
+const formDirty = ref(false)
+
+type PkReviewFormState = {
+  baseline: string
+  targetUsulan: string
+  targetDisetujui: string
+  linkReferensi: string
+  status: string
+}
+
+const formDrafts = new Map<string, PkReviewFormState>()
+let activePanelKey = ''
+
+const form = ref<PkReviewFormState>({
   baseline: '',
   targetUsulan: '',
   targetDisetujui: '',
@@ -105,8 +219,24 @@ const form = ref({
   status: 'draft',
 })
 
+const { data: unitDirectory } = useFetch<UnitKerjaRow[]>('/api/unit-kerja', {
+  lazy: true,
+  default: () => [],
+})
+
+const pickedUnitKerjaId = ref<number | null>(null)
+
+const unitOptions = computed(() =>
+  [...(unitDirectory.value ?? [])]
+    .filter((u) => u.id != null && Number(u.id) > 0 && String(u.nama ?? '').trim())
+    .map((u) => ({ id: Number(u.id), nama: String(u.nama).trim() }))
+    .sort((a, b) => a.nama.localeCompare(b.nama, 'id')),
+)
+
 const indikatorId = computed(() =>
-  resolveKegiatanIndikatorIdForApi(props.row.recordId, props.row.indikatorKinerjaId ?? null),
+  props.level === 'program'
+    ? resolveProgramIndikatorIdForApi(props.row.recordId, null)
+    : resolveKegiatanIndikatorIdForApi(props.row.recordId, props.row.indikatorKinerjaId ?? null),
 )
 
 const pkUsulanId = computed((): number | null => {
@@ -118,29 +248,102 @@ const pkUsulanId = computed((): number | null => {
   return null
 })
 
-const unitKerjaId = computed(() => {
-  const uk = props.row.unitKerjaId
-  return uk != null && Number.isFinite(Number(uk)) ? Number(uk) : null
+const sasaranParentId = computed(() => {
+  const id = Number(props.row.sasaranRecordId ?? 0)
+  return Number.isFinite(id) && id > 0 ? id : null
 })
 
-const skId = computed(() => {
-  const sk = Number(props.row.sasaranRecordId ?? 0)
-  return Number.isFinite(sk) && sk > 0 ? sk : null
-})
+const storeRecordId = computed(() =>
+  pkUsulanStoreRecordId(props.level, props.row.recordId, unitKerjaId.value),
+)
 
 const stored = computed(() => {
   const y = Number(props.tahun)
-  if (!Number.isFinite(y) || indikatorId.value == null) return null
-  return getLevelPkUsulan('kegiatan', props.row.recordId, y)
+  if (!Number.isFinite(y)) return null
+  const scoped = getLevelPkUsulan(props.level, storeRecordId.value, y)
+  if (scoped) return scoped
+  return getLevelPkUsulan(props.level, props.row.recordId, y)
 })
 
-const hasUsulan = computed(() => stored.value != null || props.row.pkStatus != null)
+const effectiveStatus = computed((): PkUsulanStatus | null => {
+  const s = stored.value?.status ?? props.row.pkStatus
+  if (!s || s === 'empty') return null
+  return s
+})
 
-const canPersist = computed(
-  () => indikatorId.value != null && unitKerjaId.value != null && skId.value != null,
+const hasUsulan = computed(() => effectiveStatus.value != null)
+
+const unitUsulanActive = computed(
+  () => hasUsulan.value && effectiveStatus.value !== 'empty',
 )
 
-function syncFormFromRow() {
+const existingStatusLabel = computed(() =>
+  effectiveStatus.value ? levelPkStatusLabel(effectiveStatus.value) : '',
+)
+
+const resolvedUnitKerjaId = computed(() => {
+  const uk = props.row.unitKerjaId
+  if (uk != null && Number.isFinite(Number(uk)) && Number(uk) > 0) return Number(uk)
+  return resolveUnitKerjaIdFromLabel(props.row.unitLabel, unitDirectory.value ?? [])
+})
+
+const rowPengampuUnitId = computed(() => {
+  const uk = props.row.unitKerjaId
+  return uk != null && Number.isFinite(Number(uk)) && Number(uk) > 0 ? Number(uk) : null
+})
+
+const unitKerjaId = computed(() => {
+  if (rowPengampuUnitId.value != null) return rowPengampuUnitId.value
+  const manual = pickedUnitKerjaId.value
+  if (manual != null && Number.isFinite(manual) && manual > 0) return manual
+  return resolvedUnitKerjaId.value
+})
+
+const canPersist = computed(
+  () => indikatorId.value != null && unitKerjaId.value != null && sasaranParentId.value != null,
+)
+
+const showUsulanHistory = computed(
+  () =>
+    !formDirty.value
+    && unitKerjaId.value != null
+    && (indikatorId.value != null || pkUsulanId.value != null)
+    && (hasUsulan.value || historyRefresh.value > 0),
+)
+
+function panelDraftKey(): string {
+  return `${props.row.rowKey}::${String(props.tahun)}`
+}
+
+function touchForm() {
+  formDirty.value = true
+  formDrafts.set(panelDraftKey(), { ...form.value })
+}
+
+function parseOptionalNumber(raw: string | number | null | undefined): number | null {
+  if (raw == null) return null
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
+  const s = String(raw).trim()
+  if (!s) return null
+  const n = Number(s.replace(',', '.'))
+  return Number.isFinite(n) ? n : null
+}
+
+function applyFormFromApiRow(row: ProgramPkUsulanApiRow | KegiatanPkUsulanApiRow) {
+  const n = (v: unknown) => (v == null || v === '' ? '' : String(v))
+  form.value = {
+    baseline: n(row.baselineNilai),
+    targetUsulan: n(row.targetUsulan),
+    targetDisetujui: n(row.targetDisetujui),
+    linkReferensi: String(row.linkReferensi ?? ''),
+    status: String(row.status ?? form.value.status),
+  }
+  formDirty.value = false
+  formDrafts.delete(panelDraftKey())
+}
+
+function syncFormFromRow(force = false) {
+  if (!force && (acting.value || formDirty.value)) return
   const u = stored.value
   const baseline =
     u?.baselineNilai != null
@@ -153,69 +356,240 @@ function syncFormFromRow() {
     targetUsulan:
       u?.targetUsulan != null
         ? String(u.targetUsulan)
-        : props.row.usulanDisplay && props.row.usulanDisplay !== '—'
+        : props.row.usulanDisplay &&
+            props.row.usulanDisplay !== '—' &&
+            props.row.usulanDisplay.trim() !== ''
           ? String(props.row.usulanDisplay)
           : '',
     targetDisetujui: u?.targetDisetujui != null ? String(u.targetDisetujui) : '',
     linkReferensi: String(u?.linkReferensi ?? props.row.linkReferensi ?? ''),
-    status: String(u?.status ?? props.row.pkStatus ?? 'draft'),
+    status: String(
+      u?.status ?? props.row.pkStatus ?? (effectiveStatus.value ? effectiveStatus.value : 'proposed'),
+    ),
   }
+}
+
+function openPanelForRow() {
+  const k = panelDraftKey()
+  if (k === activePanelKey) return
+  activePanelKey = k
+  pickedUnitKerjaId.value = rowPengampuUnitId.value ?? resolvedUnitKerjaId.value
+  const draft = formDrafts.get(k)
+  if (draft) {
+    form.value = { ...draft }
+    formDirty.value = true
+    return
+  }
+  formDirty.value = false
+  syncFormFromRow(true)
 }
 
 watch(
   () => [props.row.rowKey, props.tahun] as const,
-  () => syncFormFromRow(),
+  () => {
+    openPanelForRow()
+  },
   { immediate: true },
 )
 
+watch(resolvedUnitKerjaId, (id) => {
+  if (pickedUnitKerjaId.value == null && id != null) pickedUnitKerjaId.value = id
+})
+
+function statusLabelForConfirm(status: PkUsulanStatus | null): string {
+  if (!status) return 'belum ada'
+  return levelPkStatusLabel(status)
+}
+
+async function resolveProgramDeletePayload(tahun: number): Promise<{
+  indikatorProgramId: number
+  unitKerjaId: number
+  pkUsulanId?: number
+} | null> {
+  const ind = indikatorId.value
+  const uk = unitKerjaId.value
+  if (ind == null || uk == null) return null
+  let rows = await apiListProgramPk({ tahun, unitKerjaId: uk })
+  let hit = rows.find((r) => Number(r.indikatorProgramId ?? r.indikatorId ?? 0) === ind)
+  if (!hit) {
+    rows = await apiListProgramPk({ tahun })
+    hit = rows.find((r) => Number(r.indikatorProgramId ?? r.indikatorId ?? 0) === ind)
+  }
+  if (hit) {
+    const dbUk = Number(hit.unitKerjaId ?? uk)
+    const dbInd = Number(hit.indikatorProgramId ?? hit.indikatorId ?? ind)
+    const pkId = Number(hit.pkUsulanId ?? hit.id ?? 0)
+    return {
+      indikatorProgramId: dbInd,
+      unitKerjaId: dbUk,
+      ...(pkId > 0 ? { pkUsulanId: pkId } : {}),
+    }
+  }
+  return { indikatorProgramId: ind, unitKerjaId: uk }
+}
+
+function clearLocalPkCache(tahun: number) {
+  removeLevelPkUsulan(props.level, storeRecordId.value, tahun)
+  if (storeRecordId.value !== props.row.recordId) {
+    removeLevelPkUsulan(props.level, props.row.recordId, tahun)
+  }
+}
+
 async function save() {
-  if (!canPersist.value || indikatorId.value == null || unitKerjaId.value == null || skId.value == null) {
-    toast.error('Data tidak lengkap', 'Indikator, unit, atau SK tidak valid.')
+  if (!canPersist.value || indikatorId.value == null || unitKerjaId.value == null || sasaranParentId.value == null) {
+    toast.error(
+      'Data tidak lengkap',
+      'Indikator, unit kerja, atau sasaran induk tidak valid. Muat ulang halaman jika unit tidak dikenali.',
+    )
     return
   }
+  const prior = effectiveStatus.value
+  if (prior && prior !== 'empty') {
+    const ok = await confirm.ask({
+      eyebrow: 'Perhatian',
+      title: 'Ganti usulan yang sudah ada?',
+      message: `Unit ini sudah punya usulan PK (status: ${statusLabelForConfirm(prior)}). Perubahan akan tampil sama di layar unit dan antrian verifikator.`,
+      hint: 'Hak utama pengusul tetap di unit. Super Admin hanya membantu jika unit berkendala.',
+      confirmText: 'Ya, simpan perubahan',
+      variant: 'primary',
+    })
+    if (!ok) return
+  }
+  const targetUsulanNum = parseOptionalNumber(form.value.targetUsulan)
+  if (
+    (form.value.status === 'proposed' || form.value.status === 'approved') &&
+    targetUsulanNum == null
+  ) {
+    toast.error('Validasi', 'Isi kolom Usulan PK (angka) sebelum status Diusulkan/Disetujui.')
+    return
+  }
+  if (form.value.status === 'approved' && !hasUsulan.value) {
+    const ok = await confirm.ask({
+      eyebrow: 'Alur verifikasi',
+      title: 'Setujui tanpa verifikator?',
+      message:
+        'Status «Disetujui» melewati tahap verifikator. Untuk alur normal, pilih «Diusulkan» agar verifikator yang memutuskan.',
+      hint: 'Pilih Batal lalu ubah status ke Diusulkan jika ingin antrian verifikator.',
+      confirmText: 'Tetap simpan Disetujui',
+      variant: 'primary',
+    })
+    if (!ok) return
+  }
   acting.value = true
+  const draftForm = { ...form.value }
   try {
     const y = Number(props.tahun)
-    const row = await apiAdminSaveKegiatanPk({
-      indikatorKinerjaId: indikatorId.value,
-      skId: skId.value,
-      unitKerjaId: unitKerjaId.value,
-      tahun: y,
-      baselineNilai: form.value.baseline === '' ? null : Number(form.value.baseline),
-      targetUsulan: form.value.targetUsulan === '' ? null : Number(form.value.targetUsulan),
-      targetDisetujui:
-        form.value.targetDisetujui === '' ? null : Number(form.value.targetDisetujui),
+    const payload = {
+      baselineNilai: parseOptionalNumber(form.value.baseline),
+      targetUsulan: parseOptionalNumber(form.value.targetUsulan),
+      targetDisetujui: parseOptionalNumber(form.value.targetDisetujui),
       linkReferensi: form.value.linkReferensi.trim(),
       status: form.value.status,
+    }
+    if (props.level === 'program') {
+      const row = await apiAdminSaveProgramPk({
+        indikatorProgramId: indikatorId.value,
+        ...(sasaranParentId.value != null ? { spId: sasaranParentId.value } : {}),
+        unitKerjaId: unitKerjaId.value,
+        tahun: y,
+        ...payload,
+      })
+      const mapped = mapProgramApiRowToLevelRecord(row)
+      saveLevelPkUsulan(mapped)
+      historyRefresh.value++
+      toast.success('Tersimpan', hasUsulan.value ? 'Usulan diperbarui.' : 'Usulan ditambahkan atas nama unit.')
+      emit('saved', { level: 'program', apiRow: row })
+      applyFormFromApiRow(row)
+      return
+    }
+    const row = await apiAdminSaveKegiatanPk({
+      indikatorKinerjaId: indikatorId.value,
+      ...(sasaranParentId.value != null ? { skId: sasaranParentId.value } : {}),
+      unitKerjaId: unitKerjaId.value,
+      tahun: y,
+      ...payload,
     })
-    saveLevelPkUsulan(mapApiRowToLevelRecord(row))
+    saveLevelPkUsulan(mapKegiatanApiRowToLevelRecord(row))
     historyRefresh.value++
-    toast.success('Tersimpan', hasUsulan.value ? 'Usulan diperbarui.' : 'Usulan ditambahkan.')
-    emit('saved')
+    toast.success('Tersimpan', hasUsulan.value ? 'Usulan diperbarui.' : 'Usulan ditambahkan atas nama unit.')
+    emit('saved', { level: 'kegiatan', apiRow: row })
+    applyFormFromApiRow(row)
   } catch (e) {
-    toast.error('Gagal simpan', kegiatanPkApiMessage(e))
+    form.value = draftForm
+    const msg = props.level === 'program' ? programPkApiMessage(e) : kegiatanPkApiMessage(e)
+    toast.error('Gagal simpan', msg)
   } finally {
     acting.value = false
   }
 }
 
 async function remove() {
-  if (indikatorId.value == null || unitKerjaId.value == null) return
-  if (!window.confirm('Hapus usulan PK ini dari database?')) return
+  if (unitKerjaId.value == null) return
+  const ok = await confirm.ask({
+    eyebrow: 'Hapus data',
+    title: 'Hapus usulan Target PK?',
+    message: `${props.row.indikatorKode} · ${props.row.indikatorLabel}`,
+    hint: `${levelLabel.value} · ${props.row.unitLabel} · tahun ${props.tahun}. Usulan dihapus dari database; unit bisa mengisi ulang jika input dibuka.`,
+    confirmText: 'Ya, hapus usulan',
+    variant: 'danger',
+  })
+  if (!ok) return
   acting.value = true
   try {
-    await apiDeleteKegiatanPk({
-      indikatorKinerjaId: indikatorId.value,
-      unitKerjaId: unitKerjaId.value,
-      tahun: Number(props.tahun),
-    })
-    removeLevelPkUsulan('kegiatan', props.row.recordId, Number(props.tahun))
+    const y = Number(props.tahun)
+    if (props.level === 'program') {
+      if (indikatorId.value == null) {
+        toast.error('Gagal hapus', 'ID indikator tidak dikenali.')
+        return
+      }
+      const del = await resolveProgramDeletePayload(y)
+      if (!del) {
+        toast.error('Gagal hapus', 'Data indikator / unit tidak valid.')
+        return
+      }
+      const existsInDb = (await apiListProgramPk({ tahun: y })).some(
+        (r) =>
+          Number(r.indikatorProgramId ?? r.indikatorId ?? 0) === del.indikatorProgramId &&
+          Number(r.unitKerjaId ?? 0) === del.unitKerjaId,
+      )
+      if (!existsInDb) {
+        clearLocalPkCache(y)
+        historyRefresh.value++
+        toast.info(
+          'Dibersihkan',
+          'Tidak ada usulan di database untuk indikator ini — status lokal (cache) yang tadi tampil sudah dihapus.',
+        )
+        emit('deleted')
+        emit('close')
+        return
+      }
+      await apiDeleteProgramPk({
+        indikatorProgramId: del.indikatorProgramId,
+        unitKerjaId: del.unitKerjaId,
+        tahun: y,
+      })
+    } else {
+      if (indikatorId.value == null && (pkUsulanId.value == null || pkUsulanId.value <= 0)) {
+        toast.error('Gagal hapus', 'ID indikator tidak dikenali.')
+        return
+      }
+      await apiDeleteKegiatanPk({
+        ...(indikatorId.value != null ? { indikatorKinerjaId: indikatorId.value } : {}),
+        ...(indikatorId.value == null && pkUsulanId.value != null
+          ? { pkUsulanId: pkUsulanId.value }
+          : {}),
+        unitKerjaId: unitKerjaId.value,
+        tahun: y,
+      })
+    }
+    clearLocalPkCache(y)
     historyRefresh.value++
     toast.success('Dihapus', 'Usulan PK dihapus.')
     emit('deleted')
     emit('close')
   } catch (e) {
-    toast.error('Gagal hapus', kegiatanPkApiMessage(e))
+    const msg = props.level === 'program' ? programPkApiMessage(e) : kegiatanPkApiMessage(e)
+    toast.error('Gagal hapus', msg)
   } finally {
     acting.value = false
   }
@@ -282,6 +656,24 @@ async function remove() {
   font-size: 0.6875rem;
   color: #64748b;
   line-height: 1.4;
+}
+.sa-hint--add {
+  color: #1e40af;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.375rem;
+  padding: 0.35rem 0.5rem;
+}
+.sa-hint--warn {
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 0.375rem;
+  padding: 0.35rem 0.5rem;
+}
+.sa-hint--status {
+  margin-top: 0.15rem;
+  font-size: 0.625rem;
 }
 .sa-readonly {
   margin-bottom: 0.35rem;
