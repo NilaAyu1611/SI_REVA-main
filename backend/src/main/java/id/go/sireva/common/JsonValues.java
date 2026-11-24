@@ -17,6 +17,9 @@ public final class JsonValues {
 
     
     public static String firstText(JsonNode body, String... keys) {
+        if (body == null) {
+            return null;
+        }
         boolean sawEmpty = false;
         for (String key : keys) {
             JsonNode node = body.get(key);
