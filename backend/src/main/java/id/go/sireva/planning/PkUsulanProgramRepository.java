@@ -301,7 +301,6 @@ public class PkUsulanProgramRepository {
                 """
                         DELETE FROM sireva.pk_usulan_indikator_program
                         WHERE id = ? AND unit_kerja_id = ? AND tahun = ?
-                          AND indikator_program_id IS NULL
                         """,
                 pkUsulanId,
                 unitKerjaId,
