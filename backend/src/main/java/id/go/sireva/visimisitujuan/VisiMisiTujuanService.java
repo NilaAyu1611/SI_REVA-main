@@ -29,6 +29,10 @@ public class VisiMisiTujuanService {
         if (request.visiText() == null || request.visiText().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "visiText wajib diisi.");
         }
+        if (request.id() == null && request.periodeId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "periodeId wajib — pilih periode Renstra di header sebelum menambah visi.");
+        }
         VisiRequest normalized = normalizeVisiRequest(request);
         return visiRepository.save(normalized);
     }
@@ -85,23 +89,31 @@ public class VisiMisiTujuanService {
     }
 
     private VisiRequest normalizeVisiRequest(VisiRequest request) {
+        Integer periodeId = request.periodeId();
+        if (request.id() != null && periodeId == null) {
+            periodeId = visiRepository.find(request.id()).stream()
+                    .findFirst()
+                    .map(Visi::periodeId)
+                    .orElse(null);
+        }
         int fallback = request.id() == null
-                ? visiRepository.countAll() + 1
-                : visiRepository.sequenceForVisiId(request.id().intValue());
-        String kode = request.kode();
-        if (VisiMisiTujuanCodeHelper.isBlank(kode)) {
-            if (request.id() == null) {
-                kode = VisiMisiTujuanCodeHelper.visiCode(fallback);
-            } else {
-                kode = visiRepository.find(request.id()).stream()
+                ? visiRepository.nextVisiSequenceForPeriode(periodeId)
+                : visiRepository.sequenceForVisiInPeriode(request.id(), periodeId);
+        final String kode;
+        if (request.id() == null) {
+            kode = RenstraKodeStandar.normalizeVisi(null, fallback);
+        } else {
+            String existing = request.kode();
+            if (VisiMisiTujuanCodeHelper.isBlank(existing)) {
+                existing = visiRepository.find(request.id()).stream()
                         .findFirst()
                         .map(Visi::kode)
                         .filter(k -> !VisiMisiTujuanCodeHelper.isBlank(k))
                         .orElse(VisiMisiTujuanCodeHelper.visiCode(fallback));
             }
+            kode = RenstraKodeStandar.normalizeVisi(existing, fallback);
         }
-        kode = RenstraKodeStandar.normalizeVisi(kode, fallback);
-        return new VisiRequest(request.id(), request.periodeId(), request.visiText().trim(), kode);
+        return new VisiRequest(request.id(), periodeId, request.visiText().trim(), kode);
     }
 
     private MisiRequest normalizeMisiRequest(MisiRequest request) {
@@ -132,20 +144,27 @@ public class VisiMisiTujuanService {
     }
 
     private int resolveVisiSequence(int visiId) {
-        var parsed = visiRepository.find((long) visiId).stream()
+        return visiRepository.find((long) visiId).stream()
                 .findFirst()
-                .map(Visi::kode)
-                .flatMap(kode -> {
-                    var sequence = VisiMisiTujuanCodeHelper.parseVisiSequence(kode);
-                    return sequence.isPresent() ? java.util.Optional.of(sequence.getAsInt()) : java.util.Optional.empty();
-                });
-        return parsed.orElseGet(() -> visiRepository.sequenceForVisiId(visiId));
+                .map(v -> {
+                    var sequence = VisiMisiTujuanCodeHelper.parseVisiSequence(v.kode());
+                    if (sequence.isPresent()) {
+                        return sequence.getAsInt();
+                    }
+                    return visiRepository.sequenceForVisiInPeriode(v.id(), v.periodeId());
+                })
+                .orElse(1);
     }
 
     private TujuanRequest normalizeTujuanRequest(TujuanRequest request) {
-        int fallback = request.id() == null
-                ? tujuanRepository.countAll() + 1
-                : tujuanRepository.sequenceForTujuanId(request.id().intValue());
+        int fallback;
+        if (request.id() == null) {
+            fallback = request.misiId() != null
+                    ? tujuanRepository.nextTujuanSequenceForMisi(request.misiId())
+                    : tujuanRepository.countAll() + 1;
+        } else {
+            fallback = tujuanRepository.sequenceForTujuanId(request.id().intValue());
+        }
         String kode = request.kode();
         if (VisiMisiTujuanCodeHelper.isBlank(kode)) {
             kode = request.id() == null
