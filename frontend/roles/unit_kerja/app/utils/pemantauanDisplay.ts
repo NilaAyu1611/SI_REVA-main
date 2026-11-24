@@ -10,18 +10,48 @@ export function parsePemantauanApiList(raw: unknown): Record<string, unknown>[] 
   return []
 }
 
-/** Ubah teks isian (koma/titik) menjadi angka; kosong → null. */
+/**
+ * Ubah teks isian pengguna menjadi angka.
+ * Menerima titik atau koma desimal (mis. 99,5 · 99.5 · 1.234,56 · 1,234.56).
+ */
 export function parsePemantauanOptionalInput(raw: string): number | null {
-  const s = String(raw ?? '').trim()
+  let s = String(raw ?? '').trim().replace(/\s/g, '')
   if (!s) return null
-  let normalized = s
-  if (s.includes(',') && s.includes('.')) {
-    normalized = s.replace(/\./g, '').replace(',', '.')
-  } else if (s.includes(',')) {
-    normalized = s.replace(',', '.')
+  const hasComma = s.includes(',')
+  const hasDot = s.includes('.')
+  if (hasComma && hasDot) {
+    const lastComma = s.lastIndexOf(',')
+    const lastDot = s.lastIndexOf('.')
+    if (lastComma > lastDot) {
+      s = s.replace(/\./g, '').replace(',', '.')
+    } else {
+      s = s.replace(/,/g, '')
+    }
+  } else if (hasComma) {
+    s = s.replace(',', '.')
   }
-  const n = Number(normalized)
+  const n = Number(s)
   return Number.isFinite(n) ? n : null
+}
+
+export const PEMANTAUAN_CAPAIAN_ISI_HINT =
+  'Isi angka capaian apa adanya, sesuai satuan indikator (contoh: 99% ditulis 99, bukan 0,99). Jangan dibagi atau dikali target PK — sistem yang menghitung persentase di kolom «Terhadap target PK».'
+
+export const PEMANTAUAN_ANGKA_DESIMAL_HINT = 'Desimal boleh pakai titik atau koma (mis. 96,5 atau 96.5).'
+
+export function pemantauanCapaianInputGuidance(options: {
+  satuan?: string
+  targetPk?: string | number | null
+}): string {
+  const bits: string[] = []
+  const satuan = String(options.satuan ?? '').trim()
+  if (satuan) bits.push(`Satuan: ${satuan}.`)
+  const tp = options.targetPk
+  if (tp != null && String(tp).trim() !== '' && String(tp) !== '—') {
+    bits.push(`Target PK ${String(tp)} — bandingkan capaian dengan angka dalam satuan yang sama.`)
+  }
+  bits.push(PEMANTAUAN_CAPAIAN_ISI_HINT, PEMANTAUAN_ANGKA_DESIMAL_HINT)
+  return bits.join(' ')
 }
 
 export function pemantauanNum(v: unknown): number {

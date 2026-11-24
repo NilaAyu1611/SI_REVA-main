@@ -1,8 +1,51 @@
-import type { KinerjaIntegrationLevel, LaporanTriwulan, PkUsulanStatus } from '@/utils/kinerjaIntegrationStore'
+import type { KinerjaIntegrationLevel, LaporanTriwulan, LevelLaporanCapaianLine } from '@/utils/kinerjaIntegrationStore'
+import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 import { formatPemantauanNum } from '@/utils/pemantauanDisplay'
-import type { PemantauanTwAccessState } from '@/utils/pemantauanTwAccessStore'
+import type { PemantauanTwAccessState } from './pemantauanTwAccessStore'
+import {
+  activeTriwulanFromCalendar,
+  isDateInPengisianWindow,
+  PEMANTAUAN_TW_ORDER,
+  twPengisianAkhirDate,
+  twPengisianMulaiDate,
+} from '@/utils/pemantauanTwCalendar'
+import { getPemantauanTwCalendarCached } from '@/utils/pemantauanTwCalendarStore'
+import { parseRencanaAksiApiList } from '@/utils/masterRencanaAksiRows'
+import { rencanaAksiLinesForIndikator } from '@/utils/rencanaAksiPaketIntegration'
+import type { RaPlanningLevel } from '@/utils/raPaketUsulanApi'
 
-export const PEMANTAUAN_TW_ORDER: LaporanTriwulan[] = ['I', 'II', 'III', 'IV']
+export { PEMANTAUAN_TW_ORDER }
+
+export function capaianAksiFromPerencanaan(
+  raw: unknown,
+  options: {
+    level: RaPlanningLevel
+    indikatorId: number
+    unitKerjaId: number
+    tahun: number
+    approved: boolean
+    saved?: LevelLaporanCapaianLine[]
+  },
+): LevelLaporanCapaianLine[] {
+  if (!options.approved || !(options.indikatorId > 0) || !(options.unitKerjaId > 0)) return []
+  const scoped = parseRencanaAksiApiList(raw).filter((row) => {
+    const unit = Number(row.unitKerjaId ?? row.unit_kerja_id ?? 0)
+    const year = row.tahun ?? row.year
+    return unit === options.unitKerjaId && Number(year) === options.tahun
+  })
+  const saved = new Map((options.saved ?? []).map((line) => [line.id, line.capaian]))
+  const seen = new Set<string>()
+  return rencanaAksiLinesForIndikator(scoped, options.indikatorId, {
+    planningLevel: options.level,
+    unitKerjaId: options.unitKerjaId,
+    tahun: options.tahun,
+  }).flatMap((line) => {
+    const id = `ra-${line.id}`
+    if (seen.has(id)) return []
+    seen.add(id)
+    return [{ id, uraian: line.uraian, capaian: saved.get(id) ?? '' }]
+  })
+}
 
 export type PemantauanTwWindowPhase = 'belum' | 'dibuka' | 'ditutup'
 
@@ -26,13 +69,28 @@ export function activeTriwulanForDate(date: Date, tahunRenstra: number): Laporan
   const calYear = date.getFullYear()
   if (tahunRenstra > calYear) return null
   if (tahunRenstra < calYear) return 'IV'
+  const calendar = getPemantauanTwCalendarCached(tahunRenstra)
+  const fromCfg = activeTriwulanFromCalendar(date, tahunRenstra, calendar)
+  if (fromCfg) return fromCfg
   return activeTriwulanForMonth(date.getMonth() + 1)
 }
 
 export function twCalendarPhase(
   tw: LaporanTriwulan,
   activeTw: LaporanTriwulan | null,
+  options?: { now?: Date; tahun?: number },
 ): PemantauanTwWindowPhase {
+  const now = options?.now ?? new Date()
+  const tahun = options?.tahun
+  if (tahun != null && Number.isFinite(tahun)) {
+    const calendar = getPemantauanTwCalendarCached(tahun)
+    const w = calendar[tw]
+    if (isDateInPengisianWindow(now, tahun, w)) return 'dibuka'
+    if (now > twPengisianAkhirDate(tahun, w)) return 'ditutup'
+    if (now < twPengisianMulaiDate(tahun, w)) return 'belum'
+    return 'ditutup'
+  }
+
   if (!activeTw) return 'belum'
   const ti = PEMANTAUAN_TW_ORDER.indexOf(tw)
   const ai = PEMANTAUAN_TW_ORDER.indexOf(activeTw)
@@ -51,7 +109,7 @@ export function resolvePemantauanTwUnitAccess(options: {
 }): PemantauanTwUnitAccess {
   const now = options.now ?? new Date()
   const activeTw = activeTriwulanForDate(now, options.tahun)
-  let phase = twCalendarPhase(options.tw, activeTw)
+  let phase = twCalendarPhase(options.tw, activeTw, { now, tahun: options.tahun })
 
   if (options.access.twPaksaKunci[options.tw]) {
     return {
@@ -108,7 +166,7 @@ export const PEMANTAUAN_TW_LABEL: Record<LaporanTriwulan, string> = {
   I: 'Triwulan I',
   II: 'Triwulan II',
   III: 'Triwulan III',
-  IV: 'Triwulan IV (laporan tahunan)',
+  IV: 'Triwulan IV',
 }
 
 export function pemantauanLaporanStatusLabel(status: PkUsulanStatus | null | undefined): string {
