@@ -1,3 +1,11 @@
 package id.go.sireva.visimisitujuan;
 
-public record VisiRequest(Long id, Integer periodeId, String visiText, String kode) {}
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+public record VisiRequest(
+        @JsonProperty("id") Long id,
+        @JsonProperty("periodeId") @JsonAlias("periode_id") Integer periodeId,
+        @JsonProperty("visiText") @JsonAlias("visi_text") String visiText,
+        @JsonProperty("kode") String kode) {
+}
