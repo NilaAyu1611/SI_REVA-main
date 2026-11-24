@@ -55,6 +55,6 @@ export const VERIFIKATOR_PERENCANAAN_LEVEL: Record<
     fetchPath: '/api/sasaran-kegiatan',
     unitPlanningPath: SIDEBAR_MENU_ROUTES.perencanaanRencanaAksi,
     integrationNote:
-      'Data indikator dan target PK dari usulan kegiatan. Aktivitas dari Perencanaan → Rencana aksi. Setuju/tolak tersimpan di integrasi aplikasi.',
+      'Indikator SS/SP/SK dengan PK disetujui. Aktivitas dari API rencana aksi; status ajuan paket dari database (`/api/perencanaan/rencana-aksi/paket-usulan`).',
   },
 }

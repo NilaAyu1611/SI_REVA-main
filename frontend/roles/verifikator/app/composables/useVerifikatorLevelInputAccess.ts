@@ -11,45 +11,53 @@ import {
 } from '@/utils/verifikatorInputAccessKeys'
 import { useKinerjaIntegrationSync } from '~/composables/useKinerjaIntegrationSync'
 
-export const VERIFIKATOR_LEVEL_INPUT_ACCESS_API =
-  '/api/perencanaan/kegiatan/pk-usulan/input-access' as string | null
+export const VERIFIKATOR_LEVEL_INPUT_ACCESS_API = '/api/planning-input-access' as string | null
 
-/**
- * Hierarki kunci input: global (eselon I) → unit → indikator.
- * `rowOpen` menyimpan override `false`/`true` untuk kunci unit-id / unit: / ik: / row:.
- */
+export const PLANNING_INPUT_ACCESS_API = '/api/planning-input-access'
+
+function usesRemoteInputAccess(scope: string): boolean {
+  return /^(kegiatan|program|strategis|laporan|rencana-aksi)-/.test(scope)
+}
+
 export function useVerifikatorLevelInputAccess(scopeKey: Ref<string>) {
   const globalInputOpen = ref(true)
   const rowInputOpen = ref<Record<string, boolean>>({})
 
   async function loadFromStore() {
     const key = scopeKey.value
-    if (VERIFIKATOR_LEVEL_INPUT_ACCESS_API && key.startsWith('kegiatan-')) {
+    if (usesRemoteInputAccess(key)) {
       try {
         const remote = await $fetch<{
           globalOpen?: boolean
           rowOpen?: Record<string, boolean> | string
-        }>(VERIFIKATOR_LEVEL_INPUT_ACCESS_API, { query: { scope: key } })
+        }>(PLANNING_INPUT_ACCESS_API, { query: { scope: key } })
         globalInputOpen.value = remote.globalOpen !== false
         const ro = remote.rowOpen
         if (typeof ro === 'string') {
-          try {
-            rowInputOpen.value = JSON.parse(ro) as Record<string, boolean>
-          } catch {
-            rowInputOpen.value = {}
+          const parsed: unknown = JSON.parse(ro)
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error('Data akses input dari server tidak valid.')
           }
+          const entries = Object.entries(parsed)
+          if (entries.some(([, value]) => typeof value !== 'boolean')) {
+            throw new Error('Data akses input dari server tidak valid.')
+          }
+          rowInputOpen.value = Object.fromEntries(entries.map(([name, value]) => [name, value === true]))
         } else if (ro && typeof ro === 'object') {
           rowInputOpen.value = { ...ro }
         } else {
           rowInputOpen.value = {}
         }
-        saveVerifikatorInputAccess(key, {
-          globalOpen: globalInputOpen.value,
-          rowOpen: rowInputOpen.value,
-        })
+        const cached = getVerifikatorInputAccess(key)
+        if (cached.globalOpen !== globalInputOpen.value || JSON.stringify(cached.rowOpen) !== JSON.stringify(rowInputOpen.value)) {
+          saveVerifikatorInputAccess(key, {
+            globalOpen: globalInputOpen.value,
+            rowOpen: rowInputOpen.value,
+          })
+        }
         return
-      } catch {
-        /* fallback cache lokal */
+      } catch (error) {
+        console.error('[planning-input-access] Gagal memuat akses dari server; menggunakan cache lokal.', error)
       }
     }
     const st = getVerifikatorInputAccess(key)
@@ -65,11 +73,10 @@ export function useVerifikatorLevelInputAccess(scopeKey: Ref<string>) {
   }
 
   async function pushRemoteIfKegiatan() {
-    if (!VERIFIKATOR_LEVEL_INPUT_ACCESS_API) return
     const key = scopeKey.value
-    if (!key.startsWith('kegiatan-')) return
+    if (!usesRemoteInputAccess(key)) return
     try {
-      await $fetch(VERIFIKATOR_LEVEL_INPUT_ACCESS_API, {
+      await $fetch(PLANNING_INPUT_ACCESS_API, {
         method: 'PUT',
         body: {
           scopeKey: key,
@@ -77,8 +84,9 @@ export function useVerifikatorLevelInputAccess(scopeKey: Ref<string>) {
           rowOpen: rowInputOpen.value,
         },
       })
-    } catch {
-      /* cache lokal sudah tersimpan */
+    } catch (error) {
+      if (key.startsWith('rencana-aksi-')) throw error
+      console.error('[planning-input-access] Gagal menyimpan akses ke server.', error)
     }
   }
 
@@ -90,7 +98,6 @@ export function useVerifikatorLevelInputAccess(scopeKey: Ref<string>) {
     void loadFromStore()
   })
 
-  /** Kunci global (semua unit & indikator pada scope/tahun/level). */
   const allRowsOpen = computed(() => globalInputOpen.value)
 
   function normalizeUnitKey(unitKey: string): string {
@@ -102,7 +109,7 @@ export function useVerifikatorLevelInputAccess(scopeKey: Ref<string>) {
   function isUnitInputOpen(unitKey: string): boolean {
     if (!globalInputOpen.value) return false
     const k = normalizeUnitKey(unitKey)
-    if (k in rowInputOpen.value) return rowInputOpen.value[k]
+    if (k in rowInputOpen.value) return rowInputOpen.value[k] === true
     return true
   }
 
@@ -116,7 +123,7 @@ export function useVerifikatorLevelInputAccess(scopeKey: Ref<string>) {
     const uk = unitInputAccessKey(unitKerjaId, unitLabel)
     if (uk in rowInputOpen.value && rowInputOpen.value[uk] === false) return false
     const ik = indicatorInputAccessKey(recordId, rowKey)
-    if (ik in rowInputOpen.value) return rowInputOpen.value[ik]
+    if (ik in rowInputOpen.value) return rowInputOpen.value[ik] === true
     const legacy = rowKey in rowInputOpen.value ? rowInputOpen.value[rowKey] : undefined
     if (legacy !== undefined) return legacy
     return true
@@ -139,8 +146,8 @@ export function useVerifikatorLevelInputAccess(scopeKey: Ref<string>) {
     }
     if (!globalInputOpen.value) return false
     const ik = indicatorInputAccessKey('', rowKey)
-    if (ik in rowInputOpen.value) return rowInputOpen.value[ik]
-    if (rowKey in rowInputOpen.value) return rowInputOpen.value[rowKey]
+    if (ik in rowInputOpen.value) return rowInputOpen.value[ik] === true
+    if (rowKey in rowInputOpen.value) return rowInputOpen.value[rowKey] === true
     return true
   }
 
@@ -155,7 +162,18 @@ export function useVerifikatorLevelInputAccess(scopeKey: Ref<string>) {
       if (!(await confirmVerifikatorInputToggle(open, 'unit', label))) return false
     }
     const k = normalizeUnitKey(unitKey)
+    const previous = rowInputOpen.value
     rowInputOpen.value = { ...rowInputOpen.value, [k]: open }
+    if (scopeKey.value.startsWith('rencana-aksi-')) {
+      try {
+        await pushRemoteIfKegiatan()
+      } catch (error) {
+        rowInputOpen.value = previous
+        throw error
+      }
+      persistStore()
+      return true
+    }
     persistStore()
     void pushRemoteIfKegiatan()
     return true
@@ -171,7 +189,18 @@ export function useVerifikatorLevelInputAccess(scopeKey: Ref<string>) {
       if (!(await confirmVerifikatorInputToggle(open, 'indikator', options?.indikatorLabel))) return false
     }
     const ik = indicatorInputAccessKey(recordId, rowKey)
+    const previous = rowInputOpen.value
     rowInputOpen.value = { ...rowInputOpen.value, [ik]: open }
+    if (scopeKey.value.startsWith('rencana-aksi-')) {
+      try {
+        await pushRemoteIfKegiatan()
+      } catch (error) {
+        rowInputOpen.value = previous
+        throw error
+      }
+      persistStore()
+      return true
+    }
     persistStore()
     void pushRemoteIfKegiatan()
     return true
@@ -182,22 +211,43 @@ export function useVerifikatorLevelInputAccess(scopeKey: Ref<string>) {
     return true
   }
 
-  function closeAllUnitInput() {
+  async function closeAllUnitInput() {
     globalInputOpen.value = false
+    if (scopeKey.value.startsWith('rencana-aksi-')) {
+      await pushRemoteIfKegiatan()
+      persistStore()
+      return
+    }
     persistStore()
     void pushRemoteIfKegiatan()
   }
 
-  function openAllUnitInput() {
+  async function openAllUnitInput() {
     globalInputOpen.value = true
     rowInputOpen.value = {}
+    if (scopeKey.value.startsWith('rencana-aksi-')) {
+      await pushRemoteIfKegiatan()
+      persistStore()
+      return
+    }
     persistStore()
     void pushRemoteIfKegiatan()
   }
 
   async function persistGlobalAccess(open: boolean, options?: { confirm?: boolean }) {
     if (options?.confirm !== false && !(await confirmVerifikatorInputToggle(open, 'global'))) return false
+    const previous = globalInputOpen.value
     globalInputOpen.value = open
+    if (scopeKey.value.startsWith('rencana-aksi-')) {
+      try {
+        await pushRemoteIfKegiatan()
+      } catch (error) {
+        globalInputOpen.value = previous
+        throw error
+      }
+      persistStore()
+      return true
+    }
     persistStore()
     await pushRemoteIfKegiatan()
     return true
