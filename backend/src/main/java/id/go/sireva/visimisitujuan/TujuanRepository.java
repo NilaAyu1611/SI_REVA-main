@@ -32,6 +32,19 @@ public class TujuanRepository {
         return count == null ? 0 : count;
     }
 
+    public int nextTujuanSequenceForMisi(int misiId) {
+        List<String> kodes = jdbcTemplate.queryForList(
+                "SELECT kode FROM sireva.tujuan WHERE misi_id = ?", String.class, misiId);
+        int max = 0;
+        for (String kode : kodes) {
+            var seq = id.go.sireva.common.RenstraKodeStandar.parseTujuanSequence(kode);
+            if (seq.isPresent()) {
+                max = Math.max(max, seq.getAsInt());
+            }
+        }
+        return max > 0 ? max + 1 : Math.max(1, kodes.size() + 1);
+    }
+
     public int sequenceForTujuanId(long tujuanId) {
         List<Long> ids = jdbcTemplate.queryForList("SELECT id FROM sireva.tujuan ORDER BY id", Long.class);
         for (int i = 0; i < ids.size(); i++) {
