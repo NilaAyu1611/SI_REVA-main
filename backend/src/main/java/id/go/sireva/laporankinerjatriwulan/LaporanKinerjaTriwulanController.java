@@ -1,10 +1,12 @@
 package id.go.sireva.laporankinerjatriwulan;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -47,5 +49,30 @@ public class LaporanKinerjaTriwulanController {
             reportId = Long.valueOf(body.get("id").toString());
         }
         return ResponseEntity.ok(service.delete(reportId));
+    }
+
+    @PostMapping("/sync")
+    public ResponseEntity<Map<String, Object>> syncLevelLaporan(
+            @RequestBody List<LaporanKinerjaTriwulan.LevelLaporanSync> levelLaporans) {
+        return ResponseEntity.ok(service.syncLevelLaporan(levelLaporans));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Map<String, Object>> updateLaporanDetail(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> updateData) {
+        return ResponseEntity.ok(service.updateWithAudit(id, updateData));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Map<String, Object>> deleteLaporanDetail(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, Object> deleteData) {
+        return ResponseEntity.ok(service.deleteWithAudit(id, deleteData));
+    }
+
+    @GetMapping("/{id}/history")
+    public ResponseEntity<List<Map<String, Object>>> getLaporanHistory(@PathVariable Long id) {
+        return ResponseEntity.ok(service.getAuditTrail(id));
     }
 }
