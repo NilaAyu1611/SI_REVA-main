@@ -1,5 +1,8 @@
 <template>
-  <div v-if="useUnitCardPlanning" class="w-full min-w-0 max-w-full pb-10">
+  <div v-if="useSuperAdminVerifikatorPlanning" class="w-full min-w-0 max-w-full pb-12 px-1">
+    <SuperAdminPerencanaanWorkbench level="program" />
+  </div>
+  <div v-else-if="useUnitCardPlanning" class="w-full min-w-0 max-w-full pb-10">
     <UnitPerencanaanProgramWorkbench />
   </div>
   <div v-else class="space-y-8 pb-10">
@@ -236,7 +239,11 @@ import {
 } from "@tabler/icons-vue";
 import KinerjaModuleNav from "@/components/kinerja/KinerjaModuleNav.vue";
 import UnitPerencanaanProgramWorkbench from "@/components/unit/UnitPerencanaanProgramWorkbench.vue";
+import SuperAdminPerencanaanWorkbench from "@/components/superadmin/SuperAdminPerencanaanWorkbench.vue";
+import { useSuperAdminVerifikatorPlanningUi } from "~/composables/useSuperAdminVerifikatorPlanningUi";
 import { resolveRoleSlug } from "@/utils/roles";
+
+const useSuperAdminVerifikatorPlanning = useSuperAdminVerifikatorPlanningUi();
 import FilterDropdown from "@/components/FilterDropdown.vue";
 import UiTable from "@/components/UI/Table.vue";
 import { useAuthUser } from "~/composables/useAuthUser";

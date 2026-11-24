@@ -1,5 +1,8 @@
 <template>
-  <div v-if="useUnitCardPlanning" class="w-full min-w-0 max-w-full pb-10">
+  <div v-if="useSuperAdminVerifikatorPlanning" class="w-full min-w-0 max-w-full pb-12">
+    <SuperAdminPerencanaanWorkbench level="strategis" />
+  </div>
+  <div v-else-if="useUnitCardPlanning" class="w-full min-w-0 max-w-full pb-10">
     <UnitPerencanaanStrategisWorkbench />
   </div>
   <div v-else class="plan-ss-page w-full min-w-0 max-w-full space-y-5 pb-12">
@@ -322,9 +325,12 @@
 
 <script setup lang="ts">
 import UnitPerencanaanStrategisWorkbench from '@/components/unit/UnitPerencanaanStrategisWorkbench.vue'
+import SuperAdminPerencanaanWorkbench from '@/components/superadmin/SuperAdminPerencanaanWorkbench.vue'
+import { useSuperAdminVerifikatorPlanningUi } from '~/composables/useSuperAdminVerifikatorPlanningUi'
 import { useAuthUser } from '~/composables/useAuthUser'
 import { resolveRoleSlug } from '@/utils/roles'
 
+const useSuperAdminVerifikatorPlanning = useSuperAdminVerifikatorPlanningUi()
 const { authUser } = useAuthUser()
 const useUnitCardPlanning = computed(() => {
   const slug = resolveRoleSlug(authUser.value)
