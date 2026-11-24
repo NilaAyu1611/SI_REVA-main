@@ -12,6 +12,7 @@ import type {
   VerifikatorPreviewUnitGroup,
   VerifikatorPreviewUnitRow,
 } from '@/utils/verifikatorLevelPreviewRows'
+import { pkUsulanApiMatchKey } from '@/utils/kinerjaPkRecordId'
 import { unitInputAccessKey } from '@/utils/verifikatorInputAccessKeys'
 
 function positivePkId(raw: unknown): number | null {
@@ -63,10 +64,14 @@ export function overlayKegiatanPkFromApi(
   if (!Number.isFinite(y) || !apiRows.length) return groups
 
   const byKey = new Map<string, KegiatanPkUsulanApiRow>()
+  const byIndUk = new Map<string, KegiatanPkUsulanApiRow>()
   for (const r of apiRows) {
     if (Number(r.tahun) !== y) continue
     const key = recordKeyForApiRow(r)
     if (key) byKey.set(key, r)
+    const ind = Number(r.indikatorKinerjaId ?? r.indikatorId ?? 0)
+    const uk = Number(r.unitKerjaId ?? 0)
+    if (ind > 0 && uk > 0) byIndUk.set(pkUsulanApiMatchKey(ind, uk), r)
   }
 
   const pendingBySk = new Map<number, { pkUsulanId: number }[]>()
@@ -86,7 +91,13 @@ export function overlayKegiatanPkFromApi(
   return groups.map((g) => ({
     ...g,
     rows: g.rows.map((row) => {
+      if (row.planningLevel && row.planningLevel !== 'kegiatan') return row
+      const ind = Number(
+        row.indikatorKinerjaId ?? (typeof row.recordId === 'number' ? row.recordId : Number(row.recordId)),
+      )
+      const uk = row.unitKerjaId ?? 0
       const api =
+        (ind > 0 && uk > 0 ? byIndUk.get(pkUsulanApiMatchKey(ind, uk)) : undefined) ??
         byKey.get(String(row.recordId)) ??
         (row.indikatorKinerjaId != null && row.indikatorKinerjaId > 0
           ? byKey.get(String(row.indikatorKinerjaId))
@@ -95,6 +106,7 @@ export function overlayKegiatanPkFromApi(
           ? byKey.get(`pk-${row.pkUsulanId}`)
           : undefined)
       if (!api) return row
+      if (uk > 0 && Number(api.unitKerjaId ?? 0) > 0 && uk !== Number(api.unitKerjaId)) return row
       const status = (api.status ?? 'draft') as PkUsulanStatus
       const st = statusFields(status, api.targetUsulan, api.targetDisetujui)
       const link = linkFields(String(api.linkReferensi ?? '').trim())

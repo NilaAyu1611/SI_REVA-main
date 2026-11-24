@@ -18,11 +18,20 @@ import {
 import {
   displaySkIndikatorKode,
   displaySpIndikatorKode,
+  displaySsIndikatorKode,
   parseIkspSequenceFromDbKode,
   parseIkskSequenceFromDbKode,
 } from '@/utils/renstraIndikatorKode'
+import { getLevelPkUsulan } from '@/utils/kinerjaIntegrationStore'
+import type { KegiatanPkUsulanApiRow } from '@/utils/kegiatanPkUsulanApi'
+import type { ProgramPkUsulanApiRow } from '@/utils/programPkUsulanApi'
+import { pkUsulanApiMatchKey, pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
+import { normalizeFlatSasaranList, resolveFlatRowIds } from '@/utils/sasaranStrategisApi'
+import { resolveStrategisPkUsulanFromStore } from '@/utils/strategisPkUsulanApi'
+import { resolveProgramPkUsulanFromStore } from '@/utils/programPkUsulanApi'
 import { resolveSasaranKodeFromRow } from '@/utils/renstraLanOfficial'
 import { unitInputAccessKey } from '@/utils/verifikatorInputAccessKeys'
+import { masterRenstraTargetDisplay } from '@/utils/kinerjaMasterBridge'
 
 export type VerifikatorPreviewUnitRow = {
   rowKey: string
@@ -55,6 +64,8 @@ export type VerifikatorPreviewUnitRow = {
   pkApproved?: boolean
   /** Judul aktivitas RA (setelah unit isi / ajukan paket). */
   raActivityLabels?: string[]
+  /** Level induk: strategis | program | kegiatan (paket RA API). */
+  planningLevel?: 'strategis' | 'program' | 'kegiatan'
 }
 
 export type VerifikatorPreviewUnitGroup = {
@@ -62,6 +73,10 @@ export type VerifikatorPreviewUnitGroup = {
   unitLabel: string
   rows: VerifikatorPreviewUnitRow[]
 }
+
+export type RaPreviewPlanningLevel = 'strategis' | 'program' | 'kegiatan'
+
+export { resolveRaPlanningLevelFromPreviewRow } from '@/utils/raPlanningLevel'
 
 /** @deprecated use VerifikatorPreviewUnitGroup */
 export type VerifikatorPreviewRow = VerifikatorPreviewUnitRow & {
@@ -78,8 +93,6 @@ export type VerifikatorPreviewGroup = {
   rows: VerifikatorPreviewRow[]
 }
 
-const RENSTRA_YEARS = ['2025', '2026', '2027', '2028', '2029'] as const
-
 function unwrapList(raw: unknown): Record<string, unknown>[] {
   if (Array.isArray(raw)) return raw as Record<string, unknown>[]
   if (raw && typeof raw === 'object' && Array.isArray((raw as { data?: unknown }).data)) {
@@ -88,20 +101,29 @@ function unwrapList(raw: unknown): Record<string, unknown>[] {
   return []
 }
 
-function targetForYear(row: Record<string, unknown>, year: string): string {
-  const idx = RENSTRA_YEARS.indexOf(year as (typeof RENSTRA_YEARS)[number])
-  const key = idx >= 0 ? `target_${idx + 1}` : 'target_1'
-  const v = row[key] ?? row.target ?? row.targetValue
-  if (v == null || v === '') return '—'
-  return String(v)
-}
-
 function unitFromRow(row: Record<string, unknown>): string {
   const names = row.unitKerjaNames
   if (Array.isArray(names) && names.length) return names.map(String).join(', ')
   return String(
     row.unit_kerja ?? row.unitKerjaNama ?? row.pengampu ?? row.programUnitKerja ?? '—',
   ).trim()
+}
+
+function unitSlicesFromRow(
+  row: Record<string, unknown>,
+): { label: string; unitKerjaId: number | null }[] {
+  const names = row.unitKerjaNames
+  const ukRaw = row.unitKerjaId ?? row.unit_kerja_id
+  const rowUkId =
+    ukRaw != null && Number.isFinite(Number(ukRaw)) && Number(ukRaw) > 0 ? Number(ukRaw) : null
+  if (Array.isArray(names) && names.length) {
+    return names.map((n) => ({
+      label: String(n).trim() || '—',
+      unitKerjaId: names.length === 1 ? rowUkId : null,
+    }))
+  }
+  const label = unitFromRow(row)
+  return [{ label: label || '—', unitKerjaId: rowUkId }]
 }
 
 function spKodeForRow(row: RawSasaranProgramRow, flat: RawSasaranProgramRow[]): string {
@@ -119,7 +141,7 @@ function skKodeForRow(row: RawSasaranKegiatanRow, flat: RawSasaranKegiatanRow[])
   return db !== '—' ? db : 'SK.01'
 }
 
-function groupRowsByUnit(flat: VerifikatorPreviewUnitRow[]): VerifikatorPreviewUnitGroup[] {
+export function groupRowsByUnit(flat: VerifikatorPreviewUnitRow[]): VerifikatorPreviewUnitGroup[] {
   const map = new Map<string, VerifikatorPreviewUnitGroup>()
   for (const row of flat) {
     const unit = row.unitLabel || '—'
@@ -143,10 +165,41 @@ function groupRowsByUnit(flat: VerifikatorPreviewUnitRow[]): VerifikatorPreviewU
   return [...map.values()].sort((a, b) => a.unitLabel.localeCompare(b.unitLabel, 'id'))
 }
 
+function finalizeProgramIndikatorKodes(rows: VerifikatorPreviewUnitRow[]): VerifikatorPreviewUnitRow[] {
+  const buckets = new Map<string, VerifikatorPreviewUnitRow[]>()
+  const bucketOrder: string[] = []
+  for (const row of rows) {
+    const key = `${row.unitLabel}::${row.sasaranRecordId}`
+    if (!buckets.has(key)) {
+      buckets.set(key, [])
+      bucketOrder.push(key)
+    }
+    buckets.get(key)!.push(row)
+  }
+  const out: VerifikatorPreviewUnitRow[] = []
+  for (const key of bucketOrder) {
+    const items = buckets.get(key) ?? []
+    const sorted = [...items].sort((a, b) => {
+      const ia = Number(a.recordId)
+      const ib = Number(b.recordId)
+      if (Number.isFinite(ia) && Number.isFinite(ib) && ia !== ib) return ia - ib
+      return a.indikatorLabel.localeCompare(b.indikatorLabel, 'id')
+    })
+    sorted.forEach((row, idx) => {
+      const urut = idx + 1
+      out.push({
+        ...row,
+        indikatorKode: displaySpIndikatorKode(row.sasaranKode, null, urut),
+      })
+    })
+  }
+  return out
+}
+
 function flatFromProgram(raw: unknown, year: string): VerifikatorPreviewUnitRow[] {
   const list = parseMasterSpFlatList(raw)
   const out: VerifikatorPreviewUnitRow[] = []
-  const urutBySp = new Map<number, number>()
+  const seen = new Set<string>()
 
   for (const row of list) {
     if (isBridgeSpRow(row)) continue
@@ -157,30 +210,30 @@ function flatFromProgram(raw: unknown, year: string): VerifikatorPreviewUnitRow[
     if (!Number.isFinite(indId) || indId <= 0) continue
 
     const spKode = spKodeForRow(row, list)
-    const urut = (urutBySp.get(spId) ?? 0) + 1
-    urutBySp.set(spId, urut)
-    const indKodeDb = String(row.indikatorKode ?? row.kode ?? row.indikator_kode ?? '').trim()
-    const seq = parseIkspSequenceFromDbKode(indKodeDb) ?? urut
-    const kodeIk = displaySpIndikatorKode(spKode, indKodeDb || null, seq)
     const title = String(row.sasaran_program_text ?? row.nama_sp ?? 'Sasaran program').trim()
-    const unit = unitFromRow(row as Record<string, unknown>)
-
-    out.push({
-      rowKey: `sp-${indId}-${unit}`,
-      recordId: indId,
-      sasaranRecordId: spId,
-      unitLabel: unit,
-      sasaranKode: spKode,
-      sasaranTitle: title,
-      indikatorKode: kodeIk,
-      indikatorLabel: String(row.indikatorNama ?? row.indikator ?? '—'),
-      baselineDisplay: '—',
-      targetDisplay: targetForYear(row as Record<string, unknown>, year),
-      usulanDisplay: '—',
-      statusLabel: 'Belum ada usulan',
-    })
+    const slices = unitSlicesFromRow(row as Record<string, unknown>)
+    for (const slice of slices) {
+      const dedupeKey = `${indId}::${slice.label}`
+      if (seen.has(dedupeKey)) continue
+      seen.add(dedupeKey)
+      out.push({
+        rowKey: `sp-${indId}-${slice.label}`,
+        recordId: indId,
+        sasaranRecordId: spId,
+        unitLabel: slice.label,
+        unitKerjaId: slice.unitKerjaId,
+        sasaranKode: spKode,
+        sasaranTitle: title,
+        indikatorKode: displaySpIndikatorKode(spKode, null, 1),
+        indikatorLabel: String(row.indikatorNama ?? row.indikator ?? '—'),
+        baselineDisplay: '—',
+        targetDisplay: masterRenstraTargetDisplay(row as Record<string, unknown>, year, 'SP'),
+        usulanDisplay: '—',
+        statusLabel: 'Belum ada usulan',
+      })
+    }
   }
-  return out
+  return finalizeProgramIndikatorKodes(out)
 }
 
 function flatFromKegiatan(raw: unknown, year: string): VerifikatorPreviewUnitRow[] {
@@ -217,7 +270,7 @@ function flatFromKegiatan(raw: unknown, year: string): VerifikatorPreviewUnitRow
       indikatorKode: kodeIk,
       indikatorLabel: String(row.indikatorNama ?? row.indikator ?? '—'),
       baselineDisplay: '—',
-      targetDisplay: targetForYear(row as Record<string, unknown>, year),
+      targetDisplay: masterRenstraTargetDisplay(row as Record<string, unknown>, year, 'SK'),
       usulanDisplay: '—',
       statusLabel: 'Belum ada usulan',
       unitKerjaId:
@@ -249,7 +302,15 @@ function flatFromRencanaAksi(raw: unknown, year: string): VerifikatorPreviewUnit
         ?? 'Sasaran kegiatan',
     )
     const unit = unitFromRow(row)
-    const raId = row.id ?? row.ra_id ?? out.length
+    const raId: number | string = (() => {
+      const v = row.id ?? row.ra_id
+      if (typeof v === 'number' && Number.isFinite(v)) return v
+      if (typeof v === 'string' && v.trim()) {
+        const n = Number(v)
+        return Number.isFinite(n) ? n : v.trim()
+      }
+      return out.length
+    })()
     const uk = row.unitKerjaId ?? row.unit_kerja_id
     const unitKerjaId =
       uk != null && Number.isFinite(Number(uk)) && Number(uk) > 0 ? Number(uk) : null
@@ -292,6 +353,164 @@ export function buildKegiatanPreviewByUnit(raw: unknown, year: string): Verifika
 
 export function buildRencanaAksiPreviewByUnit(raw: unknown, year: string): VerifikatorPreviewUnitGroup[] {
   return groupRowsByUnit(flatFromRencanaAksi(raw, year))
+}
+
+/** Indikator SS dengan PK disetujui — sumber baris verifikator RA level LAN. */
+export function flatFromStrategisForRa(ssRaw: unknown, year: string): VerifikatorPreviewUnitRow[] {
+  const y = Number(year)
+  if (!Number.isFinite(y)) return []
+  const out: VerifikatorPreviewUnitRow[] = []
+  for (const row of normalizeFlatSasaranList(ssRaw ?? [])) {
+    const { ssId, indId } = resolveFlatRowIds(row)
+    if (!indId) continue
+    const pk = resolveStrategisPkUsulanFromStore(indId, y)
+    if (pk?.status !== 'approved') continue
+    const ssKode = String(row.kodeSs ?? row.kode_ss ?? row.kode ?? 'SS').trim()
+    const ssNama = String(row.sasaranText ?? row.sasaran_strategis_text ?? row.nama_ss ?? '').trim()
+    const kodeDb = String(row.indikatorKode ?? row.indikator_kode ?? row.kode ?? '').trim()
+    const seq = parseIkskSequenceFromDbKode(kodeDb) ?? 1
+    const nama = String(row.indikatorNama ?? row.nama ?? '').trim()
+    const target = pk.targetDisetujui ?? pk.targetUsulan
+    const ukRaw = row.unitKerjaId ?? row.unit_kerja_id
+    const unitKerjaId =
+      ukRaw != null && Number.isFinite(Number(ukRaw)) && Number(ukRaw) > 0 ? Number(ukRaw) : null
+    out.push({
+      rowKey: `ss-ra-${indId}`,
+      recordId: indId,
+      sasaranRecordId: ssId,
+      planningLevel: 'strategis',
+      unitKerjaId,
+      unitLabel: String(row.unit_kerja ?? row.pengampu ?? 'Lembaga Administrasi Negara').trim(),
+      sasaranKode: ssKode,
+      sasaranTitle: ssNama,
+      indikatorKode: kodeDb ? displaySsIndikatorKode(ssKode, kodeDb, seq) : ssKode,
+      indikatorLabel: nama || `Indikator strategis #${indId}`,
+      baselineDisplay: '—',
+      targetDisplay: masterRenstraTargetDisplay(row, year, 'SS'),
+      usulanDisplay: target != null ? String(target) : '—',
+      statusLabel: 'PK disetujui',
+      pkApproved: true,
+      indikatorKinerjaId: indId,
+    })
+  }
+  return out
+}
+
+function programPkApprovedForRaRow(
+  row: VerifikatorPreviewUnitRow,
+  y: number,
+  pkApiRows?: ProgramPkUsulanApiRow[],
+): boolean {
+  const ind = Number(row.recordId)
+  const uk = Number(row.unitKerjaId ?? 0)
+  if (pkApiRows) {
+    if (!(ind > 0 && uk > 0)) return false
+    return pkApiRows.some(
+      (api) =>
+        Number(api.tahun) === y &&
+        api.status === 'approved' &&
+        pkUsulanApiMatchKey(
+          Number(api.indikatorProgramId ?? api.indikatorId ?? 0),
+          Number(api.unitKerjaId ?? 0),
+        ) === pkUsulanApiMatchKey(ind, uk),
+    )
+  }
+  const pk = uk > 0
+    ? getLevelPkUsulan('program', pkUsulanStoreRecordId('program', ind, uk), y)
+    : resolveProgramPkUsulanFromStore(ind, null, y)
+  return pk?.status === 'approved'
+}
+
+/** Indikator SP (Setama/unit) dengan PK disetujui. */
+export function flatFromProgramForRa(
+  spRaw: unknown,
+  year: string,
+  programPkApiRows?: ProgramPkUsulanApiRow[],
+): VerifikatorPreviewUnitRow[] {
+  const y = Number(year)
+  const base = flatFromProgram(spRaw, year)
+  const out: VerifikatorPreviewUnitRow[] = []
+  for (const row of base) {
+    if (!programPkApprovedForRaRow(row, y, programPkApiRows)) continue
+    const uk = Number(row.unitKerjaId ?? 0)
+    const pkResolved = uk > 0
+      ? getLevelPkUsulan('program', pkUsulanStoreRecordId('program', row.recordId, uk), y)
+      : resolveProgramPkUsulanFromStore(row.recordId, null, y)
+    const api = programPkApiRows?.find((item) =>
+      Number(item.tahun) === y &&
+      Number(item.indikatorProgramId ?? item.indikatorId ?? 0) === Number(row.recordId) &&
+      Number(item.unitKerjaId ?? 0) === Number(row.unitKerjaId ?? 0) &&
+      item.status === 'approved',
+    )
+    const target = api
+      ? api.targetDisetujui ?? api.targetUsulan
+      : pkResolved?.targetDisetujui ?? pkResolved?.targetUsulan
+    out.push({
+      ...row,
+      planningLevel: 'program',
+      pkApproved: true,
+      usulanDisplay: target != null ? String(target) : '—',
+      statusLabel: 'PK disetujui',
+    })
+  }
+  return finalizeProgramIndikatorKodes(out)
+}
+
+function kegiatanPkApprovedForRaRow(
+  row: VerifikatorPreviewUnitRow,
+  y: number,
+  pkApiRows?: KegiatanPkUsulanApiRow[],
+): boolean {
+  const candidates = [
+    Number(row.recordId),
+    Number(row.indikatorKinerjaId ?? 0),
+  ].filter((n) => Number.isFinite(n) && n > 0)
+  if (pkApiRows) {
+    const unitId = Number(row.unitKerjaId ?? 0)
+    if (unitId <= 0) return false
+    for (const api of pkApiRows) {
+      if (Number(api.tahun) !== y || api.status !== 'approved') continue
+      const ind = Number(api.indikatorKinerjaId ?? api.indikatorId ?? 0)
+      if (candidates.includes(ind) && Number(api.unitKerjaId ?? 0) === unitId) return true
+    }
+    return false
+  }
+  for (const id of candidates) {
+    const scopedId = pkUsulanStoreRecordId('kegiatan', id, row.unitKerjaId)
+    const pk = getLevelPkUsulan('kegiatan', scopedId, y)
+    if (pk?.status === 'approved') return true
+  }
+  return false
+}
+
+/** Indikator SK dengan PK kegiatan disetujui. */
+export function flatFromKegiatanForRa(
+  skRaw: unknown,
+  year: string,
+  kegiatanPkApiRows?: KegiatanPkUsulanApiRow[],
+): VerifikatorPreviewUnitRow[] {
+  const y = Number(year)
+  return flatFromKegiatan(skRaw, year)
+    .filter((row) => kegiatanPkApprovedForRaRow(row, y, kegiatanPkApiRows))
+    .map((row) => {
+      const candidates = [Number(row.recordId), Number(row.indikatorKinerjaId ?? 0)]
+        .filter((id) => Number.isFinite(id) && id > 0)
+      const api = kegiatanPkApiRows?.find((item) =>
+        Number(item.tahun) === y && item.status === 'approved' &&
+        Number(item.unitKerjaId ?? 0) === Number(row.unitKerjaId ?? 0) &&
+        candidates.includes(Number(item.indikatorKinerjaId ?? item.indikatorId ?? 0)),
+      )
+      const cached = kegiatanPkApiRows ? undefined : candidates
+        .map((id) => getLevelPkUsulan('kegiatan', pkUsulanStoreRecordId('kegiatan', id, row.unitKerjaId), y))
+        .find((pk) => pk?.status === 'approved')
+      const target = api ? api.targetDisetujui ?? api.targetUsulan : cached?.targetDisetujui ?? cached?.targetUsulan
+      return {
+        ...row,
+        planningLevel: 'kegiatan' as const,
+        pkApproved: true,
+        usulanDisplay: target != null ? String(target) : '—',
+      }
+    })
 }
 
 /** Baris berturut-turut dengan sasaran sama → tampilkan subjudul sekali. */

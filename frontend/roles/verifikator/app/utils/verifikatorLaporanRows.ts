@@ -1,4 +1,5 @@
-import type { KinerjaIntegrationLevel, LaporanTriwulan, PkUsulanStatus } from '@/utils/kinerjaIntegrationStore'
+import type { KinerjaIntegrationLevel, LaporanTriwulan } from '@/utils/kinerjaIntegrationStore'
+import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 import {
   formatPemantauanNum,
   normalizePemantauanRow,
@@ -39,6 +40,13 @@ const TW_LABEL: Record<LaporanTriwulan, string> = {
   II: 'TW 2',
   III: 'TW 3',
   IV: 'TW 4',
+}
+
+/** Laporan hanya masuk antrian verifikator setelah unit klik Ajukan (bukan draft). */
+export function laporanVisibleToVerifikator(
+  lapStatus: PkUsulanStatus | null | undefined,
+): boolean {
+  return lapStatus === 'proposed' || lapStatus === 'approved' || lapStatus === 'rejected'
 }
 
 export function verifikatorLaporanStatusBucket(
