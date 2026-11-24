@@ -74,7 +74,17 @@
         <tbody>
           <tr v-if="!ind.activities.length">
             <td colspan="3" class="ra-ik-empty-cell">
-              Belum ada aktivitas. Gunakan tautan <strong>+ Aktivitas {{ nextActivityNo }}</strong> di bawah.
+              <template v-if="canInput && appendHref && !ind.canEditActivities">
+                Belum ada aktivitas. Input dikunci verifikator — minta pembukaan input untuk indikator ini.
+              </template>
+              <template v-else-if="isOrphanIndicatorBlock">
+                Hapus aktivitas di tabel ini, lalu tambahkan lagi dari baris indikator di atas (mis.
+                <strong>+ Tambah aktivitas</strong> pada SK.01.01 atau SK.01.02), agar tersimpan ke indikator yang
+                benar.
+              </template>
+              <template v-else>
+                Belum ada aktivitas. Gunakan tombol <strong>+ Tambah aktivitas {{ nextActivityNo }}</strong> di bawah.
+              </template>
             </td>
           </tr>
           <tr v-for="act in ind.activities" :key="act.rowKey" class="ra-ik-tr">
@@ -131,12 +141,15 @@
     </div>
 
     <footer
-      v-if="(canInput && ind.canEditActivities && appendHref) || (canInput && ind.canSubmitPaket)"
+      v-if="
+        canInput &&
+        ((appendHref && ind.canEditActivities && !isOrphanIndicatorBlock) || ind.canSubmitPaket)
+      "
       class="ra-ik-foot"
     >
       <div class="ra-ik-foot-start">
         <NuxtLink
-          v-if="canInput && ind.canEditActivities && appendHref"
+          v-if="appendHref && ind.canEditActivities && !isOrphanIndicatorBlock"
           :to="appendHref"
           class="ra-ik-foot-add"
           :title="`Menambah aktivitas nomor ${nextActivityNo}`"
@@ -187,6 +200,9 @@ const props = defineProps<{
 
 const expanded = computed(() => props.expanded === true)
 
+/** Blok teknis (indikatorKinerjaId negatif) — aktivitas tanpa ID indikator di database. */
+const isOrphanIndicatorBlock = computed(() => props.ind.indikatorKinerjaId <= 0)
+
 const emit = defineEmits<{
   toggle: []
   riwayat: []
@@ -229,6 +245,8 @@ const canInput = computed(() => props.canInput !== false)
 const parts = computed(() => parseIndikatorLabel(props.ind.indikatorLabel))
 
 const statusLabel = computed(() => {
+  const custom = String(props.ind.paketStatusLabel ?? '').trim()
+  if (custom) return custom
   switch (props.ind.paketStatus) {
     case 'proposed':
       return 'Menunggu verifikator'

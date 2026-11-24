@@ -38,6 +38,8 @@
       <PerencanaanRaPaketWorkflowPanel
         v-if="scope === 'perencanaan' && indikatorKinerjaId > 0"
         :indikator-kinerja-id="indikatorKinerjaId"
+        :planning-level="raAnchor"
+        :unit-kerja-id="detailUnitId"
         :tahun="planningTahun"
         :activity-count="activityCountForIndikator"
         :indikator-label="ikskLabel"
@@ -59,8 +61,8 @@
         <div class="ra-view-meta-item">
           <IconTarget :size="18" class="ra-view-meta-icon" aria-hidden="true" />
           <div>
-            <span class="ra-view-meta-label">Sasaran kegiatan</span>
-            <p class="ra-view-meta-value">{{ kodeSkLabel }}</p>
+            <span class="ra-view-meta-label">{{ metaSasaranShortLabel }}</span>
+            <p class="ra-view-meta-value">{{ metaSasaranValue }}</p>
           </div>
         </div>
       </div>
@@ -70,7 +72,41 @@
           <IconRoute :size="20" stroke-width="2" class="text-[var(--sv-brand-700,#2c78c8)]" aria-hidden="true" />
           <h2 id="ra-rel-heading" class="ra-view-panel-title">Keterkaitan Renstra</h2>
         </div>
-        <dl class="ra-view-dl">
+        <dl v-if="raAnchor === 'strategis'" class="ra-view-dl">
+          <div class="ra-view-dl-row ra-view-dl-row-full">
+            <dt>Sasaran strategis (SS)</dt>
+            <dd>
+              <span class="ra-sk-kode">{{ ssContext.kode }}</span>
+              <p class="ra-sk-text">{{ ssContext.sasaranNama }}</p>
+            </dd>
+          </div>
+          <div class="ra-view-dl-row ra-view-dl-row-full">
+            <dt>Indikator kinerja strategis (SS-n.m)</dt>
+            <dd class="ra-iksk-text">{{ ikskLabel }}</dd>
+          </div>
+          <div class="ra-view-dl-row">
+            <dt>Tahun perencanaan</dt>
+            <dd class="tabular-nums">{{ planningTahun }}</dd>
+          </div>
+        </dl>
+        <dl v-else-if="raAnchor === 'program'" class="ra-view-dl">
+          <div class="ra-view-dl-row ra-view-dl-row-full">
+            <dt>Sasaran program (SP)</dt>
+            <dd>
+              <span class="ra-sk-kode">{{ spContext.kode }}</span>
+              <p class="ra-sk-text">{{ spContext.sasaranNama }}</p>
+            </dd>
+          </div>
+          <div class="ra-view-dl-row ra-view-dl-row-full">
+            <dt>Indikator kinerja program (SP-n.m)</dt>
+            <dd class="ra-iksk-text">{{ ikskLabel }}</dd>
+          </div>
+          <div class="ra-view-dl-row">
+            <dt>Unit eselon II</dt>
+            <dd>{{ unitLabel }}</dd>
+          </div>
+        </dl>
+        <dl v-else class="ra-view-dl">
           <div class="ra-view-dl-row">
             <dt>Sasaran program (SP)</dt>
             <dd>{{ spLabel }}</dd>
@@ -121,10 +157,15 @@ import KinerjaModuleNotice from '@/components/kinerja/KinerjaModuleNotice.vue'
 import PerencanaanRaPaketWorkflowPanel from '@/components/kinerja/PerencanaanRaPaketWorkflowPanel.vue'
 import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
 import {
-  parseRencanaAksiApiList,
+  rencanaAksiAnchorKind,
   rencanaAksiIndikatorKinerjaId,
 } from '@/utils/masterRencanaAksiRows'
-import { raPaketStatusUiForIndikator } from '@/utils/rencanaAksiPaketIntegration'
+import {
+  findFlatIndikatorRow,
+  normalizeFlatSasaranList,
+  resolveFlatRowIds,
+} from '@/utils/sasaranStrategisApi'
+import { raPaketStatusUiForIndikator, rencanaAksiLinesForIndikator } from '@/utils/rencanaAksiPaketIntegration'
 import { useRencanaAksiModule } from '@/composables/useRencanaAksiModule'
 
 const props = withDefaults(
@@ -193,17 +234,26 @@ const { data: allRaList } = await useFetch(copy.value.apiPath, {
 const indikatorKinerjaId = computed(() => {
   const d = bareDetail.value
   if (!d) return 0
-  return Number(d.indikatorKinerjaId ?? d.indikator_kinerja_id ?? 0)
+  return rencanaAksiIndikatorKinerjaId(d)
 })
+
+const raAnchor = computed(() =>
+  bareDetail.value ? rencanaAksiAnchorKind(bareDetail.value) : 'kegiatan',
+)
+const detailUnitId = computed(() =>
+  Number(bareDetail.value?.unitKerjaId ?? bareDetail.value?.unit_kerja_id ?? 0) || null,
+)
+
+const { data: ssMaster } = await useFetch('/api/sasaran-strategis', { default: () => [] })
+
+const { data: spMaster } = await useFetch('/api/sasaran-program', { default: () => [] })
 
 const activityCountForIndikator = computed(() => {
   const iku = indikatorKinerjaId.value
   if (!iku) return 0
-  let n = 0
-  for (const row of parseRencanaAksiApiList(allRaList.value ?? [])) {
-    if (rencanaAksiIndikatorKinerjaId(row) === iku) n++
-  }
-  return n
+  return rencanaAksiLinesForIndikator(allRaList.value, iku, {
+    planningLevel: raAnchor.value, unitKerjaId: detailUnitId.value, tahun: planningTahun.value,
+  }).length
 })
 
 const paketUi = computed(() =>
@@ -212,6 +262,8 @@ const paketUi = computed(() =>
     tahun: planningTahun.value,
     activityCount: activityCountForIndikator.value,
     pkApproved: true,
+    planningLevel: raAnchor.value,
+    unitKerjaId: detailUnitId.value,
   }),
 )
 
@@ -256,20 +308,26 @@ const skById = computed(() => {
 const linkSkId = computed(() => (bareDetail.value ? rencanaAksiSkId(bareDetail.value) : 0))
 
 const { data: ikForSk } = await useFetch(
-  () => (linkSkId.value > 0 ? `/api/indikator-kinerja?sk_id=${linkSkId.value}` : null),
-  { watch: [linkSkId], default: () => [] },
+  () =>
+    raAnchor.value === 'kegiatan' && linkSkId.value > 0
+      ? `/api/indikator-kinerja?sk_id=${linkSkId.value}`
+      : null,
+  { watch: [linkSkId, raAnchor], default: () => [] },
 )
 
 const detail = computed((): RawRencanaAksiRow | null => {
   const base = bareDetail.value
   if (!base) return null
+  if (rencanaAksiAnchorKind(base) !== 'kegiatan') return base
   const sk = skById.value.get(rencanaAksiSkId(base)) ?? null
   const skKode = displayKodeSk(base, skMaster.value ?? [], rencanaAksiSkId(base))
   const iksk = formatSkIndikatorSummaryForSk(ikForSk.value, skKode)
   return enrichRencanaAksiFromSkMaster(base, sk, iksk, skMaster.value ?? [])
 })
 
-const loading = computed(() => loadingRa.value || loadingSk.value)
+const loading = computed(
+  () => loadingRa.value || (raAnchor.value === 'kegiatan' && loadingSk.value),
+)
 
 watch(
   () => [loadingRa.value, recordId.value, bareDetail.value] as const,
@@ -287,9 +345,66 @@ watch(
   { immediate: true },
 )
 
-const unitLabel = computed(() =>
-  String(detail.value?.unitKerjaNama ?? detail.value?.unit_kerja ?? '—').trim() || '—',
-)
+const unitLabel = computed(() => {
+  if (raAnchor.value === 'strategis') {
+    return String(ssContext.value.unit || 'Lembaga Administrasi Negara').trim()
+  }
+  return String(detail.value?.unitKerjaNama ?? detail.value?.unit_kerja ?? '—').trim() || '—'
+})
+
+const ssContext = computed(() => {
+  const d = bareDetail.value
+  const indId = d ? rencanaAksiIndikatorKinerjaId(d) : 0
+  const ssId = Number(d?.skId ?? d?.sk_id ?? 0)
+  const flat = normalizeFlatSasaranList(ssMaster.value ?? [])
+  const row =
+    (indId > 0 ? findFlatIndikatorRow(flat, ssId, indId) : null) ??
+    flat.find((r) => resolveFlatRowIds(r).indId === indId)
+  if (!row) {
+    return {
+      kode: 'SS',
+      sasaranNama: '—',
+      unit: 'Lembaga Administrasi Negara',
+    }
+  }
+  const ids = resolveFlatRowIds(row)
+  const kode = String(row.kodeSs ?? row.kode_ss ?? row.kode ?? `SS.${ids.ssId}`).trim()
+  const nama = sasaranNamaTanpaKode(
+    String(row.sasaranText ?? row.sasaran_strategis_text ?? row.nama_ss ?? '').trim(),
+  )
+  return {
+    kode,
+    sasaranNama: nama || '—',
+    unit: String(row.unit_kerja ?? row.pengampu ?? 'Lembaga Administrasi Negara').trim(),
+  }
+})
+
+const spContext = computed(() => {
+  const d = bareDetail.value
+  const indId = d ? rencanaAksiIndikatorKinerjaId(d) : 0
+  const list = (Array.isArray(spMaster.value) ? spMaster.value : []) as Record<string, unknown>[]
+  const row = list.find((r) => Number(r.indikatorId ?? r.indikator_id) === indId)
+  if (!row) {
+    return { kode: 'SP', sasaranNama: '—' }
+  }
+  const kode = String(row.kode ?? row.kode_sp ?? 'SP').trim()
+  const nama = sasaranNamaTanpaKode(
+    String(row.sasaran_program_text ?? row.nama_sp ?? '').trim(),
+  )
+  return { kode, sasaranNama: nama || '—' }
+})
+
+const metaSasaranShortLabel = computed(() => {
+  if (raAnchor.value === 'strategis') return 'Sasaran strategis'
+  if (raAnchor.value === 'program') return 'Sasaran program'
+  return 'Sasaran kegiatan'
+})
+
+const metaSasaranValue = computed(() => {
+  if (raAnchor.value === 'strategis') return ssContext.value.kode
+  if (raAnchor.value === 'program') return spContext.value.kode
+  return kodeSkLabel.value
+})
 
 const kodeSkLabel = computed(() =>
   detail.value ? displayKodeSk(detail.value, skMaster.value ?? []) : '—',

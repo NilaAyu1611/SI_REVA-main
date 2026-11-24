@@ -53,7 +53,7 @@ const noticeText = computed(() => {
       return 'Halaman ini untuk referensi master (CRUD data induk). Perencanaan unit dan pemantauan capaian memakai menu terpisah.'
     }
     if (props.scope === 'perencanaan') {
-      return 'Unit menyusun aktivitas rencana aksi per SK (simpan ke database). Verifikator melihat preview di Verifikasi usulan → Rencana aksi; Setuju/Tolak usulan RA akan mengikuti pola Sasaran Kegiatan setelah API usulan dihubungkan. Pemantauan capaian triwulan terpisah.'
+      return 'Unit menyusun aktivitas rencana aksi per indikator SS/SP/SK (simpan ke database) lalu ajukan paket ke API. Verifikator meninjau di Verifikasi usulan → Rencana aksi; setuju/tolak tersimpan di server. Pemantauan capaian triwulan terpisah.'
     }
     return 'Halaman pemantauan — mencatat progres/capaian, bukan mengubah master rencana aksi.'
   }

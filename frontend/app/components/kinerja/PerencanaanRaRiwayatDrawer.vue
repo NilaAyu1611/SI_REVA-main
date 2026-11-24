@@ -38,6 +38,7 @@
                 Muat ulang
               </button>
             </div>
+            <p>Riwayat hanya tersimpan di browser ini dan tidak disinkronkan antar pengguna.</p>
             <ol v-if="history.length" class="ra-drawer-list">
               <li v-for="(row, idx) in history" :key="String(row.id ?? idx)" class="ra-drawer-item">
                 <div class="ra-drawer-item-meta">
@@ -54,8 +55,7 @@
               </li>
             </ol>
             <p v-else class="ra-drawer-empty">
-              Belum ada riwayat. Muncul setelah Anda menyimpan aktivitas, mengajukan, atau verifikator
-              memutuskan.
+              Belum ada riwayat di browser ini.
             </p>
           </div>
         </div>
@@ -84,12 +84,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { raPaketStatusUiForIndikator } from '@/utils/rencanaAksiPaketIntegration'
+import type { RaPlanningLevel } from '@/utils/raPaketUsulanApi'
 import {
   formatRaPaketHistoryWhen,
   listRaPaketHistory,
   raPaketHistoryEventLabel,
   raPaketHistoryEventTone,
-  seedRaPaketHistoryFromStore,
 } from '@/utils/raPaketUsulanHistory'
 
 const open = defineModel<boolean>('open', { default: false })
@@ -100,6 +100,8 @@ const props = defineProps<{
   tahun: number
   activityCount: number
   canSubmit?: boolean
+  planningLevel: RaPlanningLevel
+  unitKerjaId: number | null
 }>()
 
 const emit = defineEmits<{
@@ -118,13 +120,17 @@ const paketUi = computed(() => {
     tahun: props.tahun,
     activityCount: props.activityCount,
     pkApproved: true,
+    planningLevel: props.planningLevel,
+    unitKerjaId: props.unitKerjaId,
   })
 })
 
 const history = computed(() => {
   void historyRev.value
   if (!props.indikatorKinerjaId) return []
-  return listRaPaketHistory(props.indikatorKinerjaId, props.tahun)
+  return listRaPaketHistory(props.indikatorKinerjaId, props.tahun, {
+    planningLevel: props.planningLevel, unitKerjaId: props.unitKerjaId,
+  })
 })
 
 const statusHint = computed(() => {
@@ -147,7 +153,6 @@ const statusHint = computed(() => {
 
 function reloadHistory() {
   busy.value = true
-  if (props.indikatorKinerjaId) seedRaPaketHistoryFromStore(props.indikatorKinerjaId, props.tahun)
   historyRev.value++
   busy.value = false
 }
@@ -156,7 +161,6 @@ watch(
   () => [props.open, props.indikatorKinerjaId, props.tahun] as const,
   ([isOpen, id, y]) => {
     if (isOpen && id && Number.isFinite(y)) {
-      seedRaPaketHistoryFromStore(id, y)
       historyRev.value++
     }
   },

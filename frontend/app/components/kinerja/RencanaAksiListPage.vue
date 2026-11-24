@@ -14,8 +14,19 @@
     <div class="ra-page-hero flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div>
         <p v-if="scope !== 'perencanaan'" class="ra-module-eyebrow">{{ copy.eyebrow }}</p>
-        <h1 class="ra-page-title">{{ scope === 'perencanaan' ? 'Rencana Aksi' : copy.listTitle }}</h1>
-        <p v-if="scope !== 'perencanaan'" class="ra-page-subtitle">{{ copy.listSubtitle }}</p>
+        <h1 class="ra-page-title">
+          {{
+            superAdminManage
+              ? 'Kelola Rencana Aksi'
+              : scope === 'perencanaan'
+                ? 'Rencana Aksi'
+                : copy.listTitle
+          }}
+        </h1>
+        <p v-if="superAdminManage" class="ra-page-subtitle">
+          Seluruh aktivitas rencana aksi lintas unit · sasaran strategis, program, dan kegiatan.
+        </p>
+        <p v-else-if="scope !== 'perencanaan'" class="ra-page-subtitle">{{ copy.listSubtitle }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
         <FilterDropdown
@@ -51,7 +62,7 @@
         </div>
         <div class="stat-body">
           <p class="stat-label">{{ statPrimaryLabel }}</p>
-          <p class="stat-value">{{ summary.skGroupCount }}</p>
+          <p class="stat-value">{{ raPageSummary.skGroupCount }}</p>
         </div>
       </div>
       <div class="stat-card stat-card-l1">
@@ -60,7 +71,7 @@
         </div>
         <div class="stat-body">
           <p class="stat-label">Aktivitas</p>
-          <p class="stat-value stat-value-l1">{{ summary.raCount }}</p>
+          <p class="stat-value stat-value-l1">{{ raPageSummary.raCount }}</p>
         </div>
       </div>
       <div v-if="isPerencanaan" class="stat-card stat-card-l2">
@@ -78,7 +89,7 @@
         </div>
         <div class="stat-body">
           <p class="stat-label">Tahun (filter)</p>
-          <p class="stat-value stat-value-l2 text-base!">{{ summary.yearLabel }}</p>
+          <p class="stat-value stat-value-l2 text-base!">{{ raPageSummary.yearLabel }}</p>
         </div>
       </div>
       <div v-if="isPerencanaan" class="stat-card stat-card-verify">
@@ -178,7 +189,7 @@
           Daftar rencana aksi
         </h2>
         <p class="ra-list-subtitle">
-          Satu kartu per sasaran kegiatan (SK) — aktivitas rencana aksi di dalamnya
+          {{ superAdminManage ? 'Satu kartu per unit dan sasaran (SS, SP, atau SK)' : 'Satu kartu per sasaran kegiatan (SK) — aktivitas rencana aksi di dalamnya' }}
           <template v-if="selectedYear"> · tahun {{ selectedYear }}</template>
         </p>
       </div>
@@ -212,11 +223,28 @@
           v-if="canFilterByUnit"
           v-model="selectedUnit"
           class="ra-unit-select w-full lg:w-[min(100%,22rem)] shrink-0"
-          label="Unit Eselon II"
+          :label="superAdminManage ? 'Unit kerja' : 'Unit Eselon II'"
           :icon="IconBuilding"
           placeholder="Semua unit"
           :options="unitSelectOptions"
         />
+        <div
+          v-if="superAdminManage"
+          class="flex flex-wrap gap-1.5 shrink-0"
+          role="group"
+          aria-label="Filter tingkat sasaran"
+        >
+          <button
+            v-for="opt in superAdminLevelOptions"
+            :key="opt.value"
+            type="button"
+            class="ra-level-chip"
+            :class="{ 'ra-level-chip--active': superAdminLevelFilter === opt.value }"
+            @click="superAdminLevelFilter = opt.value"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
       </div>
 
       <p v-if="isPerencanaan && searchQuery.trim()" class="ra-plan-search-hint m-0">
@@ -228,8 +256,9 @@
         class="ra-list-controls px-3 sm:px-4 py-2.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 bg-slate-50/80"
       >
         <p class="ra-summary-line tabular-nums m-0">
-          <span class="ra-summary-strong">{{ summary.raCount }}</span> aktivitas ·
-          <span class="ra-summary-strong">{{ summary.skGroupCount }}</span> sasaran kegiatan
+          <span class="ra-summary-strong">{{ raPageSummary.raCount }}</span> aktivitas ·
+          <span class="ra-summary-strong">{{ raPageSummary.skGroupCount }}</span>
+          {{ superAdminManage ? 'kelompok tampilan' : 'sasaran kegiatan' }}
         </p>
         <div class="ra-action-bar flex flex-wrap gap-2 shrink-0">
           <button type="button" class="ra-action-btn" @click="expandAll">
@@ -271,7 +300,11 @@
         <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
           <template v-if="isPerencanaan && !hiddenByUnitFilter">
             <span
-              v-if="pkSyncFailed"
+              v-if="planningGroupsResult.error"
+              class="text-red-700"
+            >Daftar rencana aksi gagal disusun. Silakan hubungi administrator.</span>
+            <span
+              v-else-if="pkSyncFailed"
               class="text-red-700"
             >Data target PK tidak dapat dimuat. Klik <strong>Perbarui data rencana aksi</strong> atau hubungi administrator.</span>
             <span
@@ -282,6 +315,10 @@
               v-else-if="pkPlanningHint?.approvedOtherYears?.length"
               class="text-[var(--sv-brand-800,#1d5691)]"
             >Target PK telah disetujui untuk tahun {{ pkPlanningHint.approvedOtherYears.join(', ') }}. Sesuaikan filter tahun, lalu klik <strong>Perbarui data rencana aksi</strong>.</span>
+            <span
+              v-else-if="pkPlanningHint?.approvedThisYear && pkPlanningHint.approvedThisYear > 0"
+              class="text-amber-800"
+            >{{ pkPlanningHint.approvedThisYear }} target PK sudah disetujui di server, tetapi daftar belum tersusun. Klik <strong>Perbarui data rencana aksi</strong> (hard refresh Ctrl+F5 jika perlu).</span>
             <span v-else>Indikator ditampilkan setelah target PK tahun {{ selectedYear || 'terpilih' }} disetujui verifikator.</span>
           </template>
           <template v-else-if="hiddenByUnitFilter">
@@ -333,7 +370,7 @@
               >
                 <template v-if="isPerencanaan">
                   <div class="ra-acc-plan-lead min-w-0">
-                    <span class="ra-kode-badge shrink-0" :title="accordionKodeLabel">{{
+                    <span class="ra-kode-badge shrink-0" :title="superAdminManage ? groupKodeLabel(group) : accordionKodeLabel">{{
                       accordionKodeValue(group)
                     }}</span>
                     <p class="ra-acc-title ra-acc-title--plan" :title="accordionSasaranTitle(group)">
@@ -349,43 +386,43 @@
                 </template>
                 <template v-else>
                 <div class="ra-acc-col-code">
-                  <span class="ra-acc-field-label">{{ accordionKodeLabel }}</span>
+                  <span class="ra-acc-field-label">{{ superAdminManage ? groupKodeLabel(group) : accordionKodeLabel }}</span>
                   <span class="ra-kode-badge">{{ accordionKodeValue(group) }}</span>
                 </div>
                 <div class="ra-acc-col-main min-w-0">
-                  <span class="ra-acc-field-label">{{ accordionSasaranLabel }}</span>
+                  <span class="ra-acc-field-label">{{ superAdminManage ? groupSasaranLabel(group) : accordionSasaranLabel }}</span>
                   <p class="ra-acc-title" :title="accordionSasaranTitle(group)">
                     {{ accordionSasaranTitle(group) }}
                   </p>
                   <div class="ra-acc-meta-grid">
-                    <div v-if="!anchorByProgram" class="ra-acc-meta-row">
+                    <div v-if="superAdminManage || !anchorByProgram" class="ra-acc-meta-row">
                       <IconBuilding :size="15" class="ra-acc-meta-icon" aria-hidden="true" />
                       <div class="ra-acc-meta-text min-w-0">
-                        <span class="ra-acc-meta-key">Unit Eselon II</span>
+                        <span class="ra-acc-meta-key">{{ superAdminManage ? 'Unit kerja' : 'Unit Eselon II' }}</span>
                         <span class="ra-acc-meta-val" :title="group.unitKerja">{{ group.unitKerja }}</span>
                       </div>
                     </div>
-                    <div v-if="!anchorByProgram || group.kodeSk" class="ra-acc-meta-row">
+                    <div v-if="superAdminManage ? group.level === 'kegiatan' && !!group.spNama : (!anchorByProgram || group.kodeSk)" class="ra-acc-meta-row">
                       <IconTarget :size="15" class="ra-acc-meta-icon" aria-hidden="true" />
                       <div class="ra-acc-meta-text min-w-0">
                         <span class="ra-acc-meta-key">{{
-                          anchorByProgram ? 'Sasaran kegiatan (penjabaran)' : 'Sasaran program induk'
+                          !superAdminManage && anchorByProgram ? 'Sasaran kegiatan (penjabaran)' : 'Sasaran program induk'
                         }}</span>
                         <span class="ra-acc-sp-line">
                           <span
-                            v-if="anchorByProgram && group.kodeSk"
+                            v-if="!superAdminManage && anchorByProgram && group.kodeSk"
                             class="ra-kode-badge ra-kode-badge-sm"
                             >{{ group.kodeSk }}</span
                           >
                           <span
-                            v-else-if="!anchorByProgram && group.spKode"
+                            v-else-if="(superAdminManage || !anchorByProgram) && group.spKode"
                             class="ra-kode-badge ra-kode-badge-sm"
                             >{{ group.spKode }}</span
                           >
                           <span
                             class="ra-acc-meta-val"
-                            :title="anchorByProgram ? group.sasaranTitle : group.spNama"
-                            >{{ anchorByProgram ? group.sasaranTitle : group.spNama }}</span
+                            :title="!superAdminManage && anchorByProgram ? group.sasaranTitle : group.spNama"
+                            >{{ !superAdminManage && anchorByProgram ? group.sasaranTitle : group.spNama }}</span
                           >
                         </span>
                       </div>
@@ -485,11 +522,11 @@
                             <NuxtLink :to="viewLink(act.id)" class="action-btn action-btn-view" title="Lihat">
                               <IconEye :size="14" stroke-width="2" />
                             </NuxtLink>
-                            <NuxtLink v-if="canInput" :to="editLink(act.id)" class="action-btn action-btn-edit" title="Ubah">
+                            <NuxtLink v-if="canInput && !superAdminManage" :to="editLink(act.id)" class="action-btn action-btn-edit" title="Ubah">
                               <IconPencil :size="14" stroke-width="2" />
                             </NuxtLink>
                             <button
-                              v-if="isSuperAdmin && isMaster"
+                              v-if="canDeleteRencanaAksi && !superAdminManage"
                               type="button"
                               class="action-btn action-btn-delete"
                               title="Hapus"
@@ -504,9 +541,9 @@
                   </table>
                 </div>
                 <div v-if="canInput" class="ra-acc-footer">
-                  <NuxtLink :to="appendRaLink(group)" class="ra-append-btn">
+                  <NuxtLink :to="superAdminManage ? addLink : appendRaLink(group)" class="ra-append-btn">
                     <IconPlus :size="16" stroke-width="2" />
-                    Tambah aktivitas ke {{ group.kodeSk }}
+                    {{ superAdminManage ? 'Tambah aktivitas' : `Tambah aktivitas ke ${group.kodeSk}` }}
                   </NuxtLink>
                 </div>
               </template>
@@ -545,6 +582,8 @@
       :tahun="riwayatDrawer.tahun"
       :activity-count="riwayatDrawer.activityCount"
       :can-submit="riwayatDrawer.canSubmit"
+      :planning-level="planningAnchor"
+      :unit-kerja-id="unitKerjaId"
       @close="closeRiwayatDrawer"
       @submit="onRiwayatDrawerSubmit"
     />
@@ -584,7 +623,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { KinerjaModuleScope } from '@/constants/kinerjaModules'
 import KinerjaModuleNav from '@/components/kinerja/KinerjaModuleNav.vue'
@@ -631,9 +670,14 @@ import {
 } from '@/utils/sasaranUnitFilter'
 import {
   displayKodeSk,
+  createRaSasaranLookup,
   enrichRencanaAksiListFromSkMaster,
+  filterRencanaAksiRowsForPlanningLevel,
   parseRencanaAksiApiList,
   prepareMasterRencanaAksiRows,
+  rencanaAksiAnchorKind,
+  rencanaAksiIndikatorProgramId,
+  rencanaAksiIndikatorStrategisId,
   rencanaAksiSkId,
   rencanaAksiSasaranLabel,
   rencanaAksiTitle,
@@ -651,6 +695,8 @@ import { sasaranNamaTanpaKode } from '@/utils/renstraLanOfficial'
 import {
   submitRaPaketForIndikator,
 } from '@/utils/rencanaAksiPaketIntegration'
+import { hydrateRaPaketFromApi } from '@/utils/raPaketUsulanApi'
+import { raPaketStoreRecordId } from '@/utils/raPaketRecordId'
 import { apiListKegiatanPk, hydrateKegiatanPkFromApi } from '@/utils/kegiatanPkUsulanApi'
 import { useKinerjaIntegrationSync } from '~/composables/useKinerjaIntegrationSync'
 import { useVerifikatorLevelInputAccess } from '~/composables/useVerifikatorLevelInputAccess'
@@ -658,17 +704,33 @@ import { unitInputAccessKey } from '@/utils/verifikatorInputAccessKeys'
 import { resolveGroupInputLockLevel, resolveUnitInputLockLevel } from '@/utils/unitInputLockDisplay'
 import {
   buildRencanaAksiPlanningGroups,
+  buildRencanaAksiPlanningGroupsFromProgram,
+  buildRencanaAksiPlanningGroupsFromStrategis,
   type RaPlanningIndikatorBlock,
   type RaPlanningSkGroup,
 } from '@/utils/rencanaAksiPlanningGroups'
+import {
+  apiListProgramPk,
+  hydrateProgramPkFromApi,
+} from '@/utils/programPkUsulanApi'
+import {
+  apiListStrategisPk,
+  hydrateStrategisPkFromApi,
+} from '@/utils/strategisPkUsulanApi'
 import { resolveUnitKinerjaScope } from '@/utils/unitKinerjaScope'
+import { resolveRoleSlug } from '@/utils/roles'
+import { rencanaAksiApiUrl, scopedRencanaAksiQuery } from '@/utils/rencanaAksiApiQuery'
 
 const props = withDefaults(
   defineProps<{
     scope?: KinerjaModuleScope
+    /** Super Admin: daftar master lintas unit (SS/SP/SK) dengan CRUD penuh. */
+    superAdminManage?: boolean
   }>(),
-  { scope: 'master' },
+  { scope: 'master', superAdminManage: false },
 )
+
+const superAdminManage = computed(() => props.superAdminManage === true)
 
 const { copy, routes, isMaster, isPerencanaan } = useRencanaAksiModule(props.scope)
 
@@ -729,12 +791,36 @@ const yearOptions = computed(() => [
 
 const { authUser, role } = useAuthUser()
 const { data: unitData } = await useFetch('/api/unit-kerja', { default: () => [] })
-const apiListPath = computed(() => copy.value.apiPath)
+const apiListPath = computed(() => copy.value?.apiPath ?? '/api/rencana-aksi')
 
-const { data: rencanaData, pending: loading, refresh } = await useFetch(apiListPath, {
+const unitKinerjaScope = computed(() => resolveUnitKinerjaScope(authUser.value))
+/** 0 = SS (strategis), 1 = SP (program), 2 = SK (kegiatan). */
+const planningAnchor = computed<'strategis' | 'program' | 'kegiatan'>(() => {
+  const lv = unitKinerjaScope.value.level
+  if (lv === 0) return 'strategis'
+  if (lv === 1) return 'program'
+  return 'kegiatan'
+})
+
+const rencanaAksiListUrl = computed(() => {
+  if (!isPerencanaan.value) return apiListPath.value
+  const uk = Number(authUser.value?.unit_kerja_id ?? 0)
+  const scopeUk = Number.isFinite(uk) && uk > 0 ? uk : undefined
+  return rencanaAksiApiUrl(
+    scopedRencanaAksiQuery({
+      planningLevel: planningAnchor.value,
+      unitKerjaId: scopeUk,
+      tahun: Number(selectedYear.value) || undefined,
+    }),
+  )
+})
+
+const { data: rencanaData, pending: loading, refresh } = await useFetch(rencanaAksiListUrl, {
   default: () => [],
 })
 const { data: skMaster } = await useFetch('/api/sasaran-kegiatan', { default: () => [] })
+const { data: spMaster } = await useFetch('/api/sasaran-program', { default: () => [] })
+const { data: ssMaster } = await useFetch('/api/sasaran-strategis', { default: () => [] })
 
 const skTitleById = computed(() => {
   const map = new Map<number, string>()
@@ -748,40 +834,69 @@ const skTitleById = computed(() => {
 
 const isSuperAdmin = computed(() => role.value?.toLowerCase() === 'super_admin')
 const isAdmin = computed(() => role.value?.toLowerCase() === 'admin')
-const isUserOnly = computed(() => role.value?.toLowerCase() === 'unit_kerja')
-const canInput = computed(() => isSuperAdmin.value || isAdmin.value || isUserOnly.value)
+const canDeleteRencanaAksi = computed(
+  () => isSuperAdmin.value && (isMaster.value || superAdminManage.value),
+)
+type SuperAdminLevelFilter = 'all' | 'strategis' | 'program' | 'kegiatan'
+const superAdminLevelFilter = ref<SuperAdminLevelFilter>('all')
+const superAdminLevelOptions: { value: SuperAdminLevelFilter; label: string }[] = [
+  { value: 'all', label: 'Semua tingkat' },
+  { value: 'strategis', label: 'SS' },
+  { value: 'program', label: 'SP' },
+  { value: 'kegiatan', label: 'SK' },
+]
+const roleSlug = computed(() => resolveRoleSlug(authUser.value))
+/** Unit isi RA: Eselon II (`unit_kerja`) dan Pimpinan/Kepala LAN (`pimpinan`). */
+const isPlanningUnitRole = computed(
+  () => roleSlug.value === 'unit_kerja' || roleSlug.value === 'pimpinan',
+)
+const canInput = computed(
+  () => isSuperAdmin.value || isAdmin.value || isPlanningUnitRole.value,
+)
 const canFilterByUnit = computed(() => isSuperAdmin.value || isAdmin.value)
 
 const loggedUnit = computed(() => String(authUser.value?.unit_kerja ?? '').trim())
 const lockedUnitLabel = computed(() => loggedUnit.value || 'Unit Anda')
 
-const unitKinerjaScope = computed(() => resolveUnitKinerjaScope(authUser.value))
-/** Eselon I: anchor tampilan SP; Eselon II: SK (satu pola UI, isi beda). */
-const anchorByProgram = computed(() => unitKinerjaScope.value.level === 1)
+const anchorByProgram = computed(() => planningAnchor.value === 'program')
+const anchorByStrategis = computed(() => planningAnchor.value === 'strategis')
 
 const statPrimaryLabel = computed(() => {
   if (!isPerencanaan.value) return 'Sasaran kegiatan (SK)'
   if (unitKinerjaScope.value.level === 1) return 'Indikator program (PK disetujui)'
-  if (unitKinerjaScope.value.level === 0) return 'Indikator (PK disetujui)'
+  if (unitKinerjaScope.value.level === 0) return 'Indikator strategis (PK disetujui)'
   return 'Indikator kegiatan (PK disetujui)'
 })
 
-const listCountUnitLabel = computed(() =>
-  unitKinerjaScope.value.level === 1 ? 'indikator program' : 'indikator',
-)
+const listCountUnitLabel = computed(() => {
+  const lv = unitKinerjaScope.value.level
+  if (lv === 1) return 'indikator program'
+  if (lv === 0) return 'indikator strategis'
+  return 'indikator'
+})
 
-const searchPlaceholder = computed(() =>
-  isPerencanaan.value
-    ? 'Cari SK, indikator, atau uraian aktivitas'
-    : anchorByProgram.value
+const searchPlaceholder = computed(() => {
+  if (superAdminManage.value) return 'Cari SS, SP, SK, indikator, aktivitas, atau unit…'
+  if (!isPerencanaan.value) {
+    return anchorByProgram.value
       ? 'Cari SP, indikator, aktivitas, atau unit…'
-      : 'Cari SK, aktivitas, unit, atau indikator…',
-)
+      : 'Cari SK, aktivitas, unit, atau indikator…'
+  }
+  if (anchorByStrategis.value) return 'Cari SS, indikator, atau uraian aktivitas'
+  if (anchorByProgram.value) return 'Cari SP, indikator, atau uraian aktivitas'
+  return 'Cari SK, indikator, atau uraian aktivitas'
+})
 
-const accordionKodeLabel = computed(() => (anchorByProgram.value ? 'Kode SP' : 'Kode SK'))
-const accordionSasaranLabel = computed(() =>
-  anchorByProgram.value ? 'Sasaran program' : 'Sasaran kegiatan',
-)
+const accordionKodeLabel = computed(() => {
+  if (anchorByStrategis.value) return 'Kode SS'
+  if (anchorByProgram.value) return 'Kode SP'
+  return 'Kode SK'
+})
+const accordionSasaranLabel = computed(() => {
+  if (anchorByStrategis.value) return 'Sasaran strategis'
+  if (anchorByProgram.value) return 'Sasaran program'
+  return 'Sasaran kegiatan'
+})
 
 const unitKerjaId = computed((): number | null => {
   const u = authUser.value
@@ -810,7 +925,7 @@ function raInputLockLevel(ikuId: number) {
   return resolveUnitInputLockLevel({
     globalOpen: allRowsOpen.value,
     unitOpen: isUnitInputOpen(uKey),
-    indikatorOpen: isIndikatorInputOpen(unitKerjaId.value, loggedUnit.value, ikuId, `ik:${ikuId}`),
+    indikatorOpen: isIndikatorInputOpen(unitKerjaId.value, loggedUnit.value, raPaketStoreRecordId(planningAnchor.value, ikuId, unitKerjaId.value), ''),
   })
 }
 
@@ -818,7 +933,7 @@ function raIndikatorInputOpen(ikuId: number): boolean {
   if (!isPerencanaan.value) return true
   const uKey = unitInputAccessKey(unitKerjaId.value, loggedUnit.value)
   if (!isUnitInputOpen(uKey)) return false
-  return isIndikatorInputOpen(unitKerjaId.value, loggedUnit.value, ikuId, `ik:${ikuId}`)
+  return isIndikatorInputOpen(unitKerjaId.value, loggedUnit.value, raPaketStoreRecordId(planningAnchor.value, ikuId, unitKerjaId.value), '')
 }
 
 useKinerjaIntegrationSync(() => {
@@ -844,7 +959,7 @@ const addLink = computed(() => {
   const unit = canFilterByUnit.value ? selectedUnit.value.trim() : loggedUnit.value.trim()
   if (unit) q.set('unit', unit)
   const y = selectedYear.value.trim()
-  if (isPerencanaan.value && y && isValidRenstraYearStr(y)) q.set('tahun', y)
+  if ((isPerencanaan.value || superAdminManage.value) && y && isValidRenstraYearStr(y)) q.set('tahun', y)
   const qs = q.toString()
   return qs ? `${routes.value.add}?${qs}` : routes.value.add
 })
@@ -864,6 +979,8 @@ type RaTableRow = {
   kodeSk: string
   sasaranTitle: string
   title: string
+  level?: 'strategis' | 'program' | 'kegiatan'
+  groupKey?: string
 }
 
 type RaActivityRow = {
@@ -883,9 +1000,20 @@ type RaSkGroup = {
   spNama: string
   activities: RaActivityRow[]
   indicators?: RaPlanningIndikatorBlock[]
+  level?: 'strategis' | 'program' | 'kegiatan'
+}
+
+function groupKodeLabel(group: RaSkGroup): string {
+  return group.level === 'strategis' ? 'Kode SS' : group.level === 'program' ? 'Kode SP' : 'Kode SK'
+}
+
+function groupSasaranLabel(group: RaSkGroup): string {
+  return group.level === 'strategis' ? 'Sasaran strategis' : group.level === 'program' ? 'Sasaran program' : 'Sasaran kegiatan'
 }
 
 function accordionKodeValue(group: RaSkGroup): string {
+  if (superAdminManage.value) return group.kodeSk
+  if (anchorByStrategis.value) return group.kodeSk || 'SS'
   if (anchorByProgram.value && group.spKode) return group.spKode
   const sk = skById.value.get(group.skId)
   const resolved = resolveSkDisplayKode(skMaster.value ?? [], group.skId, sk ?? { kode_sk: group.kodeSk })
@@ -893,6 +1021,8 @@ function accordionKodeValue(group: RaSkGroup): string {
 }
 
 function accordionSasaranTitle(group: RaSkGroup): string {
+  if (superAdminManage.value) return group.sasaranTitle
+  if (anchorByStrategis.value) return group.sasaranTitle
   if (anchorByProgram.value && group.spNama) return group.spNama
   return group.sasaranTitle
 }
@@ -916,11 +1046,45 @@ function rowTahunRaw(row: RawRencanaAksiRow): string {
   return String(row.tahun ?? row.year ?? '').trim()
 }
 
+/** Kunci kelompok master: SK per `skId`; SS/SP per indikator (hindari tumpuk di skId 0). */
+function coalesceRaSasaranTitle(row: RawRencanaAksiRow): string {
+  const anchor = rencanaAksiAnchorKind(row)
+  const ind = String(row.indikatorRingkasan ?? row.indikatorNama ?? row.indikatorLabel ?? '').trim()
+  if (ind) return ind
+  if (anchor === 'strategis') {
+    return String(row.sasaranStrategisNama ?? row.ssNama ?? row.nama_ss ?? '').trim()
+  }
+  if (anchor === 'program') {
+    return String(row.sasaranProgramNama ?? row.spNama ?? row.nama_sp ?? '').trim()
+  }
+  return ''
+}
+
+function masterGroupSkIdForRow(row: RawRencanaAksiRow): number {
+  const anchor = rencanaAksiAnchorKind(row)
+  const skId = rencanaAksiSkId(row)
+  if (anchor === 'kegiatan' && skId > 0) return skId
+  const iss = rencanaAksiIndikatorStrategisId(row)
+  if (anchor === 'strategis' && iss > 0) return -(iss * 4 + 1)
+  const ip = rencanaAksiIndikatorProgramId(row)
+  if (anchor === 'program' && ip > 0) return -(ip * 4 + 2)
+  if (skId > 0) return skId
+  return -(Number(row.id) || 1)
+}
+
 const validRows = computed(() => {
   const parsed = parseRencanaAksiApiList(rencanaData.value ?? [])
   const enriched = enrichRencanaAksiListFromSkMaster(parsed, skMaster.value ?? [])
-  return prepareMasterRencanaAksiRows(enriched)
+  let rows = prepareMasterRencanaAksiRows(enriched)
+  if (superAdminManage.value && superAdminLevelFilter.value !== 'all') {
+    rows = filterRencanaAksiRowsForPlanningLevel(rows, superAdminLevelFilter.value)
+  }
+  return rows
 })
+
+const raSasaranLookup = computed(() =>
+  createRaSasaranLookup(ssMaster.value, spMaster.value, skMaster.value),
+)
 
 const tableRows = computed((): RaTableRow[] => {
   let rows = [...validRows.value]
@@ -941,6 +1105,11 @@ const tableRows = computed((): RaTableRow[] => {
   if (searchQuery.value.trim()) {
     const q = searchQuery.value.toLowerCase()
     rows = rows.filter((r) => {
+      if (superAdminManage.value) {
+        const sasaran = raSasaranLookup.value(r)
+        return [rencanaAksiTitle(r), sasaran.kode, sasaran.title, r.indikatorRingkasan, r.indikatorNama, r.unitKerjaNama]
+          .some((value) => String(value ?? '').toLowerCase().includes(q))
+      }
       const skId = rencanaAksiSkId(r)
       const sasaran =
         skTitleById.value.get(skId) || rencanaAksiSasaranLabel(r)
@@ -962,8 +1131,28 @@ const tableRows = computed((): RaTableRow[] => {
   }
 
   const mapped = rows.map((r) => {
-    const skId = rencanaAksiSkId(r)
-    const sasaranRaw = skTitleById.value.get(skId) || rencanaAksiSasaranLabel(r)
+    if (superAdminManage.value) {
+      const sasaran = raSasaranLookup.value(r)
+      const unit = String(r.unitKerjaNama ?? r.unit_kerja ?? '—')
+      const unitKey = String(r.unitKerjaId ?? r.unit_kerja_id ?? unit)
+      return {
+        id: Number(r.id),
+        skId: sasaran.sasaranId,
+        spId: Number(r.sasaranProgramId ?? r.sasaran_program_id ?? 0),
+        unitKerja: unit,
+        kodeSk: sasaran.kode,
+        sasaranTitle: sasaran.title,
+        title: rencanaAksiTitle(r),
+        level: sasaran.level,
+        groupKey: `${sasaran.level}:${unitKey}:${sasaran.sasaranId || `indikator-${sasaran.anchorId || r.id}`}`,
+      }
+    }
+    const skId = masterGroupSkIdForRow(r)
+    const rawSkId = rencanaAksiSkId(r)
+    const sasaranRaw =
+      skTitleById.value.get(rawSkId) ||
+      coalesceRaSasaranTitle(r) ||
+      rencanaAksiSasaranLabel(r)
     return {
       id: Number(r.id),
       skId,
@@ -986,35 +1175,66 @@ const tableRows = computed((): RaTableRow[] => {
   return mapped
 })
 
-const planningGroups = computed((): RaPlanningSkGroup[] => {
-  void pkIntegrationRev.value
-  if (!isPerencanaan.value) return []
-  const y = Number(selectedYear.value)
-  if (!Number.isFinite(y) || y < 2025) return []
-  const unitFilter = canFilterByUnit.value ? selectedUnit.value.trim() : loggedUnit.value
-  let groups = buildRencanaAksiPlanningGroups({
-    skRaw: skMaster.value ?? [],
-    raRows: validRows.value,
-    tahun: y,
-    unitFilter: unitFilter || undefined,
-    isIndikatorInputOpen: isPerencanaan.value ? raIndikatorInputOpen : undefined,
-    inputLockLevelForIndikator: isPerencanaan.value ? raInputLockLevel : undefined,
-  })
-  const q = searchQuery.value.trim().toLowerCase()
-  if (q) {
-    groups = groups
-      .map((g) => filterPlanningSkGroupBySearch(g, q))
-      .filter((g): g is RaPlanningSkGroup => g != null)
+const planningGroupsResult = computed((): { groups: RaPlanningSkGroup[]; error: boolean } => {
+  try {
+    void pkIntegrationRev.value
+    if (!isPerencanaan.value) return { groups: [], error: false }
+    const y = Number(selectedYear.value)
+    if (!Number.isFinite(y) || y < 2025) return { groups: [], error: false }
+    const unitFilter = canFilterByUnit.value
+      ? selectedUnit.value.trim()
+      : planningAnchor.value === 'kegiatan'
+        ? loggedUnit.value
+        : ''
+    let groups =
+      planningAnchor.value === 'strategis'
+        ? buildRencanaAksiPlanningGroupsFromStrategis({
+            ssRaw: ssMaster.value ?? [],
+            raRows: validRows.value,
+            tahun: y,
+            unitKerjaId: unitKerjaId.value,
+            isIndikatorInputOpen: isPerencanaan.value ? raIndikatorInputOpen : undefined,
+            inputLockLevelForIndikator: isPerencanaan.value ? raInputLockLevel : undefined,
+          })
+        : planningAnchor.value === 'program'
+          ? buildRencanaAksiPlanningGroupsFromProgram({
+              spRaw: spMaster.value ?? [],
+              raRows: validRows.value,
+              tahun: y,
+              unitFilter: unitFilter || undefined,
+              unitKerjaId: unitKerjaId.value,
+              isIndikatorInputOpen: isPerencanaan.value ? raIndikatorInputOpen : undefined,
+              inputLockLevelForIndikator: isPerencanaan.value ? raInputLockLevel : undefined,
+            })
+          : buildRencanaAksiPlanningGroups({
+              skRaw: skMaster.value ?? [],
+              raRows: validRows.value,
+              tahun: y,
+              unitFilter: unitFilter || undefined,
+              unitKerjaId: unitKerjaId.value,
+              isIndikatorInputOpen: isPerencanaan.value ? raIndikatorInputOpen : undefined,
+              inputLockLevelForIndikator: isPerencanaan.value ? raInputLockLevel : undefined,
+            })
+    const q = searchQuery.value.trim().toLowerCase()
+    if (q) {
+      groups = groups
+        .map((g) => filterPlanningSkGroupBySearch(g, q))
+        .filter((g): g is RaPlanningSkGroup => g != null)
+    }
+    return { groups, error: false }
+  } catch (error) {
+    console.error('Gagal menyusun daftar rencana aksi:', error)
+    return { groups: [], error: true }
   }
-  return groups
 })
+const planningGroups = computed(() => planningGroupsResult.value.groups)
 
 function filterPlanningSkGroupBySearch(g: RaPlanningSkGroup, q: string): RaPlanningSkGroup | null {
   const skHay = [g.kodeSk, g.sasaranTitle, g.unitKerja, g.spKode, g.spNama].join(' ').toLowerCase()
   if (skHay.includes(q)) return g
 
   const indicators: RaPlanningIndikatorBlock[] = []
-  for (const ind of g.indicators) {
+  for (const ind of g.indicators ?? []) {
     const labelHay = ind.indikatorLabel.toLowerCase()
     if (labelHay.includes(q)) {
       indicators.push(ind)
@@ -1034,6 +1254,7 @@ function filterPlanningSkGroupBySearch(g: RaPlanningSkGroup, q: string): RaPlann
 }
 
 const raGroups = computed((): RaSkGroup[] => {
+  try {
   if (isPerencanaan.value) {
     return planningGroups.value.map((g) => ({
       skId: g.skId,
@@ -1043,18 +1264,19 @@ const raGroups = computed((): RaSkGroup[] => {
       sasaranTitle: g.sasaranTitle,
       spKode: g.spKode,
       spNama: g.spNama,
-      activities: g.indicators.flatMap((i) => i.activities),
-      indicators: g.indicators,
+      activities: (g.indicators ?? []).flatMap((i) => i.activities ?? []),
+      indicators: g.indicators ?? [],
     }))
   }
-  const bySk = new Map<number, RaSkGroup>()
+  const bySk = new Map<string | number, RaSkGroup>()
   for (const row of tableRows.value) {
-    let group = bySk.get(row.skId)
+    const key = row.groupKey ?? row.skId
+    let group = bySk.get(key)
     if (!group) {
-      const sk = skById.value.get(row.skId)
+      const sk = !superAdminManage.value || row.level === 'kegiatan' ? skById.value.get(row.skId) : undefined
       const spParts = sk ? resolveSpIndukDisplay(sk) : { kode: '', nama: '' }
       group = {
-        skId: row.skId,
+        skId: superAdminManage.value ? -row.id : row.skId,
         spId: row.spId,
         unitKerja: row.unitKerja,
         kodeSk: row.kodeSk,
@@ -1062,8 +1284,9 @@ const raGroups = computed((): RaSkGroup[] => {
         spKode: spParts.kode && spParts.kode !== '—' ? spParts.kode : '',
         spNama: spParts.nama && spParts.nama !== '—' ? spParts.nama : '',
         activities: [],
+        level: row.level,
       }
-      bySk.set(row.skId, group)
+      bySk.set(key, group)
     }
     group.activities.push({
       id: row.id,
@@ -1083,6 +1306,9 @@ const raGroups = computed((): RaSkGroup[] => {
     if (byUnit !== 0) return byUnit
     return a.kodeSk.localeCompare(b.kodeSk, undefined, { numeric: true })
   })
+  } catch {
+    return []
+  }
 })
 
 const listGroups = computed(() => raGroups.value)
@@ -1095,34 +1321,55 @@ const hiddenByUnitFilter = computed(() => {
   return listGroups.value.length === 0
 })
 
-const summary = computed(() => {
-  if (isPerencanaan.value) {
-    const indikatorCount = planningGroups.value.reduce((s, g) => s + g.indicators.length, 0)
-    const raCount = planningGroups.value.reduce(
-      (s, g) => s + g.indicators.reduce((a, i) => a + i.activities.length, 0),
-      0,
-    )
-    return {
-      skGroupCount: indikatorCount,
-      indikatorCount,
-      raCount,
-      yearLabel: selectedYear.value.trim() || 'Semua',
+type RaListSummary = {
+  skGroupCount: number
+  indikatorCount: number
+  raCount: number
+  yearLabel: string
+}
+
+const EMPTY_RA_SUMMARY: RaListSummary = {
+  skGroupCount: 0,
+  indikatorCount: 0,
+  raCount: 0,
+  yearLabel: 'Semua',
+}
+
+function buildRaListSummary(): RaListSummary {
+  const yearLabel = selectedYear.value.trim() || 'Semua'
+  try {
+    if (isPerencanaan.value) {
+      const indikatorCount = planningGroups.value.reduce(
+        (s, g) => s + (g.indicators?.length ?? 0),
+        0,
+      )
+      const raCount = planningGroups.value.reduce(
+        (s, g) =>
+          s + (g.indicators ?? []).reduce((a, i) => a + (i.activities?.length ?? 0), 0),
+        0,
+      )
+      return { skGroupCount: indikatorCount, indikatorCount, raCount, yearLabel }
     }
+    return {
+      skGroupCount: listGroups.value?.length ?? 0,
+      indikatorCount: 0,
+      raCount: tableRows.value?.length ?? 0,
+      yearLabel,
+    }
+  } catch {
+    return { ...EMPTY_RA_SUMMARY, yearLabel }
   }
-  return {
-    skGroupCount: listGroups.value.length,
-    indikatorCount: 0,
-    raCount: tableRows.value.length,
-    yearLabel: selectedYear.value.trim() || 'Semua',
-  }
-})
+}
+
+/** Ringkasan kartu stat — nama eksplisit (hindari tabrakan / undefined di SSR). */
+const raPageSummary = computed((): RaListSummary => buildRaListSummary())
 
 const paketSummary = computed(() => {
   const out = { menunggu: 0, disetujui: 0, ditolak: 0, belumDiajukan: 0 }
   if (!isPerencanaan.value) return out
   for (const g of planningGroups.value) {
-    for (const ind of g.indicators) {
-      if (ind.indikatorKinerjaId <= 0 || !ind.activities.length) continue
+    for (const ind of g.indicators ?? []) {
+      if (ind.indikatorKinerjaId <= 0 || !(ind.activities?.length ?? 0)) continue
       switch (ind.paketStatus) {
         case 'proposed':
           out.menunggu++
@@ -1247,16 +1494,28 @@ function collapseAll() {
 }
 
 function appendRaLink(group: RaSkGroup, indikatorKinerjaId?: number) {
-  const q = new URLSearchParams({ skId: String(group.skId) })
+  const q = new URLSearchParams()
+  if (planningAnchor.value === 'strategis') {
+    q.set('ssId', String(group.skId))
+  } else {
+    q.set('skId', String(group.skId))
+    if (group.spId > 0) q.set('spId', String(group.spId))
+  }
   if (group.unitKerja && group.unitKerja !== '—') q.set('unit', group.unitKerja)
-  if (group.spId > 0) q.set('spId', String(group.spId))
   if (indikatorKinerjaId && indikatorKinerjaId > 0) {
     q.set('indikatorKinerjaId', String(indikatorKinerjaId))
+    if (planningAnchor.value === 'strategis') {
+      q.set('indikatorStrategisId', String(indikatorKinerjaId))
+    } else if (planningAnchor.value === 'program') {
+      q.set('indikatorProgramId', String(indikatorKinerjaId))
+    }
     const ind = group.indicators?.find((i) => i.indikatorKinerjaId === indikatorKinerjaId)
     const nextNo = (ind?.activitiesTotalBeforeFilter ?? ind?.activities.length ?? 0) + 1
     q.set('nextAktivitas', String(nextNo))
   }
   if (selectedYear.value.trim()) q.set('tahun', selectedYear.value.trim())
+  if (planningAnchor.value === 'program') q.set('anchor', 'program')
+  if (planningAnchor.value === 'strategis') q.set('anchor', 'strategis')
   return `${routes.value.add}?${q.toString()}`
 }
 
@@ -1341,6 +1600,14 @@ function resetSubmitDialog() {
 }
 
 function openSubmitDialog(group: RaPlanningSkGroup, ind: RaPlanningIndikatorBlock) {
+  if (!ind.activities.length) {
+    toast.info('Belum bisa diajukan', 'Tambah minimal satu aktivitas terlebih dahulu.')
+    return
+  }
+  if (!ind.canSubmitPaket) {
+    toast.info('Belum bisa diajukan', 'Paket masih menunggu verifikator atau input dikunci.')
+    return
+  }
   submitDialog.group = group
   submitDialog.ind = ind
   submitDialog.activityCount = ind.activities.length
@@ -1415,22 +1682,34 @@ function paketTahun(): number {
 async function submitPaketVerifikator(group: RaSkGroup, ind: RaPlanningIndikatorBlock) {
   const tahun = paketTahun()
   try {
-    await hydrateKegiatanPkFromApi({ tahun })
+    if (planningAnchor.value === 'strategis') {
+      await hydrateStrategisPkFromApi({ tahun, unitKerjaId: unitKerjaId.value })
+    } else if (planningAnchor.value === 'program') {
+      await hydrateProgramPkFromApi({ tahun, unitKerjaId: unitKerjaId.value })
+    } else {
+      await hydrateKegiatanPkFromApi({ tahun, unitKerjaId: unitKerjaId.value })
+    }
   } catch {
     toast.info('Rencana aksi', 'Gagal memuat data terbaru. Ditampilkan data tersimpan.')
   }
-  const res = submitRaPaketForIndikator({
+  await refresh()
+  const res = await submitRaPaketForIndikator({
     recordId: ind.indikatorKinerjaId,
     skId: group.skId,
     tahun,
     unitKerja: group.unitKerja,
+    unitKerjaId: unitKerjaId.value,
+    planningLevel: planningAnchor.value,
+    ssId: planningAnchor.value === 'strategis' ? group.skId : undefined,
+    spId: planningAnchor.value === 'program' ? group.skId : undefined,
     raRaw: rencanaData.value ?? [],
   })
   if (res.ok) {
+    await refresh()
     pkIntegrationRev.value++
     toast.success(
       'Usulan diajukan',
-      `${ind.indikatorLabel} · ${ind.activities.length} aktivitas — verifikator tinjau di Verifikasi usulan → Rencana Aksi.`,
+      `${ind.indikatorLabel} · ${ind.activities.length} aktivitas — usulan menunggu peninjauan verifikator melalui menu Verifikasi Usulan, bagian Rencana Aksi.`,
     )
   } else {
     toast.error('Belum bisa diajukan', res.message)
@@ -1443,27 +1722,77 @@ async function syncPkForPlanningList() {
   pkSyncing.value = true
   pkSyncFailed.value = false
   try {
-    await hydrateKegiatanPkFromApi({
-      tahun,
-      unitKerjaId: unitKerjaId.value,
-    })
-    const rows = await apiListKegiatanPk({
-      tahun,
-      unitKerjaId: unitKerjaId.value,
-    })
-    const approvedThisYear = rows.filter((r) => r.status === 'approved').length
-    const proposedThisYear = rows.filter((r) => r.status === 'proposed').length
-    const approvedOtherYears: number[] = []
-    for (const y of RENSTRA_YEARS) {
-      if (y === tahun) continue
-      const other = await apiListKegiatanPk({
-        tahun: y,
+    if (planningAnchor.value === 'strategis') {
+      await hydrateStrategisPkFromApi({
+        tahun,
         unitKerjaId: unitKerjaId.value,
-        status: 'approved',
       })
-      if (other.length) approvedOtherYears.push(y)
+      const rows = await apiListStrategisPk({
+        tahun,
+        unitKerjaId: unitKerjaId.value,
+      })
+      const approvedThisYear = rows.filter((r) => r.status === 'approved').length
+      const proposedThisYear = rows.filter((r) => r.status === 'proposed').length
+      const approvedOtherYears: number[] = []
+      for (const y of RENSTRA_YEAR_STRINGS) {
+        const yn = Number(y)
+        if (yn === tahun) continue
+        const other = await apiListStrategisPk({
+          tahun: yn,
+          unitKerjaId: unitKerjaId.value,
+          status: 'approved',
+        })
+        if (other.length) approvedOtherYears.push(yn)
+      }
+      pkPlanningHint.value = { approvedThisYear, proposedThisYear, approvedOtherYears }
+    } else if (planningAnchor.value === 'program') {
+      await hydrateProgramPkFromApi({
+        tahun,
+        unitKerjaId: unitKerjaId.value,
+      })
+      const rows = await apiListProgramPk({
+        tahun,
+        unitKerjaId: unitKerjaId.value,
+      })
+      const approvedThisYear = rows.filter((r) => r.status === 'approved').length
+      const proposedThisYear = rows.filter((r) => r.status === 'proposed').length
+      const approvedOtherYears: number[] = []
+      for (const y of RENSTRA_YEAR_STRINGS) {
+        const yn = Number(y)
+        if (yn === tahun) continue
+        const other = await apiListProgramPk({
+          tahun: yn,
+          unitKerjaId: unitKerjaId.value,
+          status: 'approved',
+        })
+        if (other.length) approvedOtherYears.push(yn)
+      }
+      pkPlanningHint.value = { approvedThisYear, proposedThisYear, approvedOtherYears }
+    } else {
+      await hydrateKegiatanPkFromApi({
+        tahun,
+        unitKerjaId: unitKerjaId.value,
+      })
+      const rows = await apiListKegiatanPk({
+        tahun,
+        unitKerjaId: unitKerjaId.value,
+      })
+      const approvedThisYear = rows.filter((r) => r.status === 'approved').length
+      const proposedThisYear = rows.filter((r) => r.status === 'proposed').length
+      const approvedOtherYears: number[] = []
+      for (const y of RENSTRA_YEAR_STRINGS) {
+        const yn = Number(y)
+        if (yn === tahun) continue
+        const other = await apiListKegiatanPk({
+          tahun: yn,
+          unitKerjaId: unitKerjaId.value,
+          status: 'approved',
+        })
+        if (other.length) approvedOtherYears.push(yn)
+      }
+      pkPlanningHint.value = { approvedThisYear, proposedThisYear, approvedOtherYears }
     }
-    pkPlanningHint.value = { approvedThisYear, proposedThisYear, approvedOtherYears }
+    await hydrateRaPaketFromApi({ tahun, unitKerjaId: unitKerjaId.value ?? undefined })
     pkIntegrationRev.value++
   } catch {
     pkSyncFailed.value = true
@@ -1489,8 +1818,12 @@ async function confirmDeleteRencanaAksi() {
     await $fetch('/api/rencana-aksi', { method: 'DELETE', body: { id: deleteDialog.rowId } })
     deleteDialog.open = false
     resetDeleteDialog()
-    toast.success('Rencana aksi dihapus', 'Data berhasil dihapus dari master.')
+    toast.success('Rencana aksi dihapus', 'Aktivitas & status pengajuan paket diselaraskan ke database.')
     await refresh()
+    const y = Number(selectedYear.value)
+    if (Number.isFinite(y) && y >= 2025) {
+      await hydrateRaPaketFromApi({ tahun: y })
+    }
     pkIntegrationRev.value++
   } catch (error: unknown) {
     toast.error('Gagal menghapus', extractApiErrorMessage(error, 'Rencana aksi tidak dapat dihapus.'))
@@ -1514,7 +1847,7 @@ watch([searchQuery, selectedUnit, selectedYear], () => {
 })
 
 watch(loggedUnit, (u) => {
-  if (isUserOnly.value && u) selectedUnit.value = u
+  if (isPlanningUnitRole.value && u) selectedUnit.value = u
 }, { immediate: true })
 
 watch(selectedYear, (y) => {
@@ -1533,6 +1866,37 @@ watch(
   },
 )
 
+async function acknowledgeSavedFromForm() {
+  if (route.query.saved !== '1') return
+  await refresh()
+  if (isPerencanaan.value) {
+    await syncPkForPlanningList()
+  }
+  pkIntegrationRev.value++
+  toast.success('Rencana aksi tersimpan', 'Data sudah dimuat ulang di daftar.')
+  const nextQuery = { ...route.query }
+  delete nextQuery.saved
+  await router.replace({ query: nextQuery })
+}
+
+watch(
+  () => route.query.saved,
+  (v) => {
+    if (v === '1') void acknowledgeSavedFromForm()
+  },
+)
+
+let planningRefreshTimer: ReturnType<typeof setInterval> | null = null
+
+async function refreshPlanningFromServer() {
+  if (!isPerencanaan.value || pkSyncing.value) return
+  await Promise.all([refresh(), syncPkForPlanningList(), reloadInputAccess()])
+}
+
+function onPlanningFocus() {
+  void refreshPlanningFromServer()
+}
+
 onMounted(async () => {
   if (props.scope === 'perencanaan') {
     const resolved = resolveInitialSelectedYear()
@@ -1542,12 +1906,16 @@ onMounted(async () => {
   }
   persistPlanningYearToRouteAndStorage(selectedYear.value)
   await syncPkForPlanningList()
-  if (route.query.saved === '1') {
-    await refresh()
-    await syncPkForPlanningList()
-    pkIntegrationRev.value++
-    toast.success('Rencana aksi tersimpan', 'Data sudah dimuat ulang di daftar.')
-  }
+  await acknowledgeSavedFromForm()
+  window.addEventListener('focus', onPlanningFocus)
+  planningRefreshTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') void refreshPlanningFromServer()
+  }, 60000)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('focus', onPlanningFocus)
+  if (planningRefreshTimer) clearInterval(planningRefreshTimer)
 })
 </script>
 
@@ -2380,6 +2748,29 @@ onMounted(async () => {
 
 .ra-plan-unit {
   width: min(100%, 16rem);
+}
+
+.ra-level-chip {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.ra-level-chip:hover {
+  border-color: var(--sv-brand-400, #5b9bd5);
+  color: var(--sv-brand-800, #1d5691);
+}
+
+.ra-level-chip--active {
+  border-color: var(--sv-brand-600, #2c78c8);
+  background: color-mix(in srgb, var(--sv-brand-600, #2c78c8) 12%, white);
+  color: var(--sv-brand-800, #1d5691);
 }
 
 .ra-seg-btn {

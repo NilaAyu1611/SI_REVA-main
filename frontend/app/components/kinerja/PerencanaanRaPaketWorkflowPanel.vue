@@ -68,8 +68,8 @@
         <h3 class="ra-wf-history-title">{{ compact ? 'Riwayat' : 'Riwayat usulan & aktivitas' }}</h3>
         <button type="button" class="ra-wf-refresh" :disabled="busy" @click="reloadHistory">Muat ulang</button>
       </div>
-      <p v-if="!compact" class="ra-wf-history-sub">
-        Setiap simpan revisi, pengajuan, setuju, atau tolak tercatat per indikator.
+      <p class="ra-wf-history-sub">
+        Riwayat hanya tersimpan di browser ini dan tidak disinkronkan antar pengguna.
       </p>
       <ol v-if="history.length" class="ra-wf-history-list">
         <li v-for="(row, idx) in history" :key="String(row.id ?? idx)" class="ra-wf-history-item">
@@ -112,12 +112,12 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useKinerjaIntegrationSync } from '@/composables/useKinerjaIntegrationSync'
 import { raPaketStatusUiForIndikator } from '@/utils/rencanaAksiPaketIntegration'
+import type { RaPlanningLevel } from '@/utils/raPaketUsulanApi'
 import {
   formatRaPaketHistoryWhen,
   listRaPaketHistory,
   raPaketHistoryEventLabel,
   raPaketHistoryEventTone,
-  seedRaPaketHistoryFromStore,
 } from '@/utils/raPaketUsulanHistory'
 
 const props = withDefaults(
@@ -136,6 +136,8 @@ const props = withDefaults(
     pkKegiatanApproved?: boolean
     /** Verifikator: riwayat ringkas tanpa teks panduan unit. */
     compact?: boolean
+    planningLevel?: RaPlanningLevel
+    unitKerjaId?: number | null
   }>(),
   {
     activityCount: 0,
@@ -147,6 +149,8 @@ const props = withDefaults(
     showHistory: true,
     pkKegiatanApproved: true,
     compact: false,
+    planningLevel: 'kegiatan',
+    unitKerjaId: null,
   },
 )
 
@@ -167,6 +171,8 @@ const paketUi = computed(() => {
     tahun: props.tahun,
     activityCount: props.activityCount,
     pkApproved: props.pkKegiatanApproved !== false,
+    planningLevel: props.planningLevel,
+    unitKerjaId: props.unitKerjaId,
   })
 })
 
@@ -174,7 +180,9 @@ const history = computed(() => {
   void historyRev.value
   const id = props.indikatorKinerjaId ?? 0
   if (!id) return []
-  return listRaPaketHistory(id, props.tahun)
+  return listRaPaketHistory(id, props.tahun, {
+    planningLevel: props.planningLevel, unitKerjaId: props.unitKerjaId,
+  })
 })
 
 type Step = { key: string; no: number; label: string; done: boolean; current: boolean; bad?: boolean }
@@ -222,8 +230,6 @@ const steps = computed((): Step[] => {
 
 function reloadHistory() {
   busy.value = true
-  const id = props.indikatorKinerjaId ?? 0
-  if (id) seedRaPaketHistoryFromStore(id, props.tahun)
   historyRev.value++
   busy.value = false
 }
@@ -236,7 +242,6 @@ watch(
   () => [props.indikatorKinerjaId, props.tahun] as const,
   ([id, y]) => {
     if (id && id > 0 && Number.isFinite(y)) {
-      seedRaPaketHistoryFromStore(id, y)
       historyRev.value++
     }
   },
