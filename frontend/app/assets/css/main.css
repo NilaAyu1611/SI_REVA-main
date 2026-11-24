@@ -135,6 +135,23 @@ body, html {
 	cursor: wait;
 }
 
+.sv-admin-table-head tr {
+	background: linear-gradient(180deg, var(--sv-brand-800) 0%, var(--sv-brand-900) 100%);
+}
+.sv-admin-table-head th {
+	font-size: 0.6875rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: #f8fafc;
+	border-bottom: 2px solid #163a61;
+	white-space: nowrap;
+	line-height: 1.25;
+	vertical-align: middle;
+	text-align: left;
+	padding: 0.625rem 0.875rem;
+}
+
 /* Nomenklatur VMT & nama indikator master sasaran — satu gaya (selaras kolom misi) */
 .master-nomenklatur-text {
 	font-size: 0.8125rem;
