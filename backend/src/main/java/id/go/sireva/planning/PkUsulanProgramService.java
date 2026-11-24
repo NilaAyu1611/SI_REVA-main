@@ -83,12 +83,10 @@ public class PkUsulanProgramService {
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
         Long spId = JsonValues.longValue(body, "spId");
-        if (spId == null) {
-            spId = repository.resolveSpIdForIndikator(indikatorId)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "SP indikator tidak ditemukan."));
-        }
-        if (!repository.indikatorBelongsToSp(indikatorId, spId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indikator tidak terikat ke sasaran program (spId).");
+        long resolvedSpId = repository.resolveSpIdForIndikator(indikatorId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "SP indikator tidak ditemukan."));
+        if (spId == null || !repository.indikatorBelongsToSp(indikatorId, spId)) {
+            spId = resolvedSpId;
         }
 
         BigDecimal baseline = JsonValues.decimal(body, "baselineNilai", "baseline");
@@ -105,6 +103,11 @@ public class PkUsulanProgramService {
         status = status.trim().toLowerCase();
         if (!List.of("draft", "proposed", "approved", "rejected").contains(status)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status tidak valid.");
+        }
+
+        if (("proposed".equals(status) || "approved".equals(status)) && targetUsulan == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "targetUsulan wajib untuk status diusulkan/disetujui.");
         }
 
         repository.upsert(indikatorId, spId, unitKerjaId, tahun, baseline, targetUsulan, targetDisetujui, link, status);
@@ -378,6 +381,7 @@ public class PkUsulanProgramService {
             row.put("pkUsulanId", pkId);
         }
         row.put("pkUsulanId", pkId);
+        row.put("unitKerjaId", unitKerjaId);
         if ((row.get("kodeIku") == null || String.valueOf(row.get("kodeIku")).isBlank()) && indikatorId <= 0
                 && pkId > 0) {
             row.put("kodeIku", null);
