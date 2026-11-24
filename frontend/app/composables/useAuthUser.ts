@@ -50,12 +50,30 @@ export function useAuthUser() {
 
   const clearAuthUser = () => {
     authUser.value = null;
-   
-    const cookie = useCookie('sireva_user')
+
+    const cookie = useCookie<AuthUser | null>('sireva_user', { path: '/' })
     try {
       cookie.value = null
     } catch (e) {
       console.warn('Failed to clear sireva_user cookie:', e)
+    }
+  };
+
+  /** Hapus sesi lalu paksa ke halaman login (hindari nyangkut di layout dashboard). */
+  const logout = async () => {
+    try {
+      await $fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      })
+    } catch (error) {
+      console.error('Gagal mengakhiri sesi:', error)
+      if (import.meta.client) window.alert('Gagal keluar. Periksa koneksi dan coba kembali.')
+      return
+    }
+    clearAuthUser()
+    if (import.meta.client) {
+      await navigateTo('/login', { replace: true })
     }
   };
 
@@ -64,7 +82,6 @@ export function useAuthUser() {
     if (!id) return null;
     const data = await $fetch<{ success?: boolean; user?: AuthUser | null }>(
       '/api/auth/me',
-      { query: { user_id: id } },
     );
     if (data?.success && data.user) {
       setAuthUser(data.user);
@@ -78,6 +95,7 @@ export function useAuthUser() {
     role,
     setAuthUser,
     clearAuthUser,
+    logout,
     refreshAuthProfile,
   };
 }

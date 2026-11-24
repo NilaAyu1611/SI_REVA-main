@@ -249,6 +249,11 @@ const userAdminMenuItems: SidebarMenuItem[] = [
     href: SIDEBAR_MENU_ROUTES.kelolaPeriode,
     icon: 'IconCalendarEvent',
   },
+  {
+    label: 'Kalender Triwulan',
+    href: SIDEBAR_MENU_ROUTES.kelolaKalenderTriwulan,
+    icon: 'IconCalendarEvent',
+  },
 ];
 
 export function useSidebarMenu(options: UseSidebarMenuOptions = {}) {
