@@ -2,6 +2,7 @@ import { useAuthUser } from '~/composables/useAuthUser'
 import { getRoleHomePath, resolveRoleSlug, ROLE_SLUGS, type RoleSlug } from '~/utils/roles'
 import {
   allowedRelativePathsForUnitScope,
+  PEMANTAUAN_SASARAN_INDEX_PATHS,
   resolveUnitKinerjaScope,
 } from '@/utils/unitKinerjaScope'
 import { resolvePostLoginPath } from '@/utils/authPostLogin'
@@ -109,7 +110,7 @@ export default defineNuxtRouteMiddleware((to, from) => {
         if (relativePath === '/dashboard') {
           return navigateTo(`/${userRole}/master-unit-kerja`)
         }
-        allowedPaths = ['/master-user', '/master-unit-kerja', '/kelola-periode']
+        allowedPaths = ['/master-user', '/master-unit-kerja', '/kelola-periode', '/kelola-kalender-triwulan']
       } else if (userRole === 'verifikator') {
         if (relativePath === '/dashboard') {
           return navigateTo(`/${userRole}/verifikasi-usulan/strategis`)
@@ -144,6 +145,10 @@ export default defineNuxtRouteMiddleware((to, from) => {
         const scope = resolveUnitKinerjaScope(authUser.value)
         if (relativePath === '/dashboard') {
           return navigateTo(`/${userRole}${scope.homePath}`)
+        }
+        const pathOnly = relativePath.split('?')[0] ?? relativePath
+        if (PEMANTAUAN_SASARAN_INDEX_PATHS.some((p) => pathOnly === p || pathOnly === `${p}/`)) {
+          return
         }
         allowedPaths = allowedRelativePathsForUnitScope(scope)
         if (relativePath.startsWith('/pemantauan-kinerja/rencana-aksi')) {
