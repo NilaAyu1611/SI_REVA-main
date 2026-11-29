@@ -1,15 +1,32 @@
 <template>
+  <Teleport v-if="redirecting" to="body">
+    <div
+      class="fixed inset-0 z-[120] flex flex-col items-center justify-center gap-3 bg-white text-slate-800"
+      role="status"
+      aria-live="polite"
+    >
+      <div
+        class="h-10 w-10 animate-spin rounded-full border-4 border-[#1F4F85]/20 border-t-[#1F4F85]"
+        aria-hidden="true"
+      />
+      <p class="text-sm font-medium">Masuk ke aplikasi…</p>
+    </div>
+  </Teleport>
+
   <Teleport to="body">
-    <Transition name="modal">
+    <Transition name="modal" mode="out-in">
       <div
         v-if="modelValue"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4"
-        @click.self="$emit('update:modelValue', false)"
+        class="fixed inset-0 z-[100] flex items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-modal-title"
       >
         <div
-          class="absolute inset-0 bg-black/50 backdrop-blur-sm"
-          @click="$emit('update:modelValue', false)"
-        ></div>
+          class="login-modal-backdrop absolute inset-0 bg-slate-950/45 backdrop-blur-sm"
+          aria-hidden="true"
+          @click="closeModal"
+        />
 
         <div
           class="relative bg-white rounded-2xl shadow-xl w-full max-w-xl max-h-[92vh] overflow-y-auto z-10"
@@ -17,7 +34,7 @@
           <button
             class="absolute top-4 right-4 text-slate-500 hover:text-slate-700 z-20 transition-colors"
             type="button"
-            @click="$emit('update:modelValue', false)"
+            @click="closeModal"
             aria-label="Tutup"
           >
             <svg
@@ -53,7 +70,7 @@
 
               <div class="space-y-3 md:space-y-4">
                 <div class="space-y-1.5">
-                  <h1 class="text-xl font-bold text-slate-900">Login</h1>
+                  <h1 id="login-modal-title" class="text-xl font-bold text-slate-900">Login</h1>
                   <p class="text-sm text-slate-600">
                     Disini kamu bisa login ke akun kamu
                   </p>
@@ -132,7 +149,7 @@
                       hierarchy="primary"
                       type="submit"
                       :loading="loading"
-                      :disabled="!isValid"
+                      :disabled="!formValid || loading"
                       class="w-full bg-[#1F4F85]! border-[#1F4F85]! text-white! hover:bg-[#183d68]!"
                     >
                       Masuk
@@ -149,8 +166,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
-import { useToast } from "#imports";
+import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { Button } from "@idds/vue";
 import { completeLoginSession } from "@/utils/authPostLogin";
 
@@ -159,32 +175,38 @@ const illustrasiImage = "/LANRI-ORG.png";
 const props = defineProps<{ modelValue: boolean }>();
 const emit = defineEmits<{ "update:modelValue": [value: boolean] }>();
 
-const toast = useToast();
-
 const usernameOrEmail = ref("");
 const password = ref("");
 const loading = ref(false);
+const redirecting = ref(false);
 const serverError = ref("");
 
-const errors = ref({ usernameOrEmail: "", password: "" });
+const showErrors = ref(false);
 
 const usernameRegex = /^[a-zA-Z0-9_.-]{2,}$/;
 
-const isValid = computed(() => {
-  if (!usernameOrEmail.value) {
-    errors.value.usernameOrEmail = "Username wajib diisi";
-  } else if (!usernameRegex.test(usernameOrEmail.value)) {
-    errors.value.usernameOrEmail =
-      "Username minimal 2 karakter, hanya huruf, angka, titik, underscore, atau strip";
-  } else {
-    errors.value.usernameOrEmail = "";
+const errors = computed(() => {
+  if (!showErrors.value) {
+    return { usernameOrEmail: "", password: "" };
   }
-  errors.value.password = !password.value ? "Password wajib diisi" : "";
+  let usernameOrEmailError = "";
+  const user = usernameOrEmail.value.trim();
+  if (!user) {
+    usernameOrEmailError = "Username wajib diisi";
+  } else if (!usernameRegex.test(user)) {
+    usernameOrEmailError =
+      "Username minimal 2 karakter, hanya huruf, angka, titik, underscore, atau strip";
+  }
+  const passwordError = !password.value ? "Password wajib diisi" : "";
+  return { usernameOrEmail: usernameOrEmailError, password: passwordError };
+});
+
+const formValid = computed(() => {
+  const user = usernameOrEmail.value.trim();
   return (
-    !errors.value.usernameOrEmail &&
-    !errors.value.password &&
-    usernameOrEmail.value &&
-    password.value
+    !!user &&
+    !!password.value &&
+    usernameRegex.test(user)
   );
 });
 
@@ -192,19 +214,65 @@ const resetForm = () => {
   usernameOrEmail.value = "";
   password.value = "";
   serverError.value = "";
-  errors.value = { usernameOrEmail: "", password: "" };
+  showErrors.value = false;
 };
 
-// Reset form when modal closes
+let savedScrollY = 0;
+
+function setBodyModalLock(locked: boolean) {
+  if (typeof document === "undefined") return;
+  const html = document.documentElement;
+  const body = document.body;
+  if (locked) {
+    savedScrollY = window.scrollY;
+    const scrollbarGap = Math.max(0, window.innerWidth - html.clientWidth);
+    body.style.paddingRight = scrollbarGap ? `${scrollbarGap}px` : "";
+    body.style.position = "fixed";
+    body.style.top = `-${savedScrollY}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+    body.style.width = "100%";
+    html.classList.add("login-scroll-lock");
+    body.classList.add("login-scroll-lock");
+  } else {
+    html.classList.remove("login-scroll-lock");
+    body.classList.remove("login-scroll-lock");
+    body.style.position = "";
+    body.style.top = "";
+    body.style.left = "";
+    body.style.right = "";
+    body.style.width = "";
+    body.style.paddingRight = "";
+    window.scrollTo(0, savedScrollY);
+  }
+  window.dispatchEvent(
+    new CustomEvent("sireva-login-modal", { detail: { open: locked } }),
+  );
+}
+
+function closeModal() {
+  emit("update:modelValue", false);
+}
+
 watch(
   () => props.modelValue,
-  (val) => {
-    if (!val) resetForm();
+  (open) => {
+    setBodyModalLock(open);
+    if (!open) {
+      resetForm();
+      redirecting.value = false;
+    }
   },
+  { immediate: true },
 );
 
+onBeforeUnmount(() => {
+  setBodyModalLock(false);
+});
+
 const handleLogin = async () => {
-  if (!isValid.value) return;
+  showErrors.value = true;
+  if (!formValid.value || loading.value || redirecting.value) return;
   loading.value = true;
   serverError.value = "";
 
@@ -218,29 +286,39 @@ const handleLogin = async () => {
       },
     });
     if (data.success && data.user?.id) {
-      toast.success("Login berhasil!");
+      redirecting.value = true;
       emit("update:modelValue", false);
       resetForm();
       await completeLoginSession(data.user);
-    } else if (data.success) {
-      toast.error("Login gagal", "Respons server tidak membawa data user.");
+      return;
+    }
+    if (data.success) {
       serverError.value = "Data user kosong";
     } else {
-      toast.error(data.message || "Login gagal");
       serverError.value = data.message || "Login gagal";
     }
   } catch (error: any) {
     console.error("Login error:", error);
-    const message = error.message || "Login gagal. Coba lagi.";
-    toast.error(message);
-    serverError.value = message;
+    serverError.value = error.message || "Login gagal. Coba lagi.";
   } finally {
-    loading.value = false;
+    if (!redirecting.value) loading.value = false;
   }
 };
 </script>
 
+<style>
+html.login-scroll-lock,
+body.login-scroll-lock {
+  overflow: hidden;
+}
+</style>
+
 <style scoped>
+.login-modal-backdrop {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
 .modal-enter-active,
 .modal-leave-active {
   transition: opacity 0.2s ease;
@@ -256,5 +334,13 @@ const handleLogin = async () => {
 .modal-enter-from .relative,
 .modal-leave-to .relative {
   transform: scale(0.95);
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #fff inset;
+  box-shadow: 0 0 0 1000px #fff inset;
+  -webkit-text-fill-color: #0f172a;
 }
 </style>
