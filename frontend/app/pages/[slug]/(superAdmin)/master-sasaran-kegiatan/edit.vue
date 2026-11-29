@@ -9,7 +9,8 @@
           </div>
           <div class="min-w-0">
             <p class="form-hero-eyebrow">Master Sasaran Kegiatan</p>
-            <h1 class="form-hero-title">Ubah data</h1>
+            <h1 class="form-hero-title">{{ pageTitle }}</h1>
+            <p v-if="indikatorEditMode" class="form-hero-sub">{{ pageSubtitle }}</p>
           </div>
         </div>
         <NuxtLink
@@ -38,6 +39,12 @@
     </div>
 
     <form v-else novalidate @submit.prevent="handleSubmit" class="space-y-5">
+      <p v-if="indikatorEditMode" class="edit-focus-banner" role="status">
+        Anda mengubah indikator <strong>{{ form.ind_kode || '—' }}</strong>
+        — {{ form.ind_nama || '…' }}
+        <span class="edit-focus-id">(database ID {{ form.ind_kinerja_id }})</span>
+      </p>
+
       <section class="form-panel overflow-hidden">
         <div class="form-panel-head form-panel-head-brand">
           <div class="form-panel-head-inner">
@@ -210,6 +217,13 @@ const indId = computed(() => {
   return Number.isFinite(n) && n > 0 ? n : 0
 })
 
+const indikatorEditMode = computed(() => indId.value > 0)
+const pageTitle = computed(() => (indikatorEditMode.value ? 'Ubah indikator kegiatan' : 'Ubah data'))
+const pageSubtitle = computed(
+  () =>
+    'Hanya baris indikator yang Anda pilih di daftar. Unit dan sasaran induk tidak diubah di sini.',
+)
+
 const loading = ref(true)
 const loadError = ref('')
 const submitting = ref(false)
@@ -242,7 +256,7 @@ function validateForm(): string | null {
   if (!form.satuan.trim()) return 'Satuan wajib diisi.'
   for (let i = 0; i < 5; i++) {
     if (String(form.targets[i] ?? '').trim() === '') {
-      return `Target tahun ${renstraYears[i]} wajib diisi.`
+      return `Target tahun ${renstraYears.value[i]} wajib diisi.`
     }
   }
   return null
@@ -302,7 +316,7 @@ onMounted(async () => {
     form.ind_kode = displaySkIndikatorKode(form.kode_sk, kodeDb, urutInSk)
     form.ind_nama = String(item.indikatorNama ?? item.nama_iku ?? '').trim()
     form.satuan = String(item.satuan ?? '').trim()
-    form.targets = renstraYears.map((_, i) => String(item[`target_${i + 1}`] ?? '').trim())
+    form.targets = renstraYears.value.map((_, i) => String(item[`target_${i + 1}`] ?? '').trim())
   } catch {
     loadError.value = 'Gagal memuat data.'
   } finally {
@@ -320,7 +334,7 @@ const handleSubmit = async () => {
   submitting.value = true
   try {
     const targets: Record<string, number> = {}
-    renstraYears.forEach((y, i) => {
+    renstraYears.value.forEach((y, i) => {
       targets[String(y)] = parseTargetNumber(form.targets[i])
     })
 
@@ -394,6 +408,30 @@ const handleSubmit = async () => {
   font-size: 1.5rem;
   font-weight: 700;
   color: var(--sv-brand-900, #164a7a);
+}
+
+.form-hero-sub {
+  margin: 0.35rem 0 0;
+  max-width: 36rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.edit-focus-banner {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #164a7a;
+  background: linear-gradient(90deg, var(--sv-brand-50, #f3f8fc), #fff);
+  border: 1px solid var(--sv-brand-100, #cbdeec);
+  border-radius: 0.625rem;
+}
+
+.edit-focus-id {
+  color: #64748b;
+  font-size: 0.8125rem;
 }
 
 .form-panel {
