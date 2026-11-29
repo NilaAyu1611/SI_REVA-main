@@ -2,6 +2,10 @@ package id.go.sireva.indikatorstrategis;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -41,11 +45,11 @@ class IndikatorStrategisServiceTest {
         var body = objectMapper.readTree("""
                 [{"sasaranStrategisId":9,"kode":"IK-1","nama":"Indikator","satuan":"persen"}]
                 """);
-        List<IndikatorStrategis> request = List.of(
-            new IndikatorStrategis(null, 9, "IK-1", "Indikator", "persen", null, null));
         List<IndikatorStrategis> expected = List.of(
                 new IndikatorStrategis(1L, 9, "IK-1", "Indikator", "persen", null, null));
-        when(repository.createBatch(request)).thenReturn(expected);
+        when(repository.resolvePrimarySasaranId(9)).thenReturn(9);
+        when(repository.existsKodeInKodeGroup(eq(9), any(String.class), isNull())).thenReturn(false);
+        when(repository.createBatch(anyList())).thenReturn(expected);
 
         assertEquals(expected, service.create(body));
     }
