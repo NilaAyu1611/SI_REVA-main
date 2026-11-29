@@ -48,6 +48,10 @@ export type VerifikatorPreviewUnitRow = {
   baselineDisplay: string
   /** Capaian tahun sebelumnya dari modul pemantauan (bukan input usulan). */
   baselineFromPemantauan?: boolean
+  /** Baseline tersimpan di usulan PK (unit / koreksi admin perencanaan). */
+  baselineIsManual?: boolean
+  baselineNilai?: number | null
+  baselineSumber?: 'usulan_pk' | 'capaian_tahun_sebelumnya' | 'none'
   targetDisplay: string
   usulanDisplay: string
   statusLabel: string
@@ -55,6 +59,8 @@ export type VerifikatorPreviewUnitRow = {
   linkReferensi?: string
   linkDisplay?: string
   hasLink?: boolean
+  baselineLinkReferensi?: string
+  hasBaselineLink?: boolean
   unitKerjaId?: number | null
   indikatorKinerjaId?: number | null
   pkUsulanId?: number | null
