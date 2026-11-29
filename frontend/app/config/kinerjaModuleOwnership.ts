@@ -21,7 +21,7 @@ export const KINERJA_MODULE_OWNERSHIP: KinerjaModuleZone[] = [
     key: 'rencana_aksi',
     label: 'Rencana Aksi (unit + verifikator)',
     primaryTeam: 'unit_kerja',
-    reviewerTeams: ['verifikator', 'team-super-admin'],
+    reviewerTeams: ['verifikator', 'superAdmin'],
     files: [
       `${KINERJA}/RencanaAksiListPage.vue`,
       `${KINERJA}/RencanaAksiDetailPage.vue`,
@@ -48,7 +48,7 @@ export const KINERJA_MODULE_OWNERSHIP: KinerjaModuleZone[] = [
   {
     key: 'shell',
     label: 'Navigasi & metrik bersama modul kinerja',
-    primaryTeam: 'team-shared',
+    primaryTeam: 'common',
     reviewerTeams: ['unit_kerja'],
     files: [
       `${KINERJA}/KinerjaModuleNav.vue`,
