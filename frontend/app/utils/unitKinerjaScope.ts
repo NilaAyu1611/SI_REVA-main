@@ -29,7 +29,7 @@ export type UnitKinerjaScope = {
   level: UnitEselonLevel | null
   perencanaanKeys: KinerjaMenuKey[]
   pemantauanKeys: Array<Exclude<KinerjaMenuKey, 'visi' | 'rencana-aksi'>>
-  /** Halaman utama setelah login / dashboard unit. */
+  /** Halaman kerja utama per eselon (perencanaan); bukan menu Dashboard. */
   homePath: string
   label: string
 }
