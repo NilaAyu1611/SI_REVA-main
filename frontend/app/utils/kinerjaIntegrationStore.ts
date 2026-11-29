@@ -24,6 +24,8 @@ export type LevelPkUsulanRecord = {
   targetDisetujui: number | null
   /** Capaian acuan sebelum tahun perencanaan — diisi unit (demo / hingga API baseline SK). */
   baselineNilai?: number | null
+  /** Kertas kerja / link acuan baseline (bukan link usulan PK). */
+  baselineLinkReferensi?: string
   linkReferensi: string
   rencanaAksi: LevelRencanaAksiLine[]
   status: PkUsulanStatus
@@ -247,6 +249,77 @@ export function listLevelLaporan(): LevelLaporanRecord[] {
   return readJson<LevelLaporanRecord[]>(LS_LEVEL_LAPORAN, [])
 }
 
+export function laporanIndikatorSlotKey(recordId: number | string): string {
+  const s = String(recordId)
+  const m = s.match(/^(\d+)@/)
+  return m ? m[1]! : s.split('@')[0]!
+}
+
+function pushSlotIndikatorKey(recordId: number | string): string {
+  return laporanIndikatorSlotKey(recordId)
+}
+
+function pushSlotUkKey(recordId: number | string): string {
+  const m = String(recordId).match(/^\d+@(\d+)$/)
+  return m ? m[1]! : '_'
+}
+
+function coerceScopedRecordForPush(record: LevelLaporanRecord): LevelLaporanRecord {
+  if (String(record.recordId).includes('@')) return record
+  if (record.level !== 'program' && record.level !== 'kegiatan') return record
+  const ind = pushSlotIndikatorKey(record.recordId)
+  const scoped = listLevelLaporan().find(
+    (x) =>
+      x.level === record.level &&
+      x.tahun === record.tahun &&
+      x.triwulan === record.triwulan &&
+      pushSlotIndikatorKey(x.recordId) === ind &&
+      pushSlotUkKey(x.recordId) !== '_',
+  )
+  if (scoped) {
+    return laporanRecordRichness(scoped) >= laporanRecordRichness(record)
+      ? scoped
+      : { ...record, recordId: scoped.recordId }
+  }
+  return record
+}
+
+/** Satu baris paling lengkap per indikator×triwulan — hindari upload versi kosong menimpa DB. */
+export function listLevelLaporanRecordsForServerPush(
+  tahun: number,
+  level?: KinerjaIntegrationLevel,
+): LevelLaporanRecord[] {
+  const pool = listLevelLaporan().filter((r) => {
+    if (r.tahun !== tahun) return false
+    if (level && r.level !== level) return false
+    return (
+      r.status !== 'draft' ||
+      r.realisasi != null ||
+      (r.capaianAksi?.length ?? 0) > 0 ||
+      (r.analisisCapaianKinerja?.some((s) => s?.trim()) ?? false)
+    )
+  })
+  const best = new Map<string, LevelLaporanRecord>()
+  for (const raw of pool) {
+    const r = coerceScopedRecordForPush(raw)
+    const slot = `${r.level}:${r.tahun}:${r.triwulan}:${pushSlotIndikatorKey(r.recordId)}:${pushSlotUkKey(r.recordId)}`
+    const prev = best.get(slot)
+    if (!prev || laporanRecordRichness(r) > laporanRecordRichness(prev)) best.set(slot, r)
+  }
+  return [...best.values()]
+}
+
+/** Satu baris per ID indikator (gabung `123` dan `123@unit` — selaras workbench). */
+export function dedupeLevelLaporanByIndikator(rows: LevelLaporanRecord[]): LevelLaporanRecord[] {
+  const best = new Map<string, LevelLaporanRecord>()
+  for (const r of rows) {
+    const key = laporanIndikatorSlotKey(r.recordId)
+    const prev = best.get(key)
+    if (!prev || laporanRecordRichness(r) > laporanRecordRichness(prev)) best.set(key, r)
+  }
+  return [...best.values()]
+}
+
 export function getLevelLaporan(
   level: KinerjaIntegrationLevel,
   recordId: number | string,
@@ -261,6 +334,42 @@ export function getLevelLaporan(
   )
 }
 
+export function laporanRecordRichness(r: LevelLaporanRecord): number {
+  let score = 0
+  if (r.realisasi != null) score += 2
+  if (r.linkReferensi?.trim()) score += 1
+  score += (r.capaianAksi?.filter((l) => l.capaian?.trim() || l.uraian?.trim()).length ?? 0) * 8
+  score += (r.analisisCapaianKinerja?.filter((s) => s?.trim()).length ?? 0) * 6
+  if (r.analisaPencapaian?.trim()) score += 3
+  if (r.analisaPermasalahan?.trim()) score += 3
+  if (r.rencanaTindakLanjut?.trim()) score += 3
+  if (r.usulanTargetTahunDepan != null) score += 2
+  if (r.usulanTargetAlasan?.trim()) score += 1
+  return score
+}
+
+export function pickRichestLevelLaporan(
+  level: KinerjaIntegrationLevel,
+  recordId: number | string,
+  tahun: number,
+  triwulan: LaporanTriwulan,
+  unitKerjaId?: number | null,
+): LevelLaporanRecord | null {
+  const ids = new Set(integrationRecordIdCandidates(level, recordId, unitKerjaId).map(String))
+  let best: LevelLaporanRecord | null = null
+  let bestScore = -1
+  for (const r of listLevelLaporan()) {
+    if (r.level !== level || r.tahun !== tahun || r.triwulan !== triwulan) continue
+    if (!ids.has(String(r.recordId))) continue
+    const score = laporanRecordRichness(r)
+    if (score > bestScore) {
+      best = r
+      bestScore = score
+    }
+  }
+  return best
+}
+
 export function getLevelLaporanForUnit(
   level: KinerjaIntegrationLevel,
   recordId: number | string,
@@ -268,11 +377,69 @@ export function getLevelLaporanForUnit(
   triwulan: LaporanTriwulan,
   unitKerjaId?: number | null,
 ): LevelLaporanRecord | null {
+  const richest = pickRichestLevelLaporan(level, recordId, tahun, triwulan, unitKerjaId)
+  if (richest) return richest
   for (const id of integrationRecordIdCandidates(level, recordId, unitKerjaId)) {
     const hit = getLevelLaporan(level, id, tahun, triwulan)
     if (hit) return hit
   }
   return null
+}
+
+function laporanRecordAliases(record: LevelLaporanRecord): LevelLaporanRecord[] {
+  const out: LevelLaporanRecord[] = [record]
+  const scoped = String(record.recordId)
+  const m = scoped.match(/^(\d+)@(\d+)$/)
+  if (m && (record.level === 'program' || record.level === 'kegiatan')) {
+    const ind = Number(m[1])
+    const uk = Number(m[2])
+    if (Number.isFinite(ind) && ind > 0) {
+      out.push({ ...record, recordId: ind })
+      out.push({ ...record, recordId: pkUsulanStoreRecordId(record.level, ind, uk) })
+    }
+  }
+  return out
+}
+
+/** Impor baris laporan dari API server — menimpa kunci level:record:tahun:triwulan. */
+export function mergeLevelLaporanBatch(
+  records: LevelLaporanRecord[],
+  options?: { notify?: boolean },
+) {
+  if (!records.length) return
+  const all = listLevelLaporan()
+  const byKey = new Map(all.map((r) => [levelLaporanKey(r.level, r.recordId, r.tahun, r.triwulan), r]))
+  for (const record of records) {
+    for (const alias of laporanRecordAliases(record)) {
+      const key = levelLaporanKey(alias.level, alias.recordId, alias.tahun, alias.triwulan)
+      const prev = byKey.get(key)
+      const merged: LevelLaporanRecord = {
+        ...prev,
+        ...alias,
+        capaianAksi: alias.capaianAksi?.length ? alias.capaianAksi : prev?.capaianAksi ?? [],
+        riwayat: prev?.riwayat?.length ? prev.riwayat : alias.riwayat,
+      }
+      if (
+        laporanRecordRichness(prev ?? merged) > laporanRecordRichness(merged) &&
+        prev
+      ) {
+        merged.capaianAksi = prev.capaianAksi?.length ? prev.capaianAksi : merged.capaianAksi
+        merged.analisisCapaianKinerja = prev.analisisCapaianKinerja?.some((s) => s?.trim())
+          ? prev.analisisCapaianKinerja
+          : merged.analisisCapaianKinerja
+        merged.analisaPencapaian = prev.analisaPencapaian?.trim() || merged.analisaPencapaian
+        merged.analisaPermasalahan = prev.analisaPermasalahan?.trim() || merged.analisaPermasalahan
+        merged.rencanaTindakLanjut = prev.rencanaTindakLanjut?.trim() || merged.rencanaTindakLanjut
+        merged.usulanTargetTahunDepan = prev.usulanTargetTahunDepan ?? merged.usulanTargetTahunDepan
+        merged.usulanTargetAlasan = prev.usulanTargetAlasan?.trim() || merged.usulanTargetAlasan
+        merged.linkReferensi = prev.linkReferensi?.trim() || merged.linkReferensi
+        merged.realisasi = merged.realisasi ?? prev.realisasi
+      }
+      byKey.set(key, merged)
+    }
+  }
+  writeJson(LS_LEVEL_LAPORAN, [...byKey.values()])
+  if (options?.notify !== false) dispatchIntegrationChange('level-laporan')
 }
 
 export function saveLevelLaporan(
@@ -333,58 +500,72 @@ export function patchLevelLaporanStatus(
   )
 }
 
-/** Sinkronisasi laporan ke backend (async, non-blocking). */
-export function syncLevelLaporanToBackend(record: LevelLaporanRecord) {
-  // Fire and forget: jangan block UI save
-  if (import.meta.server) return
-  
-  // Skip draft tanpa data berarti
+export function removeLevelLaporan(
+  level: KinerjaIntegrationLevel,
+  recordId: number | string,
+  tahun: number,
+  triwulan: LaporanTriwulan,
+) {
+  const all = listLevelLaporan()
+  const next = all.filter(
+    (r) =>
+      !(
+        r.level === level &&
+        String(r.recordId) === String(recordId) &&
+        r.tahun === tahun &&
+        r.triwulan === triwulan
+      ),
+  )
+  writeJson(LS_LEVEL_LAPORAN, next)
+  dispatchIntegrationChange('level-laporan')
+}
+
+function shouldSyncLevelLaporanToBackend(record: LevelLaporanRecord): boolean {
   if (
     record.status === 'draft'
-    && !record.realisasi
+    && record.realisasi == null
     && (!record.capaianAksi || record.capaianAksi.length === 0)
   ) {
-    return
+    return false
   }
+  return true
+}
 
-  // Jalankan sync di background tanpa await
-  Promise.resolve().then(async () => {
-    try {
-      const payload = {
-        level: record.level,
-        recordId: record.recordId,
-        tahun: String(record.tahun),
-        triwulan: record.triwulan,
-        unitKerja: record.unitKerja,
-        targetPkDisetujui: record.targetPkDisetujui,
-        realisasi: record.realisasi,
-        linkReferensi: record.linkReferensi,
-        analisa: record.analisa,
-        analisaPencapaian: record.analisaPencapaian,
-        analisaPermasalahan: record.analisaPermasalahan,
-        rencanaTindakLanjut: record.rencanaTindakLanjut,
-        analisisCapaianKinerja: record.analisisCapaianKinerja,
-        usulanTargetTahunDepan: record.usulanTargetTahunDepan,
-        usulanTargetAlasan: record.usulanTargetAlasan,
-        capaianAksi: (record.capaianAksi ?? []).map((line) => ({
-          id: line.id,
-          uraian: line.uraian,
-          capaian: line.capaian,
-        })),
-        status: record.status,
-        catatanVerifikator: record.catatanVerifikator,
-        updatedAt: record.updatedAt,
-      }
-
-      await $fetch('/api/laporan-kinerja-triwulan/sync', {
+/** Sinkronisasi laporan ke backend — mengembalikan true jika POST sukses. */
+export async function syncLevelLaporanToBackendAsync(record: LevelLaporanRecord): Promise<boolean> {
+  if (import.meta.server) return false
+  const { laporanSyncKey, setLaporanSyncState } = await import('@/utils/levelLaporanSyncStatus')
+  const key = laporanSyncKey(record.level, record.recordId, record.tahun, record.triwulan)
+  if (!shouldSyncLevelLaporanToBackend(record)) {
+    setLaporanSyncState(key, 'idle')
+    return false
+  }
+  setLaporanSyncState(key, 'syncing')
+  try {
+    const { levelLaporanRecordToSyncBody } = await import('@/utils/levelLaporanApi')
+    const payload = levelLaporanRecordToSyncBody(coerceScopedRecordForPush(record))
+    await $fetch('/api/kinerja-level-laporan/sync', {
+      method: 'POST',
+      body: [payload],
+    }).catch(() =>
+      $fetch('/api/laporan-kinerja-triwulan/sync', {
         method: 'POST',
         body: [payload],
-      })
-      console.log('[Laporan Sync] Success:', record.level, record.recordId, record.tahun, record.triwulan)
-    } catch (error) {
-      console.error('[Laporan Sync] Error:', error)
-    }
-  })
+      }),
+    )
+    setLaporanSyncState(key, 'synced')
+    return true
+  } catch (error) {
+    console.error('[Laporan Sync] Error:', error)
+    setLaporanSyncState(key, 'error')
+    return false
+  }
+}
+
+/** Sinkronisasi laporan ke backend (async, non-blocking). */
+export function syncLevelLaporanToBackend(record: LevelLaporanRecord) {
+  if (import.meta.server) return
+  void syncLevelLaporanToBackendAsync(record)
 }
 
 // —— SS Target PK (demo tanpa API) ——
