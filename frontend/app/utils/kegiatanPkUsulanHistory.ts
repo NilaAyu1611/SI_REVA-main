@@ -1,7 +1,13 @@
 import { formatAppDateTime } from '@/utils/appTime'
 import { KEGIATAN_PK_USULAN_API } from '@/utils/kegiatanPkUsulanApi'
 
-export type PkUsulanHistoryEvent = 'draft_saved' | 'submitted' | 'approved' | 'rejected'
+export type PkUsulanHistoryEvent =
+  | 'draft_saved'
+  | 'submitted'
+  | 'approved'
+  | 'rejected'
+  | 'baseline_admin_edit'
+  | 'reverify'
 
 export type KegiatanPkHistoryRow = {
   id?: number | string
@@ -11,6 +17,7 @@ export type KegiatanPkHistoryRow = {
   targetUsulan?: number | null
   targetDisetujui?: number | null
   linkReferensi?: string
+  baselineLinkReferensi?: string
   catatan?: string | null
   createdAt: string
 }
@@ -108,6 +115,9 @@ function mapApiHistoryRow(row: Record<string, unknown>): KegiatanPkHistoryRow {
     targetUsulan: num(row.targetUsulan ?? row.target_usulan),
     targetDisetujui: num(row.targetDisetujui ?? row.target_disetujui),
     linkReferensi: String(row.linkReferensi ?? row.link_referensi ?? '').trim(),
+    baselineLinkReferensi: String(
+      row.baselineLinkReferensi ?? row.baseline_link_referensi ?? '',
+    ).trim(),
     catatan:
       row.catatan != null && String(row.catatan).trim() !== ''
         ? String(row.catatan).trim()
@@ -143,7 +153,7 @@ export async function fetchKegiatanPkHistory(options: {
   }
 }
 
-/** Verifikator / super admin: tanpa jejak simpan draft di unit. */
+/** Verifikator / SA: sembunyikan draft internal unit; unit tetap lihat semua termasuk edit baseline SA. */
 export function filterKegiatanPkHistoryForAudience(
   rows: KegiatanPkHistoryRow[],
   audience: PkHistoryAudience,
@@ -159,7 +169,7 @@ export function mergeKegiatanPkHistory(
   const seen = new Set<string>()
   const merged: KegiatanPkHistoryRow[] = []
   for (const row of [...apiRows, ...localRows]) {
-    const sig = `${row.eventType}|${row.createdAt}|${row.targetUsulan ?? ''}|${row.linkReferensi ?? ''}`
+    const sig = `${row.eventType}|${row.createdAt}|${row.targetUsulan ?? ''}|${row.linkReferensi ?? ''}|${row.baselineLinkReferensi ?? ''}`
     if (seen.has(sig)) continue
     seen.add(sig)
     merged.push(row)
@@ -183,6 +193,10 @@ export function historyEventLabel(event: PkUsulanHistoryEvent): string {
       return 'Disetujui verifikator'
     case 'rejected':
       return 'Ditolak verifikator'
+    case 'baseline_admin_edit':
+      return 'Baseline disesuaikan Super Admin'
+    case 'reverify':
+      return 'Perlu verifikasi ulang'
     default:
       return event
   }
@@ -196,6 +210,10 @@ export function historyEventTone(event: PkUsulanHistoryEvent): string {
       return 'ok'
     case 'rejected':
       return 'bad'
+    case 'baseline_admin_edit':
+      return 'warn'
+    case 'reverify':
+      return 'warn'
     default:
       return 'muted'
   }
