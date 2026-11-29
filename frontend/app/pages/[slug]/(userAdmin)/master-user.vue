@@ -11,6 +11,16 @@
         <button
           type="button"
           class="btn-outline-page rounded-xl px-4 py-2.5 inline-flex items-center gap-2 text-sm"
+          :disabled="!canExportUsers || exportBusy"
+          title="Password tidak disertakan demi keamanan (kolom diisi —)"
+          @click="downloadUserListCsv('all')"
+        >
+          <IconDownload :size="18" :stroke="'2'" />
+          {{ exportBusy ? "Menyiapkan..." : "Unduh CSV" }}
+        </button>
+        <button
+          type="button"
+          class="btn-outline-page rounded-xl px-4 py-2.5 inline-flex items-center gap-2 text-sm"
           @click="eselonSettingsOpen = true"
         >
           <IconLock :size="18" :stroke="'2'" />
@@ -89,6 +99,15 @@
             <option value="all">Semua peran</option>
             <option v-for="r in roleFilterOptions" :key="r.value" :value="r.value">{{ r.label }}</option>
           </select>
+          <button
+            v-if="hasActiveUserFilters"
+            type="button"
+            class="filter-export-link"
+            :disabled="exportBusy || !filteredRows.length"
+            @click="downloadUserListCsv('filtered')"
+          >
+            Unduh hasil filter (CSV)
+          </button>
         </div>
       </div>
 
@@ -658,7 +677,9 @@ import {
   IconUserCheck,
   IconUserOff,
   IconX,
+  IconDownload,
 } from "@tabler/icons-vue";
+import { downloadUtf8Csv } from "@/utils/downloadUtf8Csv";
 import {
   CANONICAL_ROLE_OPTIONS,
   ROLE_ID_BY_SLUG,
@@ -864,6 +885,62 @@ const tableRows = computed<UserRow[]>(() => {
 });
 
 const roleFilterOptions = CANONICAL_ROLE_OPTIONS;
+
+const exportBusy = ref(false);
+
+const canExportUsers = computed(
+  () => Array.isArray(data.value) && data.value.length > 0 && !pending.value,
+);
+
+const hasActiveUserFilters = computed(() => {
+  if (searchQuery.value.trim()) return true;
+  if (statusFilter.value !== "all") return true;
+  if (roleFilter.value !== "all") return true;
+  return false;
+});
+
+function downloadUserListCsv(scope: "all" | "filtered") {
+  const rows = scope === "filtered" ? filteredRows.value : tableRows.value;
+  if (!rows.length) {
+    toast.error("Tidak ada data user untuk diunduh.");
+    return;
+  }
+  exportBusy.value = true;
+  try {
+    const headers = [
+      "No",
+      "Nama",
+      "Username",
+      "Peran",
+      "Kode peran",
+      "Unit kerja",
+      "Status",
+      "Terdaftar",
+      "Password",
+    ];
+    const body = rows.map((r, index) => [
+      String(index + 1),
+      r.nama,
+      r.username,
+      r.role_label,
+      r.role_kode,
+      r.unit_kerja,
+      r.is_active ? "Aktif" : "Nonaktif",
+      r.created_at,
+      "—",
+    ]);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const suffix = scope === "filtered" ? "-filter" : "";
+    downloadUtf8Csv(`si-reva-daftar-user${suffix}-${stamp}.csv`, headers, body);
+    toast.success(
+      scope === "all"
+        ? `Berhasil mengunduh ${rows.length} akun (semua terdaftar).`
+        : `Berhasil mengunduh ${rows.length} akun sesuai filter.`,
+    );
+  } finally {
+    exportBusy.value = false;
+  }
+}
 
 const filteredRows = computed(() => {
   let rows = tableRows.value;
@@ -2076,6 +2153,24 @@ async function confirmDeleteUser() {
   outline: none;
   border-color: var(--sv-brand-700);
   box-shadow: 0 0 0 2px rgb(44 120 200 / 0.18);
+}
+
+.filter-export-link {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--sv-brand-700);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  padding: 0.25rem 0.35rem;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.filter-export-link:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+  text-decoration: none;
 }
 
 .user-table {
