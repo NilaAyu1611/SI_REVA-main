@@ -117,8 +117,14 @@
                   <td>
                     <template v-if="activeRow(line)">
                       <b>{{ activeRow(line)!.realisasiDisplay }}</b>
-                      <div v-if="activeRow(line)!.status !== 'belum'" class="mp-mu">
-                        {{ activeRow(line)!.capaianPct }}% PK
+                      <div v-if="activeRow(line)!.status !== 'belum'" class="mp-pct-stack">
+                        <span class="mp-pct">{{ activeRow(line)!.capaianPct }}% <em>PK</em></span>
+                        <span class="mp-pct mp-pct--rs">
+                          <template v-if="activeRow(line)!.capaianPctRenstra != null">
+                            {{ activeRow(line)!.capaianPctRenstra }}% <em>Renstra</em>
+                          </template>
+                          <template v-else>— <em>Renstra</em></template>
+                        </span>
                       </div>
                       <span v-else class="mp-mu">—</span>
                     </template>
@@ -249,8 +255,14 @@
                 <td>
                   <template v-if="activeRow(line)">
                     <b>{{ activeRow(line)!.realisasiDisplay }}</b>
-                    <div v-if="activeRow(line)!.status !== 'belum'" class="mp-mu">
-                      {{ activeRow(line)!.capaianPct }}% PK
+                    <div v-if="activeRow(line)!.status !== 'belum'" class="mp-pct-stack">
+                      <span class="mp-pct">{{ activeRow(line)!.capaianPct }}% <em>PK</em></span>
+                      <span class="mp-pct mp-pct--rs">
+                        <template v-if="activeRow(line)!.capaianPctRenstra != null">
+                          {{ activeRow(line)!.capaianPctRenstra }}% <em>Renstra</em>
+                        </template>
+                        <template v-else>— <em>Renstra</em></template>
+                      </span>
                     </div>
                     <span v-else class="mp-mu">—</span>
                   </template>
@@ -641,6 +653,27 @@ function statusShort(label: string) {
 .mp-mu {
   color: #64748b;
   font-size: 0.75rem;
+}
+.mp-pct-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-top: 0.15rem;
+}
+.mp-pct {
+  font-size: 0.6875rem;
+  line-height: 1.25;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+.mp-pct em {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 0.625rem;
+  color: #94a3b8;
+}
+.mp-pct--rs {
+  color: #64748b;
 }
 .unit-card-body {
   border-top: 1px solid #e2e8f0;
