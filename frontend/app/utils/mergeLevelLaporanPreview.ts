@@ -5,6 +5,7 @@ import {
   getLevelPkUsulan,
   listLevelLaporan,
 } from '@/utils/kinerjaIntegrationStore'
+import { parseRenstraTargetNumber } from '@/utils/buildUnitPemantauanIndicators'
 import type {
   VerifikatorLaporanRow,
   VerifikatorLaporanUnitGroup,
@@ -37,11 +38,14 @@ export function overlayLaporanRow(
     if (lap.status === 'proposed') statusLabel = 'Dilaporkan — menunggu verifikasi'
     if (lap.status === 'approved') statusLabel = 'Disetujui'
     if (lap.status === 'rejected') statusLabel = 'Ditolak'
+    const rsNum = parseRenstraTargetNumber(row.targetRenstraDisplay ?? '')
+    const capRs = computeCapaianPct(rsNum, lap.realisasi ?? null)
     return {
       ...row,
       targetDisplay: lap.targetPkDisetujui != null ? String(lap.targetPkDisetujui) : row.targetDisplay,
       realisasiDisplay: lap.realisasi != null ? String(lap.realisasi) : row.realisasiDisplay,
       capaianPct: cap ?? row.capaianPct,
+      capaianPctRenstra: capRs ?? row.capaianPctRenstra,
       statusLabel,
     }
   }
@@ -111,6 +115,7 @@ export function buildKegiatanLaporanGroupsMerged(
         targetDisplay: lap.targetPkDisetujui != null ? String(lap.targetPkDisetujui) : '—',
         realisasiDisplay: lap.realisasi != null ? String(lap.realisasi) : '—',
         capaianPct: computeCapaianPct(lap.targetPkDisetujui, lap.realisasi) ?? 0,
+        capaianPctRenstra: null,
         statusLabel: 'Draft laporan',
       },
       y,
