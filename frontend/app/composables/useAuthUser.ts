@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 import { resolveRoleSlug } from '@/utils/roles';
+import { navigateToPublicLogin } from '@/utils/authPublicLogin';
 
 export interface AuthUserRoleAssignment {
   role_id?: number;
@@ -73,7 +74,7 @@ export function useAuthUser() {
     }
     clearAuthUser()
     if (import.meta.client) {
-      await navigateTo('/login', { replace: true })
+      await navigateToPublicLogin()
     }
   };
 
