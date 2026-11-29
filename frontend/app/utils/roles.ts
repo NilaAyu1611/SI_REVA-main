@@ -2,7 +2,7 @@ export type RoleSlug = 'super_admin' | 'pimpinan' | 'unit_kerja' | 'user_admin' 
 
 export function getRoleHomePath(role: RoleSlug): string {
   if (role === 'user_admin') return '/master-unit-kerja'
-  if (role === 'verifikator') return '/verifikasi-usulan/strategis'
+  if (role === 'verifikator') return '/dashboard'
   return '/dashboard'
 }
 
