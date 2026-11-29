@@ -30,6 +30,9 @@ yarn-error.log*
 .env.*
 !.env.example
 
+# Local IDE / agent scratch (jangan masuk repo)
+appDataDir/
+
 # Misc
 .DS_Store
 .fleet
