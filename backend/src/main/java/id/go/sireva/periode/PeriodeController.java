@@ -39,4 +39,10 @@ public class PeriodeController {
     public List<Periode> delete(@RequestBody PeriodeRequest request) {
         return service.delete(request.id());
     }
+
+  /** Tahun filter default global (semua role) untuk periode Renstra terkait. */
+    @PutMapping("/default-tahun-filter")
+    public List<Periode> setDefaultTahunFilter(@RequestBody DefaultTahunFilterRequest request) {
+        return service.setDefaultTahunFilter(request);
+    }
 }
