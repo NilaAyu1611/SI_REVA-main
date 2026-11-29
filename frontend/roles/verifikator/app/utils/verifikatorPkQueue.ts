@@ -15,6 +15,7 @@ import {
 import { masterRenstraTargetDisplay } from '@/utils/kinerjaMasterBridge'
 import { parseSasaranSequenceFromKode } from '@/utils/renstraKodeStandar'
 import { resolveSsPlanningBaselineNilai } from '~/composables/usePerencanaanSsPlanningBaseline'
+import type { PlanningBaselineOverrideKey } from '@/utils/planningBaselineResolve'
 
 export type VerifikatorPkQueueRow = {
   rowKey: string
@@ -41,6 +42,7 @@ export function buildVerifikatorPkQueue(
   tahun: string,
   unitFilter?: string,
   capaianByIndikatorId?: Map<number, number>,
+  manualByKey?: Map<PlanningBaselineOverrideKey, number>,
 ): VerifikatorPkQueueRow[] {
   const capaian = capaianByIndikatorId ?? new Map<number, number>()
   const rows = normalizeFlatSasaranList(rawFlat)
@@ -82,11 +84,11 @@ export function buildVerifikatorPkQueue(
       indikatorNama: String(item.indikatorNama ?? ''),
       satuanKind,
       targetRenstra: renstraNum != null && Number.isFinite(renstraNum) ? renstraNum : null,
-      baseline: resolveSsPlanningBaselineNilai(
-        indId,
-        item.baseline,
-        capaian,
-      ).nilai,
+      baseline: resolveSsPlanningBaselineNilai(indId, item.baseline, capaian, {
+        unitKerjaId,
+        manualByKey,
+        pkBaselineNilai: pk?.baselineNilai ?? null,
+      }).nilai,
       pk,
       status: pk?.status ?? 'empty',
       statusLabel: perencanaanPkStatusUi(pk).label,
@@ -125,7 +127,16 @@ export function buildVerifikatorPkQueue(
             return Number.isFinite(n) ? n : null
           })()
         : null,
-      baseline: resolveSsPlanningBaselineNilai(pk.indikatorStrategisId, master?.baseline, capaian).nilai,
+      baseline: resolveSsPlanningBaselineNilai(pk.indikatorStrategisId, master?.baseline, capaian, {
+        unitKerjaId:
+          pk.unitKerjaId != null && Number.isFinite(pk.unitKerjaId)
+            ? pk.unitKerjaId
+            : master?.unitKerjaId != null && Number.isFinite(Number(master.unitKerjaId))
+              ? Number(master.unitKerjaId)
+              : null,
+        manualByKey,
+        pkBaselineNilai: pk.baselineNilai ?? null,
+      }).nilai,
       pk,
       status: pk.status,
       statusLabel: perencanaanPkStatusUi(pk).label,
