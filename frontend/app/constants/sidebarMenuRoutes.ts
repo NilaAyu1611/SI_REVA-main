@@ -9,6 +9,8 @@ export const SIDEBAR_MENU_ROUTES = {
   masterUnitKerja: '/master-unit-kerja',
   masterUser: '/master-user',
   kelolaPeriode: '/kelola-periode',
+  kelolaPeriodeTahunan: '/kelola-periode-tahunan',
+  kelolaKalenderTriwulan: '/kelola-kalender-triwulan',
   masterVisiMisiTujuan: '/master-visi-misi-tujuan',
   masterSasaranStrategis: '/master-sasaran-strategis',
   masterSasaranProgram: '/master-sasaran-program',
@@ -16,6 +18,7 @@ export const SIDEBAR_MENU_ROUTES = {
   masterIndikatorKinerja: '/indikator-kinerja',
   /** Master data — referensi rencana aksi (CRUD induk). */
   masterRencanaAksi: '/rencana-aksi',
+  manajemenBaseline: '/manajemen-baseline',
   /** @deprecated gunakan masterRencanaAksi — alias sementara */
   rencanaAksi: '/rencana-aksi',
   /** Perencanaan Renstra — bukan master, bukan pemantauan. */
