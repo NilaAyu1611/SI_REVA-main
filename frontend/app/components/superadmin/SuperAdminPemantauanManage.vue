@@ -3,7 +3,10 @@
   <header class="sa-pemantauan__head">
     <div>
       <p class="sa-pemantauan__eyebrow">Super Admin</p>
-      <p class="sa-pemantauan__hint">Ringkasan laporan triwulan lintas unit. Untuk unit yang berkendala, gunakan input atas nama unit.</p>
+      <p class="sa-pemantauan__hint">
+        Isi per triwulan sama dengan halaman verifikator (realisasi, analisa, rencana aksi). Data diambil dari server;
+        klik <strong>Kelola</strong> pada baris untuk edit atau hapus.
+      </p>
     </div>
     <NuxtLink :to="addPath" class="sa-pemantauan__add">+ Input laporan triwulan</NuxtLink>
   </header>
