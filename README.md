@@ -44,7 +44,20 @@ npm run db:generate
 npm run db:migrate
 ```
 
+Optional **development-only** demo users (folder `database/seeds-dev/` — safe to delete entirely later):
+
+```powershell
+npm run db:seed-dev
+npm run db:seed-dev:undo
+```
+
 Review generated migrations before applying them to a shared or production database.
+
+After migrations `0001` and `0002`, `POST /api/auth/login` returns `role_kode`, `roles`, and `permissions` aggregated from `user_roles` and `role_permissions`, while keeping legacy `role_id` and `unit_kerja` fields for the frontend cookie.
+
+The `0001_organizational_access_model` migration adds the LAN unit hierarchy, role assignments, and permission catalog. It preserves the legacy user/unit text fields while linking records that match the source data. For legacy Supabase snapshots where `sireva.users.id` has duplicate or null values and no primary key, the migration normalizes IDs, creates `sireva.users_id_seq`, and adds `users_pkey` before creating `user_roles` foreign keys. After applying it, review `sireva.organizational_migration_issues` for legacy references that need manual mapping before retiring those fields. The Drizzle config refuses Supabase URLs unless their host or database username identifies project `tdncwmbtnfsycepulzfs`; local PostgreSQL URLs remain available for development.
+
+Migrations are forward-only by default; there is no automatic rollback command or down migration. Before migrating a shared Supabase database, take a database backup or confirm point-in-time recovery is available, then inspect the migration and confirm the configured target. If the migration has been applied, prefer restoring a verified pre-migration backup/PITR point for a complete rollback. Do not drop the new tables or columns as a substitute: that can discard assignments and references created after migration.
 
 ## Production deployment
 
