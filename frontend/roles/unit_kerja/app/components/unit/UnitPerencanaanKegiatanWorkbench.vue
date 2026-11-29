@@ -251,7 +251,14 @@
                     </div>
                   </td>
                   <td class="uk-col-satuan" :title="card.satuanDisplay">{{ card.satuanDisplay }}</td>
-                  <td class="uk-col-num uk-num">{{ card.baselineDisplay }}</td>
+                  <td class="uk-col-num uk-num">
+                    {{ card.baselineDisplay }}
+                    <span
+                      v-if="card.baselineSumberLabel"
+                      class="uk-bl-src"
+                      :class="card.baselineSumberLabel === 'Usulan' ? 'uk-bl-src--manual' : 'uk-bl-src--pm'"
+                    >{{ card.baselineSumberLabel }}</span>
+                  </td>
                   <td class="uk-col-num uk-num">{{ card.targetRenstra }}</td>
                   <td class="uk-col-num uk-num uk-pk-cell" :title="card.targetPkHint">
                     {{ card.targetPkDisplay }}
@@ -315,52 +322,95 @@
 
       <div class="uk-detail-grid">
         <div class="uk-detail-main">
-          <section class="uk-panel uk-panel--compact">
-            <h3 class="uk-panel-title">Acuan &amp; Target Renstra</h3>
-            <p class="uk-panel-lead">Baseline dan target Renstra tidak diisi unit — acuan dari master dan laporan pemantauan.</p>
-            <div class="uk-ref-grid">
-              <div class="uk-field">
-                <span class="uk-label">Baseline (capaian {{ baselineAcuanYear }})</span>
-                <p class="uk-read uk-read--metric">{{ selectedCard.baselineDisplay }}</p>
-                <p class="uk-hint">{{ selectedBaselineNote }}</p>
+          <section class="uk-panel uk-panel--ref">
+            <h3 class="uk-panel-title">Acuan &amp; baseline</h3>
+            <p class="uk-panel-lead uk-panel-lead--ref">
+              Pakem Renstra dan capaian acuan — bandingkan sebelum mengisi usulan PK di bawah.
+            </p>
+            <div class="uk-ref-layout">
+              <div class="uk-ref-metrics">
+                <div class="uk-ref-metric">
+                  <span class="uk-label">Target Renstra {{ tahun }}</span>
+                  <p class="uk-read uk-read--metric">{{ selectedCard.targetRenstra }}</p>
+                </div>
+                <div v-if="selectedSaranPemantauan" class="uk-ref-metric">
+                  <span class="uk-label">Saran pemantauan {{ baselineAcuanYear }}</span>
+                  <p class="uk-read uk-read--metric">{{ selectedSaranPemantauan }}</p>
+                  <p class="uk-hint">Salin ke baseline bila sesuai.</p>
+                </div>
               </div>
-              <div class="uk-field">
-                <span class="uk-label">Target Renstra {{ tahun }}</span>
-                <p class="uk-read uk-read--metric">{{ selectedCard.targetRenstra }}</p>
+              <div class="uk-baseline-row">
+                <div class="uk-field-pair">
+                  <div class="uk-field uk-field--value">
+                    <label class="uk-label" :for="`bl-${selectedCard.rowKey}`">Baseline (capaian acuan)</label>
+                    <input
+                      :id="`bl-${selectedCard.rowKey}`"
+                      v-model="formFor(selectedCard.rowKey).baselineUsulan"
+                      type="text"
+                      inputmode="decimal"
+                      class="uk-input uk-input--subtle"
+                      :disabled="!selectedCard.canEdit || persistPhase !== null"
+                      placeholder="0 jika belum ada"
+                    />
+                    <p class="uk-hint uk-hint--value">{{ selectedBaselineNote }}</p>
+                  </div>
+                  <div v-if="selectedShowBaselineLink" class="uk-field">
+                    <label class="uk-label" :for="`bllink-${selectedCard.rowKey}`">
+                      Link kertas kerja baseline <span class="req">*</span>
+                    </label>
+                    <input
+                      :id="`bllink-${selectedCard.rowKey}`"
+                      v-model="formFor(selectedCard.rowKey).baselineLinkReferensi"
+                      type="text"
+                      class="uk-input uk-input--subtle"
+                      autocomplete="url"
+                      :disabled="!selectedCard.canEdit || persistPhase !== null"
+                      placeholder="https://drive.google.com/..."
+                    />
+                    <p class="uk-hint">Bukti baseline — terpisah dari link target PK.</p>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
 
-          <section class="uk-panel uk-panel--compact">
-            <h3 class="uk-panel-title">Usulan Target PK {{ tahun }}</h3>
-            <div class="uk-form-stack">
-              <div class="uk-field">
-                <label class="uk-label" :for="`pk-${selectedCard.rowKey}`">
-                  Nilai usulan <span class="req">*</span>
-                </label>
-                <input
-                  :id="`pk-${selectedCard.rowKey}`"
-                  v-model="formFor(selectedCard.rowKey).targetUsulan"
-                  type="number"
-                  step="any"
-                  class="uk-input"
-                  :disabled="!selectedCard.canEdit || persistPhase !== null"
-                  placeholder="Contoh: 100"
-                />
-              </div>
-              <div class="uk-field uk-field--wide">
-                <label class="uk-label" :for="`link-${selectedCard.rowKey}`">
-                  Kertas kerja / link <span class="req">*</span>
-                </label>
-                <input
-                  :id="`link-${selectedCard.rowKey}`"
-                  v-model="formFor(selectedCard.rowKey).linkReferensi"
-                  type="url"
-                  class="uk-input"
-                  :disabled="!selectedCard.canEdit || persistPhase !== null"
-                  placeholder="https://drive.google.com/..."
-                />
-                <p class="uk-hint">Setiap pengajuan bisa memakai link berbeda — tercatat di riwayat.</p>
+          <section class="uk-panel uk-panel--primary">
+            <h3 class="uk-panel-title uk-panel-title--primary">Usulan Target PK {{ tahun }}</h3>
+            <p class="uk-panel-lead uk-panel-lead--primary">
+              Nilai yang diajukan ke verifikator beserta bukti kertas kerjanya.
+            </p>
+            <div class="uk-pk-layout">
+              <div class="uk-field-pair">
+                <div class="uk-field uk-field--value">
+                  <label class="uk-label uk-label--primary" :for="`pk-${selectedCard.rowKey}`">
+                    Nilai usulan target PK <span class="req">*</span>
+                  </label>
+                  <input
+                    :id="`pk-${selectedCard.rowKey}`"
+                    v-model="formFor(selectedCard.rowKey).targetUsulan"
+                    type="text"
+                    inputmode="decimal"
+                    class="uk-input uk-input--hero"
+                    :disabled="!selectedCard.canEdit || persistPhase !== null"
+                    placeholder="Contoh: 95"
+                  />
+                  <p class="uk-hint uk-hint--value">{{ PK_TARGET_VALUE_HINT }}</p>
+                </div>
+                <div v-if="selectedShowPkLink" class="uk-field">
+                  <label class="uk-label" :for="`link-${selectedCard.rowKey}`">
+                    Link kertas kerja target PK <span class="req">*</span>
+                  </label>
+                  <input
+                    :id="`link-${selectedCard.rowKey}`"
+                    v-model="formFor(selectedCard.rowKey).linkReferensi"
+                    type="text"
+                    class="uk-input"
+                    autocomplete="url"
+                    :disabled="!selectedCard.canEdit || persistPhase !== null"
+                    placeholder="https://drive.google.com/..."
+                  />
+                  <p class="uk-hint">Bukti perhitungan <strong>usulan target</strong> (bukan baseline).</p>
+                </div>
               </div>
             </div>
           </section>
@@ -494,7 +544,8 @@ import type { UnitInputLockLevel } from '@/utils/unitInputLockDisplay'
 import KegiatanPkUsulanRiwayat from '@/components/kinerja/KegiatanPkUsulanRiwayat.vue'
 import { useAuthUser } from '~/composables/useAuthUser'
 import { useVerifikatorLevelInputAccess } from '~/composables/useVerifikatorLevelInputAccess'
-import { getRenstraDefaultYear, RENSTRA_YEARS } from '@/utils/masterSasaranDisplay'
+import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
+import { useRenstraPeriodScope } from '@/composables/useRenstraPeriodScope'
 import {
   getLevelPkUsulan,
   getLevelPkUsulanForUnit,
@@ -541,6 +592,20 @@ import {
   usePerencanaanSkBaseline,
 } from '~/composables/usePerencanaanSkBaseline'
 import { normalizeSatuanPresentaseNilai } from '@/utils/indikatorSatuan'
+import { planningBaselineSumberShortLabel } from '@/utils/planningBaselineResolve'
+import {
+  baselineFormFilled,
+  baselineFormHasInvalidText,
+  PK_BASELINE_HINT_DEFAULT,
+  PK_TARGET_VALUE_HINT,
+  parseFormNumber,
+  pkBaselineReferensiUrl,
+  resolvePkSubmitBaselineFields,
+} from '@/utils/perencanaanPkBaselineForm'
+import {
+  meaningfulPkBaselineNilai,
+  PLANNING_BASELINE_EMPTY_DISPLAY,
+} from '@/utils/planningBaselineResolve'
 
 type CardModel = {
   rowKey: string
@@ -560,6 +625,7 @@ type CardModel = {
   baselineDisplay: string
   /** true jika baseline dari laporan pemantauan tahun sebelumnya */
   baselineFromPemantauan: boolean
+  baselineSumberLabel?: string | null
   targetRenstra: string
   /** Tampilan kolom Target PK (Penilaian Kinerja). */
   targetPkDisplay: string
@@ -577,7 +643,7 @@ const toast = useToast()
 const { authUser } = useAuthUser()
 const unitName = computed(() => String(authUser.value?.unit_kerja || '').trim())
 const tahun = ref(getRenstraDefaultYear())
-const yearOptions = [...RENSTRA_YEARS]
+const { yearOptions, canMutateRenstraData } = useRenstraPeriodScope()
 const baselineAcuanYear = computed(() => {
   const y = Number(tahun.value)
   return Number.isFinite(y) ? y - 1 : '—'
@@ -642,10 +708,10 @@ function resolveCardEditState(rowKey: string, recordId: number | string) {
   const status = stored?.status ?? null
   const inputOpen = isIndikatorInputOpen(unitKerjaId.value, '', recordId, rowKey)
   const locked = status === 'proposed' || status === 'approved'
-  if (status === 'rejected') {
+  if (status === 'rejected' && canMutateRenstraData.value) {
     return { canEdit: true, canSubmit: true, inputOpen, status }
   }
-  const canEdit = inputOpen && !locked
+  const canEdit = canMutateRenstraData.value && inputOpen && !locked
   return { canEdit, canSubmit: canEdit, inputOpen, status }
 }
 
@@ -662,7 +728,7 @@ const unitKerjaId = computed((): number | null => {
   return null
 })
 
-const { capaianByIndikatorId, refreshPemantauanBaseline } = usePerencanaanSkBaseline(
+const { capaianByIndikatorId, manualByKey, refreshPemantauanBaseline } = usePerencanaanSkBaseline(
   tahun,
   unitKerjaId,
   unitName,
@@ -766,6 +832,8 @@ const cardForms = reactive<
   Record<
     string,
     {
+      baselineUsulan: string | number
+      baselineLinkReferensi: string
       targetUsulan: string | number
       linkReferensi: string
     }
@@ -779,10 +847,7 @@ function formFieldText(value: unknown): string {
 }
 
 function parseOptionalFormNumber(value: unknown): number | null {
-  const s = formFieldText(value)
-  if (s === '') return null
-  const n = Number(s)
-  return Number.isFinite(n) ? n : null
+  return parseFormNumber(value)
 }
 
 const unwrapList = unwrapMasterFlatList
@@ -823,17 +888,40 @@ function rowMatchesLoggedUnit(row: Record<string, unknown>): boolean {
 function baselineForIndikator(
   indikatorKinerjaId: number | null,
   rowBaseline: unknown,
+  unitId?: number | null,
+  pkBaselineNilai?: number | null,
+  pkBaselineLink?: string,
 ): ReturnType<typeof resolveSkBaselineNilai> {
   void capaianByIndikatorId.value
-  return resolveSkBaselineNilai(indikatorKinerjaId, rowBaseline, capaianByIndikatorId.value)
+  void manualByKey.value
+  return resolveSkBaselineNilai(indikatorKinerjaId, rowBaseline, capaianByIndikatorId.value, {
+    unitKerjaId: unitId ?? unitKerjaId.value,
+    manualByKey: manualByKey.value,
+    pkBaselineNilai,
+    pkBaselineReferensiUrl: pkBaselineLink,
+  })
 }
 
-function baselineNilaiForCard(card: CardModel): number | null {
+function suggestedBaselineNilai(card: CardModel): number | null {
   const master =
     card.indikatorKinerjaId != null
       ? masterRowsByIndikatorId().get(card.indikatorKinerjaId)
       : undefined
-  return baselineForIndikator(card.indikatorKinerjaId, master?.baseline).nilai
+  return baselineForIndikator(card.indikatorKinerjaId, master?.baseline, card.unitKerjaId).nilai
+}
+
+function baselineNilaiForCard(card: CardModel, formBaseline?: string | number): number | null {
+  const fromForm = parseOptionalFormNumber(formBaseline ?? '')
+  if (fromForm != null) return fromForm
+  const y = Number(tahun.value)
+  if (!Number.isFinite(y)) return null
+  const ukId = card.unitKerjaId ?? unitKerjaId.value
+  const storeId = pkUsulanStoreRecordId('kegiatan', card.recordId, ukId)
+  const stored = kegiatanPkFromStore(storeId, y) ?? kegiatanPkFromStore(card.recordId, y)
+  const link = stored?.baselineLinkReferensi ?? ''
+  const fromStore = meaningfulPkBaselineNilai(stored?.baselineNilai, link)
+  if (fromStore != null) return fromStore
+  return suggestedBaselineNilai(card)
 }
 
 /** Label status di tabel unit (Draft / Diusulkan / Ditolak / Disetujui). */
@@ -917,6 +1005,25 @@ function satuanDisplayForRow(row: Record<string, unknown>, indikatorLabel: strin
   return normalizeSatuanPresentaseNilai(indikatorLabel, null) === 'PRESENTASE' ? 'Persentase' : 'Nilai'
 }
 
+function upsertPkApiRowCache(row: KegiatanPkUsulanApiRow) {
+  const pkId = Number(row.pkUsulanId ?? row.id ?? 0)
+  const indId = Number(row.indikatorKinerjaId ?? row.indikatorId ?? 0)
+  const uk = Number(row.unitKerjaId ?? 0)
+  const th = Number(row.tahun ?? 0)
+  const idx = pkApiRows.value.findIndex((r) => {
+    if (Number(r.tahun) !== th || Number(r.unitKerjaId) !== uk) return false
+    const rPk = Number(r.pkUsulanId ?? r.id ?? 0)
+    const rInd = Number(r.indikatorKinerjaId ?? r.indikatorId ?? 0)
+    if (pkId > 0 && rPk === pkId) return true
+    return indId > 0 && rInd === indId
+  })
+  if (idx >= 0) {
+    pkApiRows.value[idx] = { ...pkApiRows.value[idx], ...row }
+  } else {
+    pkApiRows.value.push(row)
+  }
+}
+
 function rowFromPkApi(apiRow: KegiatanPkUsulanApiRow): Record<string, unknown> {
   const indId = Number(apiRow.indikatorKinerjaId ?? apiRow.indikatorId ?? 0)
   const pkId = Number(apiRow.pkUsulanId ?? apiRow.id ?? 0)
@@ -969,13 +1076,13 @@ function buildCardFromMasterRow(row: Record<string, unknown>, lineIndex: number)
       stored = kegiatanPkFromStore( altId, y)
     }
   }
-  const pkStatus: PkUsulanStatus = (apiRow?.status ?? stored?.status ?? 'draft') as PkUsulanStatus
+  const pkStatus: PkUsulanStatus = (stored?.status ?? apiRow?.status ?? 'draft') as PkUsulanStatus
   const pkUi = perencanaanPkStatusUi(
     {
       indikatorStrategisId: 0,
       tahun: y,
-      targetUsulan: apiRow?.targetUsulan ?? stored?.targetUsulan ?? null,
-      targetDisetujui: apiRow?.targetDisetujui ?? stored?.targetDisetujui ?? null,
+      targetUsulan: stored?.targetUsulan ?? apiRow?.targetUsulan ?? null,
+      targetDisetujui: stored?.targetDisetujui ?? apiRow?.targetDisetujui ?? null,
       status: pkStatus === 'empty' ? 'empty' : pkStatus,
       unitKerja: stored?.unitKerja ?? String(apiRow?.unitKerja ?? ''),
     },
@@ -996,10 +1103,25 @@ function buildCardFromMasterRow(row: Record<string, unknown>, lineIndex: number)
         ? Number(row.unit_kerja_id)
         : unitKerjaId.value
 
-  const bl = baselineForIndikator(
+  const pkLink =
+    stored?.baselineLinkReferensi ??
+    (apiRow as KegiatanPkUsulanApiRow | undefined)?.baselineReferensiUrl ??
+    (apiRow as KegiatanPkUsulanApiRow | undefined)?.baselineLinkReferensi ??
+    ''
+  const storedBl = meaningfulPkBaselineNilai(stored?.baselineNilai, pkLink)
+  const apiBl = meaningfulPkBaselineNilai(apiRow?.baselineNilai, pkLink)
+  const blSaran = baselineForIndikator(
     Number.isFinite(indikatorKinerjaId) && indikatorKinerjaId > 0 ? indikatorKinerjaId : null,
     row.baseline,
+    rowUnitKerjaId,
+    storedBl ?? apiBl ?? undefined,
+    pkLink,
   )
+  const blDisplay =
+    storedBl != null ? String(storedBl) : apiBl != null ? String(apiBl) : blSaran.display
+  const blFromPm = storedBl == null && apiBl == null ? blSaran.fromPemantauan : false
+  const blSumber =
+    storedBl != null || apiBl != null ? ('usulan_pk' as const) : blSaran.sumber
 
   const resolvedSk = Number.isFinite(skId) && skId > 0 ? skId : 0
   const customUsulanFlow = isKegiatanCustomUsulanFlow(row, apiRow, pkStatus)
@@ -1037,8 +1159,9 @@ function buildCardFromMasterRow(row: Record<string, unknown>, lineIndex: number)
       String(row.indikator_kinerja ?? row.indikatorNama ?? row.indikator ?? ''),
     ),
     kinerjaUtama: Boolean(row.kinerja_utama ?? row.isKinerjaUtama),
-    baselineDisplay: bl.display,
-    baselineFromPemantauan: bl.fromPemantauan,
+    baselineDisplay: blDisplay,
+    baselineFromPemantauan: blFromPm,
+    baselineSumberLabel: planningBaselineSumberShortLabel(blSumber, blFromPm),
     targetRenstra: targetForYear(row, tahun.value),
     targetPkDisplay: pkCol.display,
     targetPkHint: pkCol.hint,
@@ -1228,17 +1351,42 @@ const selectedCard = computed(
   () => cards.value.find((c) => c.rowKey === selectedRowKey.value) ?? null,
 )
 
+const selectedSaranPemantauan = computed(() => {
+  const card = selectedCard.value
+  if (!card?.baselineFromPemantauan) return ''
+  return card.baselineDisplay !== PLANNING_BASELINE_EMPTY_DISPLAY &&
+    card.baselineDisplay !== '0'
+    ? card.baselineDisplay
+    : ''
+})
+
+const selectedShowBaselineLink = computed(() => {
+  const card = selectedCard.value
+  if (!card) return false
+  const key = card.rowKey
+  const f = cardForms[key]
+  if (card.canEdit) return true
+  if (baselineFormFilled(f?.baselineUsulan)) return true
+  if (String(f?.baselineLinkReferensi ?? '').trim()) return true
+  if (card.baselineSumberLabel === 'Usulan') return true
+  if (pkBaselineReferensiUrl(selectedPkRecord.value)) return true
+  return false
+})
+
+const selectedShowPkLink = computed(() => {
+  const key = selectedRowKey.value
+  if (!key) return false
+  return baselineFormFilled(cardForms[key]?.targetUsulan)
+})
+
 const selectedBaselineNote = computed(() => {
   const card = selectedCard.value
   if (!card) return ''
   const y = baselineAcuanYear.value
   if (card.baselineFromPemantauan) {
-    return `Otomatis dari laporan pemantauan tahun ${y}.`
+    return `Boleh samakan dengan capaian pemantauan tahun ${y} atau isi manual.`
   }
-  if (card.baselineDisplay !== '0') {
-    return 'Acuan dari data Renstra (master LAN).'
-  }
-  return `Belum ada capaian laporan tahun ${y} — sementara 0.`
+  return PK_BASELINE_HINT_DEFAULT
 })
 
 function pkStatusForCard(card: CardModel): PkUsulanStatus | null {
@@ -1313,6 +1461,7 @@ function recordHistoryLocal(
   link: string,
   actorRole: 'unit' | 'verifikator' = 'unit',
   catatan?: string | null,
+  baselineLink?: string,
 ) {
   const ind = resolveKegiatanIndikatorIdForApi(card.recordId, card.indikatorKinerjaId)
   const pkId =
@@ -1333,6 +1482,7 @@ function recordHistoryLocal(
       baselineNilai: baseline,
       targetUsulan: target,
       linkReferensi: link,
+      baselineLinkReferensi: baselineLink ?? '',
       catatan: catatan ?? null,
     },
     { indikatorKinerjaId: ind, pkUsulanId: pkId },
@@ -1348,11 +1498,43 @@ function openDetail(card: CardModel) {
 }
 
 /** Isi form dari cache/DB sekali saat buka detail — jangan timpa saat user sedang mengetik. */
+function applyPersistedBaselineToForm(card: CardModel, row: KegiatanPkUsulanApiRow) {
+  const f = formFor(card.rowKey)
+  const blUrl = pkBaselineReferensiUrl(row)
+  const bl = meaningfulPkBaselineNilai(row.baselineNilai, blUrl)
+  if (bl != null) f.baselineUsulan = String(bl)
+  f.baselineLinkReferensi = linkFromStore(blUrl)
+  if (row.targetUsulan != null) f.targetUsulan = String(row.targetUsulan)
+  const pkUrl = linkFromStore(row.linkReferensi)
+  if (pkUrl) f.linkReferensi = pkUrl
+}
+
 function hydrateFormFromStore(card: CardModel) {
   const y = Number(tahun.value)
   if (!Number.isFinite(y)) return
-  const stored = kegiatanPkFromStore( card.recordId, y)
+  const ukId = card.unitKerjaId ?? unitKerjaId.value
+  const storeId = pkUsulanStoreRecordId('kegiatan', card.recordId, ukId)
+  let stored = kegiatanPkFromStore(storeId, y) ?? kegiatanPkFromStore(card.recordId, y)
+  const apiRow = lookupKegiatanPkApiRow(
+    pkApiRows.value,
+    y,
+    ukId ?? null,
+    card.indikatorKinerjaId,
+    card.pkUsulanId,
+  )
+  const apiLink = apiRow ? pkBaselineReferensiUrl(apiRow) : ''
+  if (apiLink && stored) {
+    stored = { ...stored, baselineLinkReferensi: apiLink }
+  }
   const f = formFor(card.rowKey)
+  f.baselineLinkReferensi = ''
+  const bl = meaningfulPkBaselineNilai(
+    stored?.baselineNilai,
+    pkBaselineReferensiUrl(stored) || apiLink,
+  )
+  if (bl != null) f.baselineUsulan = String(bl)
+  const blLink = linkFromStore(pkBaselineReferensiUrl(stored) || apiLink)
+  if (blLink) f.baselineLinkReferensi = blLink
   if (stored?.targetUsulan != null) {
     f.targetUsulan = String(stored.targetUsulan)
   }
@@ -1383,7 +1565,7 @@ function editBlockedReason(card: CardModel): string {
 
 function ensureForm(rowKey: string) {
   if (!cardForms[rowKey]) {
-    cardForms[rowKey] = { targetUsulan: '', linkReferensi: '' }
+    cardForms[rowKey] = { baselineUsulan: '', baselineLinkReferensi: '', targetUsulan: '', linkReferensi: '' }
   }
 }
 
@@ -1412,6 +1594,13 @@ function syncFormsFromStore() {
     const stored = kegiatanPkFromStore( card.recordId, y)
     if (!stored) continue
     const f = cardForms[card.rowKey]
+    const bl = meaningfulPkBaselineNilai(
+      stored.baselineNilai,
+      stored.baselineLinkReferensi,
+    )
+    if (bl != null) f.baselineUsulan = String(bl)
+    const blLink = linkFromStore(stored.baselineLinkReferensi)
+    if (blLink) f.baselineLinkReferensi = blLink
     if (stored.targetUsulan != null) f.targetUsulan = String(stored.targetUsulan)
     const link = linkFromStore(stored.linkReferensi)
     if (link) f.linkReferensi = link
@@ -1432,6 +1621,7 @@ function persistToLocalCache(
   card: CardModel,
   status: 'draft' | 'proposed',
   baseline: number | null,
+  baselineLinkReferensi: string,
   target: number | null,
   linkReferensi: string,
 ) {
@@ -1445,7 +1635,8 @@ function persistToLocalCache(
     rowKey: card.rowKey,
     tahun: y,
     unitKerja: unitName.value || 'Unit Kerja',
-    baselineNilai: baseline ?? existing?.baselineNilai ?? null,
+    baselineNilai: baseline,
+    baselineLinkReferensi: baselineLinkReferensi || pkBaselineReferensiUrl(existing) || '',
     targetUsulan: target,
     targetDisetujui: existing?.targetDisetujui ?? null,
     linkReferensi,
@@ -1472,18 +1663,60 @@ async function persist(
     return false
   }
   const f = formFor(card.rowKey)
-  const baseline = baselineNilaiForCard(card)
+  if (baselineFormHasInvalidText(f.baselineUsulan)) {
+    showActionFeedback('err', 'Nilai baseline harus berupa angka yang valid.')
+    toast.error('Baseline', 'Hapus tanda "-" atau teks non-angka.')
+    return false
+  }
+  const baselineLinkDraft = formFieldText(f.baselineLinkReferensi)
+  if (
+    baselineLinkDraft &&
+    !/^https:\/\/.+/i.test(baselineLinkDraft)
+  ) {
+    showActionFeedback('err', 'Link kertas kerja baseline harus diawali https://')
+    toast.error('Link baseline', 'Gunakan https:// (bukan http). Field terpisah dari link target PK.')
+    return false
+  }
+  const y = Number(tahun.value)
+  const acuanYear = Number.isFinite(y) ? y - 1 : null
+  const ukId = card.unitKerjaId ?? unitKerjaId.value
+  const storeId = pkUsulanStoreRecordId('kegiatan', card.recordId, ukId)
+  const storedRow = kegiatanPkFromStore(storeId, y) ?? kegiatanPkFromStore(card.recordId, y)
+  const storedLink = pkBaselineReferensiUrl(storedRow)
+  const storedBl = meaningfulPkBaselineNilai(storedRow?.baselineNilai, storedLink)
+  const baselineLinkFromForm = formFieldText(f.baselineLinkReferensi)
+  const baselineFromForm = parseFormNumber(f.baselineUsulan)
+  const manualBl = baselineFromForm != null
+  const acuan = manualBl ? null : suggestedBaselineNilai(card) ?? storedBl
+  const blResolved = resolvePkSubmitBaselineFields(
+    f.baselineUsulan,
+    baselineLinkFromForm,
+    acuan,
+    manualBl || acuan != null ? acuanYear : null,
+    { storedBaselineNilai: storedBl, storedBaselineLink: storedLink },
+  )
+  const baseline = baselineFromForm ?? blResolved.baselineNilai
+  const baselineLink =
+    baselineLinkFromForm ||
+    blResolved.baselineReferensiUrl ||
+    blResolved.baselineLinkReferensi ||
+    storedLink
   const target = parseOptionalFormNumber(f.targetUsulan)
   const link = formFieldText(f.linkReferensi)
   if (status === 'proposed') {
+    if (baseline != null && !baselineLink) {
+      showActionFeedback('err', 'Isi link kertas kerja baseline sebelum mengajukan.')
+      toast.error('Link baseline', 'Wajib jika ada nilai baseline usulan.')
+      return false
+    }
     if (target == null || Number.isNaN(target)) {
       showActionFeedback('err', 'Isi usulan Target PK sebelum mengajukan.')
       toast.error('Usulan PK', 'Isi usulan target PK.')
       return false
     }
     if (!link) {
-      showActionFeedback('err', 'Isi link kertas kerja sebelum mengajukan.')
-      toast.error('Link referensi', 'Isi kertas kerja / link referensi.')
+      showActionFeedback('err', 'Isi link usulan PK sebelum mengajukan.')
+      toast.error('Link usulan PK', 'Isi kertas kerja untuk target PK.')
       return false
     }
   }
@@ -1492,8 +1725,15 @@ async function persist(
   try {
     const y = Number(tahun.value)
     const ukId = card.unitKerjaId ?? unitKerjaId.value
+    const baselineTahunSend =
+      baseline != null || baselineLink
+        ? blResolved.baselineTahun ?? (Number.isFinite(y) ? y - 1 : null)
+        : null
     const payload = buildKegiatanPkApiBody(card, y, {
       baselineNilai: baseline,
+      baselineTahun: baselineTahunSend,
+      baselineReferensiUrl: baselineLink,
+      baselineLinkReferensi: baselineLink,
       targetUsulan: target,
       linkReferensi: link,
     })
@@ -1506,8 +1746,30 @@ async function persist(
             ? await apiSubmitKegiatanPk(payload)
             : await apiSaveKegiatanPkDraft(payload)
         saveLevelPkUsulan(mapApiRowToLevelRecord(row))
+        upsertPkApiRowCache(row)
         integrationRev.value++
         bumpHistoryRefresh()
+        if (selectedRowKey.value === card.rowKey) {
+          applyPersistedBaselineToForm(card, row)
+        }
+        const savedBaselineUrl = pkBaselineReferensiUrl(row)
+        if (baselineLinkFromForm && !savedBaselineUrl) {
+          toast.warn(
+            'Link baseline belum di server',
+            'Backend mungkin masih JAR lama. Jalankan: npm run backend:build lalu npm run backend.',
+          )
+        }
+        const histBl = meaningfulPkBaselineNilai(row.baselineNilai, savedBaselineUrl)
+        recordHistoryLocal(
+          card,
+          status === 'proposed' ? 'submitted' : 'draft_saved',
+          histBl,
+          row.targetUsulan != null ? Number(row.targetUsulan) : null,
+          String(row.linkReferensi ?? ''),
+          'unit',
+          null,
+          pkBaselineReferensiUrl(row),
+        )
         return 'db'
       } catch (err) {
         const code = kegiatanPkApiStatus(err)
@@ -1523,17 +1785,16 @@ async function persist(
           return false
         }
         if (isKegiatanPkApiError(err)) {
-          persistToLocalCache(card, status, baseline, target, link)
-          recordHistoryLocal(
-            card,
-            status === 'proposed' ? 'submitted' : 'draft_saved',
-            baseline,
-            target,
-            link,
-          )
-          showActionFeedback('info', 'Perubahan belum tersimpan ke server. Silakan coba lagi.')
-          toast.info('Belum tersimpan', 'Koneksi bermasalah. Coba simpan kembali.')
-          return 'local'
+          if (status === 'draft') {
+            persistToLocalCache(card, 'draft', baseline, baselineLink, target, link)
+            recordHistoryLocal(card, 'draft_saved', baseline, target, link, 'unit', null, baselineLink)
+            showActionFeedback('info', 'Perubahan belum tersimpan ke server. Silakan coba lagi.')
+            toast.info('Belum tersimpan', 'Koneksi bermasalah. Coba simpan kembali.')
+            return 'local'
+          }
+          showActionFeedback('err', msg || 'Gagal menyimpan ke server.')
+          toast.error('Gagal mengajukan', msg || 'Periksa backend dan migrasi database (npm run db:apply-pk-baseline-link).')
+          return false
         }
         showActionFeedback('err', msg)
         toast.error('Gagal', msg)
@@ -1549,13 +1810,16 @@ async function persist(
       return false
     }
 
-    persistToLocalCache(card, status, baseline, target, link)
+    persistToLocalCache(card, status, baseline, baselineLink, target, link)
     recordHistoryLocal(
       card,
       status === 'proposed' ? 'submitted' : 'draft_saved',
       baseline,
       target,
       link,
+      'unit',
+      null,
+      baselineLink,
     )
     return 'local'
   } finally {
@@ -1596,10 +1860,6 @@ async function submitUsulan() {
   if (!via) return
   if (via === 'db') {
     showActionFeedback('ok', 'Usulan telah diajukan dan menunggu verifikasi.')
-    toast.success('Diusulkan', 'Menunggu verifikator.')
-    selectedRowKey.value = null
-  } else {
-    showActionFeedback('ok', 'Usulan telah diajukan.')
     toast.success('Diusulkan', 'Menunggu verifikator.')
     selectedRowKey.value = null
   }
@@ -2456,6 +2716,88 @@ watch(
   border-radius: 0.65rem;
   background: #fff;
 }
+.uk-panel--ref {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  padding: 0.9rem 1.1rem;
+}
+.uk-panel-lead--ref {
+  font-size: 0.75rem;
+  margin-bottom: 0.75rem;
+  max-width: 42rem;
+}
+.uk-ref-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.uk-ref-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.65rem;
+}
+.uk-ref-metric .uk-read {
+  margin: 0;
+}
+.uk-field-pair {
+  display: grid;
+  grid-template-columns: minmax(13rem, 40%) minmax(0, 1fr);
+  gap: 1rem 1.5rem;
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .uk-field-pair {
+    grid-template-columns: 1fr;
+  }
+}
+.uk-field--value {
+  min-width: 0;
+  max-width: 100%;
+}
+.uk-field--value .uk-input--hero,
+.uk-field--value .uk-input--subtle {
+  width: 100%;
+  max-width: 12.5rem;
+}
+.uk-hint--value {
+  line-height: 1.45;
+  max-width: 100%;
+  padding-right: 0.35rem;
+}
+.uk-panel--primary {
+  border-color: #93c5fd;
+  background: linear-gradient(165deg, #f8fbff 0%, #ffffff 55%);
+  box-shadow: 0 1px 0 rgba(37, 99, 235, 0.06);
+  padding: 1.15rem 1.25rem;
+}
+.uk-panel-title--primary {
+  font-size: 1.0625rem;
+  color: #0f172a;
+}
+.uk-panel-lead--primary {
+  color: #475569;
+  margin-bottom: 1rem;
+  font-size: 0.8125rem;
+}
+.uk-label--primary {
+  font-size: 0.875rem;
+  color: #0f172a;
+}
+.uk-input--hero {
+  font-size: 1.25rem;
+  font-weight: 700;
+  padding: 0.65rem 0.85rem;
+  border-color: #93c5fd;
+  background: #fff;
+}
+.uk-input--hero:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.uk-input--subtle {
+  background: #fff;
+  border-color: #e2e8f0;
+}
 .uk-panel--compact {
   background: #fafbfc;
 }
@@ -2702,4 +3044,14 @@ watch(
   opacity: 0.55;
   cursor: wait;
 }
+.uk-bl-src {
+  display: block;
+  margin-top: 0.12rem;
+  font-size: 0.55rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.uk-bl-src--manual { color: #7c3aed; }
+.uk-bl-src--pm { color: #0d9488; }
 </style>
