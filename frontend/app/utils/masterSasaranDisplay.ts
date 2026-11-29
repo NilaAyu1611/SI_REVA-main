@@ -8,6 +8,7 @@ import { formatKodeTampilan } from '@/utils/renstraKodeStandar'
 
 export const RENSTRA_PERIOD_START = FALLBACK_PERIODE.tahunMulai
 export const RENSTRA_PERIOD_END = FALLBACK_PERIODE.tahunSelesai
+/** @deprecated Pakai `listRenstraYears()` atau `useRenstraPeriodScope().yearOptions`. */
 export const RENSTRA_YEARS = ['2025', '2026', '2027', '2028', '2029'] as const
 
 /** Daftar tahun tahunan untuk periode Renstra yang sedang dipilih (header). */
@@ -38,7 +39,7 @@ export function clampRenstraYear(year: number): number {
   return year
 }
 
-/** Default tahun filter — mengikuti kalender berjalan (dibatasi periode Renstra aktif). */
+/** Default tahun filter — aturan admin per periode Renstra, atau kalender berjalan (dibatasi rentang). */
 export function getRenstraDefaultYear(): string {
   try {
     const { defaultYear } = useRenstraPeriode()
