@@ -4,6 +4,7 @@ import {
   getLevelLaporanForUnit,
   getLevelPkUsulanForUnit,
 } from '@/utils/kinerjaIntegrationStore'
+import { parseRenstraTargetNumber } from '@/utils/buildUnitPemantauanIndicators'
 import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
 import {
   masterIndikatorIdFromRow,
@@ -70,14 +71,21 @@ function resolveLaporanCell(
   pkTarget: number | null,
   apiEntry: PemantauanApiIndexEntry | undefined,
   unitKerjaId?: number | null,
+  apiCapaianTriwulan?: LaporanTriwulan,
 ) {
   const lap = getLevelLaporanForUnit(level, recordId, y, tw, unitKerjaId)
-  const realisasi = lap?.realisasi ?? null
+  const apiTw = apiCapaianTriwulan ?? tw
+  const apiFallback =
+    apiEntry?.realisasi != null && tw === apiTw && !laporanVisibleToVerifikator(lap?.status)
+  let realisasi = lap?.realisasi ?? null
+  if (realisasi == null && apiFallback) realisasi = apiEntry!.realisasi
   const hasRealisasi = realisasi != null
-  const status = verifikatorLaporanStatusBucket(lap?.status, hasRealisasi)
+  const statusSource =
+    apiFallback && !laporanVisibleToVerifikator(lap?.status) ? 'approved' : lap?.status
+  const status = verifikatorLaporanStatusBucket(statusSource, hasRealisasi)
   const targetPk = pkTarget ?? lap?.targetPkDisetujui ?? apiEntry?.target ?? null
   const cap = computeCapaianPct(targetPk, realisasi ?? null)
-  return { lap, realisasi, hasRealisasi, status, targetPk, cap }
+  return { lap, realisasi, hasRealisasi, status, targetPk, cap, apiFallback }
 }
 
 type LevelBuildOpts = {
@@ -93,7 +101,18 @@ type LevelBuildOpts = {
   eachMasterRow: (flat: Record<string, unknown>[], onRow: (row: Record<string, unknown>, lineIndex: number) => void) => void
   sasaranKode: (row: Record<string, unknown>, flat: Record<string, unknown>[], recordId: number | string) => string
   sasaranTitle: (row: Record<string, unknown>) => string
+  /** Ringkasan Super Admin / unit read-only: tampilkan baris PK disetujui meski laporan belum di cache lokal. */
+  showPkApprovedWithoutLaporan?: boolean
+  /** Super Admin: tampilkan baris jika laporan sudah di server walaupun cache PK lokal belum ter-hydrate. */
+  trustServerLaporan?: boolean
+  /** Triwulan yang dipakai untuk capaian dari API `/pemantauan-*` (bukan localStorage). */
+  apiCapaianTriwulan?: LaporanTriwulan
 }
+
+export type BuildLaporanVerifikatorGroupsExtra = Pick<
+  LevelBuildOpts,
+  'showPkApprovedWithoutLaporan' | 'trustServerLaporan' | 'apiCapaianTriwulan'
+>
 
 function buildLevelLaporanVerifikatorGroups(opts: LevelBuildOpts): VerifikatorLaporanUnitGroup[] {
   const y = Number(opts.tahun)
@@ -115,7 +134,14 @@ function buildLevelLaporanVerifikatorGroups(opts: LevelBuildOpts): VerifikatorLa
           ? pkUsulanStoreRecordId('program', recordIdRaw, ukId)
           : recordIdRaw
     const pk = getLevelPkUsulanForUnit(opts.level, recordIdRaw, y, ukId)
-    if (!pk || pk.status !== 'approved' || pk.targetDisetujui == null) return
+    const pkReady = Boolean(pk && pk.status === 'approved' && pk.targetDisetujui != null)
+    const serverLaporanReady =
+      opts.trustServerLaporan &&
+      twList.some((tw) => {
+        const lap = getLevelLaporanForUnit(opts.level, recordId, y, tw, ukId)
+        return laporanVisibleToVerifikator(lap?.status)
+      })
+    if (!pkReady && !serverLaporanReady) return
 
     const unitLabel = rowUnit(row)
     const groupKey = `unit:${unitLabel.toLowerCase()}`
@@ -130,23 +156,26 @@ function buildLevelLaporanVerifikatorGroups(opts: LevelBuildOpts): VerifikatorLa
     const indikatorLabel = masterIndikatorNamaFromRow(row)
     const kodeIk = masterIndikatorKodeDisplay(row, opts.sasaranLevel)
     const targetRenstra = masterRenstraTargetDisplay(row, opts.tahun, opts.sasaranLevel)
+    const targetRenstraNum = parseRenstraTargetNumber(targetRenstra)
     const baseKey = opts.integrationRowKey(recordIdRaw)
     const indNum = masterIndikatorIdFromRow(row, opts.sasaranLevel)
     const apiEntry =
       indNum != null && apiIndex.has(indNum) ? apiIndex.get(indNum)! : undefined
 
     for (const tw of twList) {
-      const { lap, realisasi, status, cap } = resolveLaporanCell(
+      const { lap, realisasi, status, cap, apiFallback } = resolveLaporanCell(
         opts.level,
         recordId,
         y,
         tw,
-        pk.targetDisetujui,
+        pk?.targetDisetujui ?? null,
         apiEntry,
         ukId,
+        opts.apiCapaianTriwulan,
       )
 
-      if (!laporanVisibleToVerifikator(lap?.status)) continue
+      const lapVisible = laporanVisibleToVerifikator(lap?.status)
+      if (!lapVisible && !apiFallback && !opts.showPkApprovedWithoutLaporan) continue
 
       group.rows.push({
         rowKey: `${baseKey}:${tw}`,
@@ -160,10 +189,11 @@ function buildLevelLaporanVerifikatorGroups(opts: LevelBuildOpts): VerifikatorLa
         triwulanLabel: verifikatorTriwulanShort(tw),
         integrationLevel: opts.level,
         targetRenstraDisplay: targetRenstra,
-        targetDisplay: formatPemantauanNum(pk.targetDisetujui),
+        targetDisplay: formatPemantauanNum(pk?.targetDisetujui ?? lap?.targetPkDisetujui),
         realisasiDisplay:
           realisasi != null ? formatPemantauanNum(realisasi) : '—',
         capaianPct: cap ?? 0,
+        capaianPctRenstra: computeCapaianPct(targetRenstraNum, realisasi ?? null),
         status,
         statusLabel: verifikatorLaporanStatusLabel(status),
         laporanStatus: lap?.status ?? null,
@@ -192,6 +222,7 @@ export function buildKegiatanLaporanVerifikatorGroups(
   tahun: string,
   triwulanFilter: LaporanTriwulan | 'all',
   pemantauanRaw?: unknown,
+  extra?: BuildLaporanVerifikatorGroupsExtra,
 ): VerifikatorLaporanUnitGroup[] {
   return buildLevelLaporanVerifikatorGroups({
     level: 'kegiatan',
@@ -210,6 +241,7 @@ export function buildKegiatanLaporanVerifikatorGroups(
       String(row.kode ?? row.kode_sk ?? resolveSasaranKodeFromRow('SK', row) ?? 'SK'),
     sasaranTitle: (row) =>
       String(row.sasaran_kegiatan_text ?? row.sasaranText ?? row.sasaran ?? 'Sasaran kegiatan'),
+    ...extra,
   })
 }
 
@@ -218,6 +250,7 @@ export function buildStrategisLaporanVerifikatorGroups(
   tahun: string,
   triwulanFilter: LaporanTriwulan | 'all',
   pemantauanRaw?: unknown,
+  extra?: BuildLaporanVerifikatorGroupsExtra,
 ): VerifikatorLaporanUnitGroup[] {
   return buildLevelLaporanVerifikatorGroups({
     level: 'strategis',
@@ -240,6 +273,7 @@ export function buildStrategisLaporanVerifikatorGroups(
     sasaranKode: (row, flat) => masterSsKodeDisplay(row, flat),
     sasaranTitle: (row) =>
       String(row.sasaranText ?? row.namaSs ?? row.sasaran_text ?? 'Sasaran strategis').trim(),
+    ...extra,
   })
 }
 
@@ -248,6 +282,7 @@ export function buildProgramLaporanVerifikatorGroups(
   tahun: string,
   triwulanFilter: LaporanTriwulan | 'all',
   pemantauanRaw?: unknown,
+  extra?: BuildLaporanVerifikatorGroupsExtra,
 ): VerifikatorLaporanUnitGroup[] {
   const list = parseMasterSpFlatList(spRaw)
   return buildLevelLaporanVerifikatorGroups({
@@ -276,6 +311,7 @@ export function buildProgramLaporanVerifikatorGroups(
     },
     sasaranTitle: (row) =>
       String(row.sasaran_program_text ?? row.nama_sp ?? row.sasaranText ?? 'Sasaran program').trim(),
+    ...extra,
   })
 }
 
