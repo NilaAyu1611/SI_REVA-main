@@ -32,6 +32,9 @@ yarn-error.log*
 
 # Local IDE / agent scratch (jangan masuk repo)
 appDataDir/
+.vscode/
+agent-tools-stats.json
+data-migration/backups/
 
 # Misc
 .DS_Store
