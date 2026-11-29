@@ -70,6 +70,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import FilterDropdown from '@/components/FilterDropdown.vue'
 import { useAuthUser } from '~/composables/useAuthUser'
+import { isOrgWideKinerjaRole } from '@/utils/kinerjaOrgAudience'
 import { getRenstraDefaultYear, RENSTRA_YEARS } from '@/utils/masterSasaranDisplay'
 import { listLevelLaporan } from '@/utils/kinerjaIntegrationStore'
 import { useKinerjaIntegrationSync } from '~/composables/useKinerjaIntegrationSync'
@@ -84,10 +85,7 @@ useKinerjaIntegrationSync(() => {
   tick.value++
 })
 
-const isElevatedAudience = computed(() => {
-  const r = String(role.value ?? '').toLowerCase()
-  return r === 'verifikator' || r === 'super_admin'
-})
+const isElevatedAudience = computed(() => isOrgWideKinerjaRole(role.value))
 
 type AnnualRow = {
   unitLabel: string
