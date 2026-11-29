@@ -16,17 +16,17 @@ public record LaporanKinerjaTriwulan(
         String status,
         LocalDateTime createdAt
 ) {
-
-    public record CapaianLine(String id, String uraian, Number capaian) {}
+    public record CapaianLine(String id, String uraian, String capaian) {}
 
     public record LevelLaporanSync(
             String level,
-            Long recordId,
+            String recordId,
             String tahun,
             String triwulan,
             String unitKerja,
             Number targetPkDisetujui,
             Number realisasi,
+            String linkReferensi,
             String analisa,
             String analisaPencapaian,
             String analisaPermasalahan,
