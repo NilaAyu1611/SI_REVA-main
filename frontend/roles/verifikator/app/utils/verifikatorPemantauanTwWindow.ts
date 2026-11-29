@@ -11,10 +11,10 @@ import { getPemantauanTwCalendarCached } from '@/utils/pemantauanTwCalendarStore
 export function pemantauanTwPeriodeForYear(tahun: number): Record<LaporanTriwulan, string> {
   const cal = getPemantauanTwCalendarCached(tahun)
   return {
-    I: formatTwCalendarPeriodLabel('I', cal.I),
-    II: formatTwCalendarPeriodLabel('II', cal.II),
-    III: formatTwCalendarPeriodLabel('III', cal.III),
-    IV: formatTwCalendarPeriodLabel('IV', cal.IV),
+    I: formatTwCalendarPeriodLabel('I', cal.I, tahun),
+    II: formatTwCalendarPeriodLabel('II', cal.II, tahun),
+    III: formatTwCalendarPeriodLabel('III', cal.III, tahun),
+    IV: formatTwCalendarPeriodLabel('IV', cal.IV, tahun),
   }
 }
 
