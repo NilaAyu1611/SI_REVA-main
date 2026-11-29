@@ -110,12 +110,35 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from '@/composables/useI18n'
+import {
+  isPublicLoginQuery,
+  PUBLIC_LOGIN_QUERY_KEY,
+} from '@/utils/authPublicLogin'
 
+const route = useRoute()
 const showLogin = ref(false)
 const isMobileMenuOpen = ref(false)
 const { locale, setLocale, t } = useI18n()
+
+watch(
+  () => route.query,
+  (query) => {
+    if (isPublicLoginQuery(query as Record<string, unknown>)) {
+      showLogin.value = true
+    }
+  },
+  { immediate: true, deep: true },
+)
+
+watch(showLogin, (open) => {
+  if (open || !isPublicLoginQuery(route.query as Record<string, unknown>)) return
+  const nextQuery = { ...route.query }
+  delete nextQuery[PUBLIC_LOGIN_QUERY_KEY]
+  void navigateTo({ path: route.path, query: nextQuery }, { replace: true })
+})
 </script>
 
 <style scoped>
