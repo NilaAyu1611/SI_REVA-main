@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuthUser } from '@/composables/useAuthUser'
 import { resolveRoleSlug } from '@/utils/roles'
+import { decorateNotification, notificationVisibleForRole } from '@/utils/notificationDisplay'
 
 export type AppNotification = {
   id: number
@@ -10,6 +11,9 @@ export type AppNotification = {
   linkPath: string | null
   unread: boolean
   createdAt: string
+  displayTitle?: string
+  displayBody?: string
+  visual?: import('@/utils/notificationDisplay').NotificationVisual
 }
 
 type NotificationListResponse = {
@@ -53,11 +57,20 @@ export function useNotifications() {
       const data = await $fetch<NotificationListResponse>('/api/notifications', {
         query: { user_id: uid, limit: 40 },
       })
-      items.value = (data.items ?? []).map((n) => ({
-        ...n,
-        linkPath: n.linkPath ? resolveLink(n.linkPath) : null,
-      }))
-      unreadCount.value = data.unreadCount ?? 0
+      const slug = resolveRoleSlug(authUser.value) ?? ''
+      items.value = (data.items ?? [])
+        .filter((n) => notificationVisibleForRole(n.kind ?? '', slug))
+        .map((n) => {
+          const decorated = decorateNotification(
+            {
+              ...n,
+              linkPath: n.linkPath ? resolveLink(n.linkPath) : null,
+            },
+            slug,
+          )
+          return decorated
+        })
+      unreadCount.value = items.value.filter((n) => n.unread).length
     } catch {
       /* backend / migrasi belum siap */
     } finally {
