@@ -48,6 +48,9 @@
             </td>
             <td class="col-num">
               <span class="baseline-readonly">{{ baselineCell(row) }}</span>
+              <span v-if="baselineSumberLabel(row)" class="bl-src" :class="baselineSumberClass(row)">
+                {{ baselineSumberLabel(row) }}
+              </span>
             </td>
             <td class="col-num">{{ row.targetDisplay }}</td>
             <td class="col-num muted">{{ row.usulanDisplay }}</td>
@@ -118,6 +121,17 @@ function baselineCell(row: VerifikatorPreviewUnitRow): string {
   const b = row.baselineDisplay?.trim()
   if (!b || b === '—' || b === '[baseline]') return '0'
   return b
+}
+
+function baselineSumberLabel(row: VerifikatorPreviewUnitRow): string | null {
+  if (row.baselineIsManual || row.baselineSumber === 'usulan_pk') return 'Usulan'
+  if (row.baselineFromPemantauan || row.baselineSumber === 'capaian_tahun_sebelumnya') return 'Pemantauan'
+  return null
+}
+
+function baselineSumberClass(row: VerifikatorPreviewUnitRow): string {
+  if (row.baselineIsManual || row.baselineSumber === 'usulan_pk') return 'bl-src--manual'
+  return 'bl-src--pm'
 }
 
 function statusTableLabel(row: VerifikatorPreviewUnitRow): string {
@@ -335,5 +349,19 @@ function pillClass(row: VerifikatorPreviewUnitRow): string {
 }
 .col-input {
   width: 3.25rem;
+}
+.bl-src {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.bl-src--manual {
+  color: #7c3aed;
+}
+.bl-src--pm {
+  color: #0d9488;
 }
 </style>
