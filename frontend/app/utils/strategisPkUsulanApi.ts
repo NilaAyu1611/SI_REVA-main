@@ -38,6 +38,7 @@ export type StrategisPkUsulanApiRow = {
   unitKerjaId?: number
   tahun?: number
   baselineNilai?: number | null
+  baselineLinkReferensi?: string
   targetUsulan?: number | null
   targetDisetujui?: number | null
   linkReferensi?: string
@@ -72,6 +73,7 @@ export function mapApiRowToLevelRecord(row: StrategisPkUsulanApiRow): LevelPkUsu
     tahun,
     unitKerja: String(row.unitKerja ?? ''),
     baselineNilai: num(row.baselineNilai),
+    baselineLinkReferensi: String(row.baselineLinkReferensi ?? ''),
     targetUsulan: num(row.targetUsulan),
     targetDisetujui: num(row.targetDisetujui),
     linkReferensi: String(row.linkReferensi ?? ''),
@@ -116,6 +118,7 @@ export type SaveStrategisPkPayload = {
   unitKerjaId: number
   tahun: number
   baselineNilai?: number | null
+  baselineLinkReferensi?: string
   targetUsulan?: number | null
   linkReferensi?: string
 }
@@ -131,6 +134,7 @@ export function buildStrategisPkApiBody(
   tahun: number,
   fields: {
     baselineNilai?: number | null
+    baselineLinkReferensi?: string
     targetUsulan?: number | null
     linkReferensi?: string
     namaIkuUsulan?: string
