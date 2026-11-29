@@ -39,6 +39,8 @@ export type ProgramPkUsulanApiRow = {
   unitKerjaId?: number
   tahun?: number
   baselineNilai?: number | null
+  baselineReferensiUrl?: string
+  baselineLinkReferensi?: string
   targetUsulan?: number | null
   targetDisetujui?: number | null
   linkReferensi?: string
@@ -75,6 +77,7 @@ export function mapApiRowToLevelRecord(row: ProgramPkUsulanApiRow): LevelPkUsula
     tahun,
     unitKerja: String(row.unitKerja ?? ''),
     baselineNilai: num(row.baselineNilai),
+    baselineLinkReferensi: String(row.baselineReferensiUrl ?? row.baselineLinkReferensi ?? ''),
     targetUsulan: num(row.targetUsulan),
     targetDisetujui: num(row.targetDisetujui),
     linkReferensi: String(row.linkReferensi ?? ''),
@@ -122,6 +125,8 @@ export type SaveProgramPkPayload = {
   unitKerjaId: number
   tahun: number
   baselineNilai?: number | null
+  baselineReferensiUrl?: string
+  baselineLinkReferensi?: string
   targetUsulan?: number | null
   linkReferensi?: string
 }
@@ -137,6 +142,8 @@ export function buildProgramPkApiBody(
   tahun: number,
   fields: {
     baselineNilai?: number | null
+    baselineReferensiUrl?: string
+  baselineLinkReferensi?: string
     targetUsulan?: number | null
     linkReferensi?: string
     namaIkuUsulan?: string
