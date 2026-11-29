@@ -1,7 +1,13 @@
 <template>
-  <div class="space-y-0 pb-20">
+  <div
+    class="cascading-page"
+    :data-scroll-mode="viewMode === 'tree' ? 'panel' : 'page'"
+  >
     <!-- ===================== TOP BAR ===================== -->
-    <div class="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+    <div
+      class="cascading-page__toolbar bg-white border-b border-slate-200 shadow-sm"
+      :class="viewMode !== 'tree' ? 'sticky top-0 z-30' : ''"
+    >
       <div
         class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
       >
@@ -54,10 +60,43 @@
         </div>
 
         <!-- Controls -->
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <div
+            class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5"
+            role="tablist"
+            aria-label="Tampilan cascading"
+          >
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="viewMode === 'tree'"
+              :class="viewTabClass('tree')"
+              @click="viewMode = 'tree'"
+            >
+              Pohon hirarki
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="viewMode === 'table'"
+              :class="viewTabClass('table')"
+              @click="viewMode = 'table'"
+            >
+              Tabel mikro
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="viewMode === 'explore'"
+              :class="viewTabClass('explore')"
+              @click="viewMode = 'explore'"
+            >
+              Jelajah per level
+            </button>
+          </div>
           <FilterDropdown
             v-model="selectedYear"
-            :options="['2025', '2026', '2027', '2028', '2029']"
+            :options="renstraYearOptions"
             :icon="IconCalendar"
           />
           <button
@@ -75,8 +114,8 @@
         </div>
       </div>
 
-      <!-- Level Indicator Pills -->
-      <div class="px-6 pb-3 flex items-center gap-2">
+      <!-- Level Indicator Pills (mode jelajah saja) -->
+      <div v-if="viewMode === 'explore'" class="px-6 pb-3 flex items-center gap-2">
         <span
           :class="[
             'px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer',
@@ -125,7 +164,7 @@
     </div>
 
     <!-- ===================== CONTENT AREA ===================== -->
-    <div class="px-4 sm:px-6 pt-6">
+    <div class="cascading-page__body px-4 sm:px-6 pt-6 pb-20">
       <!-- Loading -->
       <div
         v-if="loading"
@@ -140,6 +179,55 @@
       </div>
 
       <template v-else>
+        <div v-if="viewMode === 'tree'" class="space-y-4 pb-8">
+          <div
+            class="flex flex-wrap items-center justify-center gap-4 text-[11px] font-bold text-slate-500"
+          >
+            <span class="inline-flex items-center gap-1.5"
+              ><i class="dot dot-ss" aria-hidden="true" /> Sasaran strategis</span
+            >
+            <span class="inline-flex items-center gap-1.5"
+              ><i class="dot dot-sp" aria-hidden="true" /> Sasaran program</span
+            >
+            <span class="inline-flex items-center gap-1.5"
+              ><i class="dot dot-sk" aria-hidden="true" /> Sasaran kegiatan &amp; IKU</span
+            >
+          </div>
+          <div
+            class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3"
+          >
+            <div class="min-w-[220px] max-w-md">
+              <p class="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+                Filter satuan kerja
+              </p>
+              <FilterDropdown
+                v-model="filterUnit"
+                :options="unitFilterOptions"
+                :icon="IconBuilding"
+              />
+            </div>
+          </div>
+          <CascadingKinerjaTree
+            :year="selectedYear"
+            :sasaran-strategis="treeSasaranStrategis"
+            :programs="treePrograms"
+            :kegiatan="treeKegiatan"
+            :indikator-strategis="allIndikatorStrategisMapped"
+            :indikator-program="allIndikatorProgramMapped"
+            @detail="openCascadeDetail"
+          />
+        </div>
+
+        <CascadingKinerjaMikroTable
+          v-else-if="viewMode === 'table'"
+          :year="selectedYear"
+          :sasaran-strategis="uniqueStrategis"
+          :programs="uniqueProgram"
+          :kegiatan="uniqueKegiatan"
+          :indikator-strategis="allIndikatorStrategisMapped"
+        />
+
+        <div v-else key="explore-mode">
         <!-- ===== LEVEL 1: SASARAN STRATEGIS ===== -->
         <Transition name="slide-up" mode="out-in">
           <div v-if="!selectedSS" key="level-ss">
@@ -625,13 +713,24 @@
             </div>
           </div>
         </Transition>
+        </div>
       </template>
     </div>
+
+    <CascadingKinerjaDetailModal
+      :open="detailOpen"
+      :year="selectedYear"
+      :context="detailContext"
+      :indikator-lines="detailIndikatorLines"
+      :ra-rows="detailRaRows"
+      :capaian-rows="detailCapaianRows"
+      @close="detailOpen = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { printCascading as printCascadingUtil } from "~/utils/printCascading.js";
 import {
@@ -650,7 +749,41 @@ import {
 } from "@tabler/icons-vue";
 import FilterDropdown from "@/components/FilterDropdown.vue";
 import { useAuthUser } from "~/composables/useAuthUser";
-import { getRenstraDefaultYear } from "@/utils/masterSasaranDisplay";
+import { getRenstraDefaultYear, listRenstraYears } from "@/utils/masterSasaranDisplay";
+import CascadingKinerjaTree, {
+  type CascadingDetailEmit,
+} from "@/components/kinerja/CascadingKinerjaTree.vue";
+import CascadingKinerjaMikroTable from "@/components/kinerja/CascadingKinerjaMikroTable.vue";
+import CascadingKinerjaDetailModal from "@/components/kinerja/CascadingKinerjaDetailModal.vue";
+import { rencanaAksiApiUrl } from "@/utils/rencanaAksiApiQuery";
+import { parsePemantauanApiList } from "@/utils/pemantauanDisplay";
+import {
+  capaianRowsForContext,
+  coerceCascadingLevelLaporanPool,
+  filterTreeByUnit,
+  raRowsForContext,
+  type CascadingDetailContext,
+  type CascadingIndikatorLine,
+} from "@/utils/cascadingInteractiveScope";
+import { hydrateLevelLaporanFromServer } from "@/utils/levelLaporanApi";
+
+type CascadingViewMode = "tree" | "table" | "explore";
+const viewMode = ref<CascadingViewMode>("tree");
+
+const renstraYearOptions = computed(() => {
+  const ys = listRenstraYears();
+  return ys.length ? ys : ["2025", "2026", "2027", "2028", "2029"];
+});
+
+function viewTabClass(mode: CascadingViewMode) {
+  const active = viewMode.value === mode;
+  return [
+    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+    active
+      ? "bg-white text-blue-800 shadow-sm border border-slate-200"
+      : "text-slate-600 hover:text-slate-900",
+  ];
+}
 
 /**
  * Cascading Kinerja — Interactive Drill-Down Edition
@@ -658,7 +791,7 @@ import { getRenstraDefaultYear } from "@/utils/masterSasaranDisplay";
  * Sasaran Strategis → Indikator Strategis → Sasaran Program → Sasaran Kegiatan
  */
 
-definePageMeta({ layout: "dashboard" });
+definePageMeta({ layout: "dashboard", contentFluid: true });
 
 const { role, authUser } = useAuthUser();
 const normalizedRole = computed(() =>
@@ -669,6 +802,9 @@ const normalizedRole = computed(() =>
 const isSuperAdmin = computed(() => normalizedRole.value === "super_admin");
 const isAdmin = computed(() => normalizedRole.value === "admin");
 const isUser = computed(() => normalizedRole.value === "unit_kerja");
+const showAllUnitsCascading = computed(() =>
+  ["super_admin", "pimpinan", "verifikator"].includes(normalizedRole.value),
+);
 const loggedUnitKerjaName = computed(() =>
   String(authUser.value?.unit_kerja || "").trim(),
 );
@@ -704,9 +840,78 @@ const { data: kegiatanList } = useFetch("/api/sasaran-kegiatan", {
   default: () => [],
 });
 
+const { data: allIndikatorStrategisRaw } = useFetch("/api/indikator-strategis", {
+  lazy: true,
+  default: () => [],
+});
+
+const tahunNum = computed(() => Number(selectedYear.value));
+
+const { data: rencanaAksiRaw } = useFetch(
+  () => rencanaAksiApiUrl({ tahun: tahunNum.value }),
+  { lazy: true, default: () => [] },
+);
+
+const { data: pemantauanSsRaw } = useFetch(
+  () => `/api/pemantauan-sasaran-strategis?tahun=${selectedYear.value}`,
+  { lazy: true, default: () => [] },
+);
+const { data: pemantauanSpRaw } = useFetch(
+  () => `/api/pemantauan-program?tahun=${selectedYear.value}`,
+  { lazy: true, default: () => [] },
+);
+const { data: pemantauanSkRaw } = useFetch(
+  () => `/api/pemantauan-kegiatan?tahun=${selectedYear.value}`,
+  { lazy: true, default: () => [] },
+);
+const { data: pemantauanRaLaporanRaw } = useFetch("/api/pemantauan-rencana-aksi", {
+  lazy: true,
+  default: () => [],
+});
+
+/** Sumber yang sama dengan dashboard: laporan triwulan disetujui (+ capaian RA di payload). */
+const { data: levelLaporanRaw } = useFetch(
+  () => `/api/kinerja-level-laporan?tahun=${selectedYear.value}`,
+  { lazy: true, default: () => [] },
+);
+
+const { data: indikatorProgramRaw } = useFetch("/api/indikator-program", {
+  lazy: true,
+  default: () => [],
+});
+
+const { data: unitDirectoryRaw } = useFetch("/api/unit-kerja", {
+  lazy: true,
+  default: () => [],
+});
+
+const allIndikatorStrategisMapped = computed(() => {
+  const raw = allIndikatorStrategisRaw.value;
+  if (!raw) return [];
+  const list = Array.isArray(raw) ? raw : [];
+  return list.map((item: Record<string, unknown>) => ({
+    id: Number(item.id),
+    ssId: Number(item.sasaranStrategisId ?? item.sasaran_strategis_id),
+    nama: String(item.nama ?? "-"),
+    kode: String(item.kode ?? ""),
+  }));
+});
+
 const loading = computed(
   () => !strategisList.value || !programList.value || !kegiatanList.value,
 );
+
+const allIndikatorProgramMapped = computed(() => {
+  const raw = indikatorProgramRaw.value;
+  if (!raw || !Array.isArray(raw)) return [];
+  return raw.map((item: Record<string, unknown>) => ({
+    id: Number(item.id),
+    spId: Number(item.sasaranProgramId ?? item.sasaran_program_id),
+    nama: String(item.nama ?? "-"),
+    kode: String(item.kode ?? ""),
+    satuan: String(item.satuan ?? ""),
+  }));
+});
 
 // ──────────────────── Drill-Down Navigation ────────────────────
 function drillTo(level: "ss" | "is" | "sp" | "sk", item: any) {
@@ -811,9 +1016,8 @@ const allUniqueKegiatan = computed(() => {
       });
     }
     if (item.indikatorId) {
-      const yearIdx = ["2025", "2026", "2027", "2028", "2029"].indexOf(
-        selectedYear.value,
-      );
+      const years = renstraYearOptions.value;
+      const yearIdx = years.indexOf(String(selectedYear.value));
       const targetKey = `target_${yearIdx + 1}`;
       const entry = map.get(id);
       if (!entry.indicators.find((i: any) => i.id === item.indikatorId)) {
@@ -831,7 +1035,7 @@ const allUniqueKegiatan = computed(() => {
 // ──────────────────── Filtered for Cascading ────────────────────
 const uniqueKegiatan = computed(() => {
   const list = allUniqueKegiatan.value;
-  if (isSuperAdmin.value || !loggedUnitKerjaName.value) return list;
+  if (showAllUnitsCascading.value || !loggedUnitKerjaName.value) return list;
 
   const loggedUk = loggedUnitKerjaName.value.toLowerCase();
   if (isAdmin.value) {
@@ -850,7 +1054,7 @@ const uniqueKegiatan = computed(() => {
 
 const uniqueProgram = computed(() => {
   const list = allUniqueProgram.value;
-  if (isSuperAdmin.value || !loggedUnitKerjaName.value) return list;
+  if (showAllUnitsCascading.value || !loggedUnitKerjaName.value) return list;
 
   const loggedUk = loggedUnitKerjaName.value.toLowerCase();
   if (isAdmin.value) {
@@ -866,10 +1070,179 @@ const uniqueProgram = computed(() => {
 
 const uniqueStrategis = computed(() => {
   const list = allUniqueStrategis.value;
-  if (isSuperAdmin.value || !loggedUnitKerjaName.value) return list;
+  if (showAllUnitsCascading.value || !loggedUnitKerjaName.value) return list;
 
   const parentSsIds = new Set(uniqueProgram.value.map((p) => p.ssId));
   return list.filter((ss: any) => parentSsIds.has(ss.id));
+});
+
+const filterUnit = ref("");
+watch(
+  loggedUnitKerjaName,
+  (name) => {
+    if (!showAllUnitsCascading.value && name) filterUnit.value = name;
+  },
+  { immediate: true },
+);
+
+const unitFilterOptions = computed(() => {
+  const names = new Set<string>();
+  names.add("");
+  const dir = unitDirectoryRaw.value;
+  if (Array.isArray(dir)) {
+    for (const row of dir as Record<string, unknown>[]) {
+      const n = String(row.nama ?? row.name ?? "").trim();
+      if (n) names.add(n);
+    }
+  }
+  for (const s of uniqueStrategis.value) {
+    const n = String(s.unitKerja ?? "").trim();
+    if (n) names.add(n);
+  }
+  for (const p of uniqueProgram.value) {
+    const n = String(p.unitKerja ?? "").trim();
+    if (n) names.add(n);
+  }
+  for (const k of uniqueKegiatan.value) {
+    const n = String(k.unitKerja ?? "").trim();
+    if (n) names.add(n);
+  }
+  const sorted = Array.from(names).filter(Boolean).sort((a, b) => a.localeCompare(b, "id"));
+  return [
+    { value: "", label: "Semua satuan kerja" },
+    ...sorted.map((n) => ({ value: n, label: n })),
+  ];
+});
+
+const treeFiltered = computed(() =>
+  filterTreeByUnit(
+    uniqueStrategis.value,
+    uniqueProgram.value,
+    uniqueKegiatan.value,
+    filterUnit.value,
+  ),
+);
+const treeSasaranStrategis = computed(() => treeFiltered.value.ss);
+const treePrograms = computed(() => treeFiltered.value.sp);
+const treeKegiatan = computed(() => treeFiltered.value.sk);
+
+const detailOpen = ref(false);
+const detailContext = ref<CascadingDetailContext | null>(null);
+
+function openCascadeDetail(payload: CascadingDetailEmit) {
+  detailContext.value = {
+    kind: payload.kind,
+    level: payload.level,
+    title: payload.title,
+    sasaranLabel: payload.sasaranLabel,
+    ssId: payload.ssId,
+    spId: payload.spId,
+    skId: payload.skId,
+    indikatorIds: payload.indikatorIds,
+    unitHint: payload.unitHint,
+  };
+  detailOpen.value = true;
+}
+
+const detailIndikatorLines = computed((): CascadingIndikatorLine[] => {
+  const ctx = detailContext.value;
+  if (!ctx || ctx.kind !== "indikator") return [];
+  const ids = new Set((ctx.indikatorIds ?? []).map(Number));
+  if (ctx.level === "strategis") {
+    return allIndikatorStrategisMapped.value
+      .filter((i) => ids.has(i.id))
+      .map((i) => ({
+        id: i.id,
+        kode: i.kode,
+        nama: i.nama,
+      }));
+  }
+  if (ctx.level === "program") {
+    return allIndikatorProgramMapped.value
+      .filter((i) => ids.has(i.id))
+      .map((i) => ({
+        id: i.id,
+        kode: i.kode,
+        nama: i.nama,
+        satuan: i.satuan,
+      }));
+  }
+  if (ctx.skId) {
+    const sk = uniqueKegiatan.value.find((k) => k.id === ctx.skId);
+    return (sk?.indicators ?? [])
+      .filter((ind: { id: number }) => ids.has(ind.id) || !ids.size)
+      .map((ind: { id: number; nama: string }) => ({
+        id: ind.id,
+        nama: ind.nama,
+      }));
+  }
+  return [];
+});
+
+const levelLaporanMerged = computed(() =>
+  coerceCascadingLevelLaporanPool(levelLaporanRaw.value, selectedYear.value),
+);
+
+watch(
+  selectedYear,
+  (y) => {
+    const tahun = Number(y);
+    if (!Number.isFinite(tahun)) return;
+    void (async () => {
+      for (const level of ["strategis", "program", "kegiatan"] as const) {
+        await hydrateLevelLaporanFromServer({ tahun, level }, { force: false });
+      }
+    })();
+  },
+  { immediate: true },
+);
+
+const cascadingIndikatorLabelMap = computed(() => {
+  const m = new Map<number, { nama: string; satuan?: string }>();
+  for (const i of allIndikatorStrategisMapped.value) {
+    m.set(i.id, { nama: i.nama });
+  }
+  for (const i of allIndikatorProgramMapped.value) {
+    m.set(i.id, { nama: i.nama, satuan: i.satuan });
+  }
+  for (const sk of uniqueKegiatan.value) {
+    for (const ind of sk.indicators ?? []) {
+      m.set(ind.id, { nama: ind.nama });
+    }
+  }
+  return m;
+});
+
+const detailRaRows = computed(() => {
+  const ctx = detailContext.value;
+  if (!ctx || ctx.kind !== "ra") return [];
+  return raRowsForContext(
+    rencanaAksiRaw.value,
+    ctx,
+    selectedYear.value,
+    levelLaporanMerged.value,
+    pemantauanRaLaporanRaw.value,
+    ctx.title,
+    cascadingIndikatorLabelMap.value,
+  );
+});
+
+const detailCapaianRows = computed(() => {
+  const ctx = detailContext.value;
+  if (!ctx || ctx.kind !== "capaian") return [];
+  const legacy =
+    ctx.level === "strategis"
+      ? pemantauanSsRaw.value
+      : ctx.level === "program"
+        ? pemantauanSpRaw.value
+        : pemantauanSkRaw.value;
+  return capaianRowsForContext(
+    levelLaporanMerged.value,
+    parsePemantauanApiList(legacy),
+    ctx,
+    selectedYear.value,
+    cascadingIndikatorLabelMap.value,
+  );
 });
 
 // ──────────────────── Filtered for drill-down ────────────────────
@@ -948,6 +1321,26 @@ const printCascading = async () => {
 </script>
 
 <style scoped>
+/* Mode pohon: scroll hanya di panel konten, toolbar tidak menumpuk kartu SS/SP/SK. */
+.cascading-page[data-scroll-mode="panel"] {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 15rem);
+  max-height: calc(100dvh - 15rem);
+  min-height: 20rem;
+}
+
+.cascading-page[data-scroll-mode="panel"] .cascading-page__toolbar {
+  flex-shrink: 0;
+}
+
+.cascading-page[data-scroll-mode="panel"] .cascading-page__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
 .slide-up-enter-active,
 .slide-up-leave-active {
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -959,5 +1352,21 @@ const printCascading = async () => {
 .slide-up-leave-to {
   opacity: 0;
   transform: translateY(-8px);
+}
+
+.dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 9999px;
+}
+.dot-ss {
+  background: #1d4ed8;
+}
+.dot-sp {
+  background: #d97706;
+}
+.dot-sk {
+  background: #059669;
 }
 </style>
