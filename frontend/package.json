@@ -9,9 +9,9 @@
 		"generate": "nuxt generate",
 		"preview": "nuxt preview",
 		"postinstall": "nuxt prepare",
-		"roles:list": "node scripts/list-team-files.mjs",
-		"roles:verifikator": "node scripts/list-team-files.mjs verifikator",
-		"roles:unit_kerja": "node scripts/list-team-files.mjs unit_kerja"
+		"roles:list": "node scripts/list-role-files.mjs",
+		"roles:verifikator": "node scripts/list-role-files.mjs verifikator",
+		"roles:unit_kerja": "node scripts/list-role-files.mjs unit_kerja"
 	},
 	"dependencies": {
 		"@idds/vue": "^1.6.11",
