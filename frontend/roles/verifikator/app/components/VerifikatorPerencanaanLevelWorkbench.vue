@@ -351,7 +351,10 @@
         <div class="review-metrics">
           <div class="review-metric">
             <span class="review-metric-label">Baseline</span>
-            <span class="review-metric-val">{{ baselinePanelText }}</span>
+            <span class="review-metric-val">
+              {{ baselinePanelText }}
+              <span v-if="selectedBaselineSumberLabel" class="review-bl-src">{{ selectedBaselineSumberLabel }}</span>
+            </span>
           </div>
           <div class="review-metric">
             <span class="review-metric-label">Target Renstra {{ tahun }}</span>
@@ -365,14 +368,25 @@
         <p class="review-status-line">
           <span class="review-status-pill">{{ selectedRow.statusLabel }}</span>
         </p>
-        <p v-if="selectedRow.hasLink" class="review-link">
+        <div v-if="selectedRow.hasBaselineLink" class="review-link-block">
+          <span class="review-link-label">Link kertas kerja baseline</span>
+          <a
+            :href="selectedRow.baselineLinkReferensi"
+            class="text-blue-700 underline break-all"
+            target="_blank"
+            rel="noopener noreferrer"
+          >{{ selectedRow.baselineLinkReferensi }}</a>
+        </div>
+        <div v-if="selectedRow.hasLink" class="review-link-block">
+          <span class="review-link-label">Link kertas kerja usulan PK</span>
           <a
             :href="selectedRow.linkReferensi"
             class="text-blue-700 underline break-all"
             target="_blank"
             rel="noopener noreferrer"
           >{{ selectedRow.linkReferensi }}</a>
-        </p>
+        </div>
+        <p v-else-if="!selectedRow.hasLink && !selectedRow.hasBaselineLink" class="review-link-muted">Belum ada link kertas kerja.</p>
         <KegiatanPkUsulanRiwayat
           v-if="props.level === 'kegiatan' && meta.verifyUsulanActive"
           class="review-history-panel"
@@ -393,7 +407,7 @@
 import { computed, reactive, ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { IconBuilding, IconCalendarEvent, IconChevronDown, IconPlus, IconRefresh } from '@tabler/icons-vue'
-import UiAlert from '@/components/UI/alert.vue'
+import UiAlert from '@/components/UI/UiAlert.vue'
 import FilterDropdown from '@/components/FilterDropdown.vue'
 import MasterConfirmDialog from '@/components/UI/MasterConfirmDialog.vue'
 import { extractApiErrorMessage } from '@/utils/apiErrorMessage'
@@ -418,7 +432,8 @@ import {
   VERIFIKATOR_PERENCANAAN_LEVEL,
   type VerifikatorPerencanaanLevelKey,
 } from '@/constants/verifikatorPerencanaanLevel'
-import { getRenstraDefaultYear, RENSTRA_YEARS } from '@/utils/masterSasaranDisplay'
+import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
+import { useRenstraPeriodScope } from '@/composables/useRenstraPeriodScope'
 import {
   buildKegiatanPreviewByUnit,
   buildProgramPreviewByUnit,
@@ -488,6 +503,8 @@ import {
   enrichRowsWithBaselineAcuan,
   fetchPemantauanCapaianForLevel,
 } from '@/utils/verifikatorBaselineAcuan'
+import { usePlanningBaselineManualOverridesAllUnits } from '@/composables/usePlanningBaselineManualOverrides'
+import type { PlanningBaselineLevel } from '@/utils/planningBaselineResolve'
 import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
 import { resolveUnitKerjaIdFromLabel, type UnitKerjaRow } from '@/utils/sasaranUnitFilter'
 import { verifikatorPreviewRowHasUsulan } from '@/utils/verifikatorUsulanVisibility'
@@ -553,7 +570,7 @@ watch(
 )
 const tahun = ref(getRenstraDefaultYear())
 const adminAddLink = computed(() => `/${route.params.slug}/rencana-aksi/add?tahun=${tahun.value}`)
-const yearOptions = [...RENSTRA_YEARS]
+const { yearOptions, canMutateRenstraData } = useRenstraPeriodScope()
 /** Buka/tutup kartu unit — object reactive agar UI accordion selalu ikut klik. */
 const expandedByKey = reactive<Record<string, boolean>>({})
 const selectedRowKey = ref<string | null>(null)
@@ -594,6 +611,14 @@ const baselineAcuanYear = computed(() => {
   const y = Number(tahun.value)
   return Number.isFinite(y) ? y - 1 : '—'
 })
+const tahunRef = computed(() => String(tahun.value))
+const planningBaselineLevel = computed((): PlanningBaselineLevel =>
+  props.level === 'program' ? 'program' : 'kegiatan',
+)
+const { manualByKey, refreshPlanningBaselineOverrides } = usePlanningBaselineManualOverridesAllUnits(
+  tahunRef,
+  planningBaselineLevel,
+)
 
 const scopeKey = computed(() => `${props.level}-${tahun.value}`)
 const {
@@ -745,6 +770,7 @@ function buildGroups(): VerifikatorPreviewUnitGroup[] {
 function buildGroupsInner(): VerifikatorPreviewUnitGroup[] {
   if (props.level === 'rencana-aksi' && !raPaketApiLoaded.value) return []
   void integrationRev.value
+  void manualByKey.value
   void kegiatanPkApiRows.value.length
   void programPkApiRows.value.length
   void raPaketApiRows.value.length
@@ -777,7 +803,12 @@ function buildGroupsInner(): VerifikatorPreviewUnitGroup[] {
           ...overlayRaPaketApiOnPreviewRow(row, raPaketApiRows.value, tahun.value),
           raCount: row.raCount,
         }))
-        rows = enrichRowsWithBaselineAcuan('kegiatan', rows, capaianByIndikator.value)
+        rows = enrichRowsWithBaselineAcuan(
+          'kegiatan',
+          rows,
+          capaianByIndikator.value,
+          manualByKey.value,
+        )
         rows = rows.map((row) => ({
           ...row,
           rowKey: `ra-paket-${resolveRaPlanningLevelFromPreviewRow(row)}-${row.recordId}-${row.unitKerjaId ?? g.groupKey ?? g.unitLabel}`,
@@ -790,13 +821,10 @@ function buildGroupsInner(): VerifikatorPreviewUnitGroup[] {
   if (props.level === 'program' || props.level === 'kegiatan') {
     base = enrichGroupsWithUnitKerjaId(base)
   }
-  let merged = base.map((g) => {
-    let rows = mergeLevelUsulanIntoRows(props.level, g.rows, tahun.value)
-    if (props.level === 'program' || props.level === 'kegiatan') {
-      rows = enrichRowsWithBaselineAcuan(props.level, rows, capaianByIndikator.value)
-    }
-    return { ...g, rows }
-  })
+  let merged = base.map((g) => ({
+    ...g,
+    rows: mergeLevelUsulanIntoRows(props.level, g.rows, tahun.value),
+  }))
   if (props.level === 'program') {
     merged = overlayProgramPkFromApi(
       merged,
@@ -808,6 +836,17 @@ function buildGroupsInner(): VerifikatorPreviewUnitGroup[] {
   if (props.level === 'kegiatan' && kegiatanPkApiRows.value.length) {
     merged = overlayKegiatanPkFromApi(merged, kegiatanPkApiRows.value, tahun.value, rawVal)
     merged = injectKegiatanPkOrphansIntoGroups(merged, tahun.value, kegiatanPkApiRows.value, rawVal)
+  }
+  if (props.level === 'program' || props.level === 'kegiatan') {
+    merged = merged.map((g) => ({
+      ...g,
+      rows: enrichRowsWithBaselineAcuan(
+        props.level,
+        g.rows,
+        capaianByIndikator.value,
+        manualByKey.value,
+      ),
+    }))
   }
   return merged
 }
@@ -824,6 +863,7 @@ async function refreshBaselineAcuan() {
   }
   const level = props.level === 'rencana-aksi' ? 'kegiatan' : props.level
   capaianByIndikator.value = await fetchPemantauanCapaianForLevel(level, y)
+  await refreshPlanningBaselineOverrides()
   integrationRev.value++
 }
 
@@ -983,6 +1023,14 @@ const baselinePanelText = computed(() => {
   const b = String(r.baselineDisplay ?? '').trim()
   if (!b || b === '—' || b === '[baseline]') return '0'
   return b
+})
+
+const selectedBaselineSumberLabel = computed(() => {
+  const r = selectedRow.value
+  if (!r) return null
+  if (r.baselineIsManual || r.baselineSumber === 'usulan_pk') return 'Usulan'
+  if (r.baselineFromPemantauan || r.baselineSumber === 'capaian_tahun_sebelumnya') return 'Pemantauan'
+  return null
 })
 
 function isExpanded(key: string) {
@@ -2197,6 +2245,16 @@ watch(tahun, () => {
   font-variant-numeric: tabular-nums;
   color: #0f172a;
 }
+.review-bl-src {
+  display: inline-block;
+  margin-left: 0.35rem;
+  font-size: 0.5625rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #7c3aed;
+  vertical-align: middle;
+}
 .review-status-line {
   margin: 0.65rem 0 0;
 }
@@ -2212,6 +2270,24 @@ watch(tahun, () => {
 .review-link {
   margin: 0.5rem 0 0;
   font-size: 0.75rem;
+}
+.review-link-block {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+}
+.review-link-label {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  margin-bottom: 0.2rem;
+}
+.review-link-muted {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  color: #94a3b8;
 }
 .review-alert {
   font-size: 0.75rem;
