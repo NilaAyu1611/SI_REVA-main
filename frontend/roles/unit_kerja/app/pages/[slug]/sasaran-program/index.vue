@@ -281,7 +281,7 @@ const isPimpinan = computed(() => normalizedRole.value === "pimpinan");
 const useUnitCardPlanning = computed(() => {
   if (isSuperAdmin.value || isAdmin.value) return false;
   const slug = resolveRoleSlug(authUser.value);
-  return slug === "unit_kerja" || slug === "pimpinan";
+  return slug === 'unit_kerja'
 });
 const canInput = computed(() => isSuperAdmin.value || isAdmin.value);
 
