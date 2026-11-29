@@ -619,7 +619,7 @@ function validateForm(): string | null {
     if (!ind.satuan.trim()) return `Satuan indikator ${i + 1} wajib diisi.`
     for (let t = 0; t < 5; t++) {
       if (String(ind.targets[t] ?? '').trim() === '') {
-        return `Target tahun ${renstraYears[t]} pada indikator ${i + 1} wajib diisi.`
+        return `Target tahun ${renstraYears.value[t]} pada indikator ${i + 1} wajib diisi.`
       }
     }
   }
@@ -716,7 +716,7 @@ const submitData = async () => {
           method: 'POST',
           body: {
             idIku: indId,
-            tahun: renstraYears[i],
+            tahun: renstraYears.value[i],
             targetNilai: parseTargetNumber(ind.targets[i]),
           },
         })
