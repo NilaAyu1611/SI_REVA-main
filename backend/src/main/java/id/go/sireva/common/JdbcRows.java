@@ -50,6 +50,14 @@ public final class JdbcRows {
         if (value instanceof java.sql.Array array) {
             return Arrays.asList((Object[]) array.getArray());
         }
+        if (value != null && "org.postgresql.util.PGobject".equals(value.getClass().getName())) {
+            try {
+                var getValue = value.getClass().getMethod("getValue");
+                return getValue.invoke(value);
+            } catch (ReflectiveOperationException ignored) {
+                return String.valueOf(value);
+            }
+        }
         return value;
     }
 }
