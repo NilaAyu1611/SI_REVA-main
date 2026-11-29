@@ -9,7 +9,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class PeriodeRepository {
-    private static final String COLUMNS = "id, nama, tahun_mulai, tahun_selesai, is_active";
+    private static final String COLUMNS = "id, nama, tahun_mulai, tahun_selesai, is_active, default_tahun_filter";
     private static final RowMapper<Periode> ROW_MAPPER = (result, rowNumber) -> {
         int start = result.getInt("tahun_mulai");
         Integer tahunMulai = result.wasNull() ? null : start;
@@ -17,7 +17,10 @@ public class PeriodeRepository {
         Integer tahunSelesai = result.wasNull() ? null : end;
         boolean active = result.getBoolean("is_active");
         Boolean isActive = result.wasNull() ? null : active;
-        return new Periode(result.getLong("id"), result.getString("nama"), tahunMulai, tahunSelesai, isActive);
+        int defaultFilter = result.getInt("default_tahun_filter");
+        Integer defaultTahunFilter = result.wasNull() ? null : defaultFilter;
+        return new Periode(result.getLong("id"), result.getString("nama"), tahunMulai, tahunSelesai, isActive,
+                defaultTahunFilter);
     };
 
     private final JdbcTemplate jdbcTemplate;
@@ -63,6 +66,21 @@ public class PeriodeRepository {
                 """.formatted(COLUMNS), ROW_MAPPER,
                 request.nama(), request.tahunMulai(), request.tahunSelesai(), request.isActive(), request.id())
                 .stream().findFirst();
+    }
+
+    public Optional<Periode> updateDefaultTahunFilter(long id, Integer tahun) {
+        return jdbcTemplate.query("""
+                UPDATE sireva.periode
+                SET default_tahun_filter = ?
+                WHERE id = ?
+                RETURNING %s
+                """.formatted(COLUMNS), ROW_MAPPER, tahun, id).stream().findFirst();
+    }
+
+    public Optional<Periode> findActive() {
+        return jdbcTemplate.query(
+                "SELECT " + COLUMNS + " FROM sireva.periode WHERE is_active = true ORDER BY id DESC LIMIT 1",
+                ROW_MAPPER).stream().findFirst();
     }
 
     public List<Periode> deleteById(Long id) {
