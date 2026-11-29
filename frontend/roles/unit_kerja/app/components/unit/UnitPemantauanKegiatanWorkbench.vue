@@ -146,6 +146,15 @@
                         }"
                       />
                     </div>
+                    <div
+                      v-if="ind.twRealisasi[tw] !== '—' && (ind.twPct[tw] != null || ind.twPctRenstra[tw] != null)"
+                      class="uk-tw-pct"
+                    >
+                      <span v-if="ind.twPct[tw] != null" class="uk-tw-pct-line">{{ ind.twPct[tw] }}% PK</span>
+                      <span v-if="ind.twPctRenstra[tw] != null" class="uk-tw-pct-line uk-tw-pct-line--rs">
+                        {{ ind.twPctRenstra[tw] }}% Renstra
+                      </span>
+                    </div>
                   </div>
                 </td>
                 <td class="uk-td-act">
@@ -251,16 +260,35 @@
         </div>
       </div>
       <Alert
+        v-if="laporanServerSync === 'syncing'"
+        variant="info"
+        title="Menyinkronkan ke server…"
+        message="Laporan sedang dikirim ke database. Tunggu sebentar."
+      />
+      <Alert
+        v-else-if="laporanServerSync === 'synced' && levelLaporanServerReady"
+        variant="success"
+        title="Tersimpan di server"
+        message="Laporan ada di database. Verifikator dan browser lain bisa melihat setelah muat ulang data."
+      />
+      <Alert
+        v-else-if="laporanServerSync === 'error'"
+        variant="critical"
+        title="Gagal sinkron ke server"
+        message="Data masih aman di browser ini. Periksa backend (port 8081) lalu simpan ulang atau ajukan laporan lagi."
+      />
+      <Alert
+        v-else-if="showLaporanSyncCaution"
         variant="caution"
-        title="Laporan belum tersinkron"
-        message="Laporan dan pengajuannya hanya tersimpan di browser ini. Data belum tersedia secara bersama di perangkat atau browser lain."
+        :title="laporanSyncCautionTitle"
+        :message="laporanSyncCautionMessage"
       />
       <p v-if="activeLaporan?.catatanVerifikator" class="uk-form-note uk-form-note--warn" role="status">
         Catatan verifikator: {{ activeLaporan.catatanVerifikator }}
       </p>
       <p v-else-if="formAccessHint" class="uk-form-note" role="status">{{ formAccessHint }}</p>
 
-      <div class="uk-grid">
+      <div class="uk-grid uk-grid--capaian">
         <div class="uk-field">
           <label class="uk-label">Capaian indikator <span class="req">*</span></label>
           <p :id="capaianInputHintId" class="uk-field-hint">
@@ -278,9 +306,16 @@
         </div>
         <div class="uk-field">
           <label class="uk-label">Terhadap Target PK</label>
-          <p class="uk-read">{{ capaianFormDisplay }}</p>
+          <p class="uk-read">{{ capaianFormDisplayPk }}</p>
           <p class="uk-field-hint uk-field-hint--tight">
-            Persentase dihitung otomatis dari capaian ÷ target PK (Anda tidak perlu mengetik %).
+            Persentase dihitung otomatis dari capaian ÷ target PK.
+          </p>
+        </div>
+        <div class="uk-field">
+          <label class="uk-label">Terhadap Target Renstra</label>
+          <p class="uk-read">{{ capaianFormDisplayRenstra }}</p>
+          <p class="uk-field-hint uk-field-hint--tight">
+            Persentase dihitung otomatis dari capaian ÷ target Renstra.
           </p>
         </div>
         <div class="uk-field uk-field--wide">
@@ -297,10 +332,6 @@
 
       <div v-if="selectedTw !== 'IV'" class="uk-block">
         <p class="uk-block-title">Analisa triwulan</p>
-        <p class="uk-block-hint">
-          Ketiga isian wajib diisi (min. 5 karakter) saat mengajukan laporan — termasuk
-          <strong>rencana tindak lanjut</strong> di bawah.
-        </p>
         <div class="uk-stack">
           <div class="uk-field uk-field--wide">
             <label class="uk-label">
@@ -311,8 +342,18 @@
               rows="3"
               class="uk-input"
               :class="{ 'uk-input--warn': analisaFieldWarn.analisaPencapaian }"
+              :maxlength="PEMANTAUAN_ANALISIS_TW4_MAX_CHARS"
               :disabled="!canEditForm"
             />
+            <div class="uk-analisis-foot">
+              <span class="uk-analisis-min">Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span>
+              <span
+                class="uk-analisis-count tabular-nums"
+                :class="analisaTriwulanCountClass(activeForm.analisaPencapaian)"
+              >
+                {{ analisaTriwulanCharLen(activeForm.analisaPencapaian) }} / {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
+              </span>
+            </div>
           </div>
           <div class="uk-field uk-field--wide">
             <label class="uk-label">
@@ -323,8 +364,18 @@
               rows="3"
               class="uk-input"
               :class="{ 'uk-input--warn': analisaFieldWarn.analisaPermasalahan }"
+              :maxlength="PEMANTAUAN_ANALISIS_TW4_MAX_CHARS"
               :disabled="!canEditForm"
             />
+            <div class="uk-analisis-foot">
+              <span class="uk-analisis-min">Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span>
+              <span
+                class="uk-analisis-count tabular-nums"
+                :class="analisaTriwulanCountClass(activeForm.analisaPermasalahan)"
+              >
+                {{ analisaTriwulanCharLen(activeForm.analisaPermasalahan) }} / {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
+              </span>
+            </div>
           </div>
           <div class="uk-field uk-field--wide">
             <label class="uk-label">
@@ -335,9 +386,19 @@
               rows="3"
               class="uk-input"
               :class="{ 'uk-input--warn': analisaFieldWarn.rencanaTindakLanjut }"
+              :maxlength="PEMANTAUAN_ANALISIS_TW4_MAX_CHARS"
               :disabled="!canEditForm"
               placeholder="Langkah perbaikan / follow-up triwulan berikutnya…"
             />
+            <div class="uk-analisis-foot">
+              <span class="uk-analisis-min">Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span>
+              <span
+                class="uk-analisis-count tabular-nums"
+                :class="analisaTriwulanCountClass(activeForm.rencanaTindakLanjut)"
+              >
+                {{ analisaTriwulanCharLen(activeForm.rencanaTindakLanjut) }} / {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -386,8 +447,19 @@
                 v-model="activeForm.analisisCapaianKinerja[idx]"
                 rows="4"
                 class="uk-input"
+                :class="{ 'uk-input--warn': analisisTw4FieldWarn[idx] || analisisTw4CountWarn(idx) }"
+                :maxlength="PEMANTAUAN_ANALISIS_TW4_MAX_CHARS"
                 :disabled="!canEditForm"
               />
+              <div class="uk-analisis-foot">
+                <span class="uk-analisis-min">Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span>
+                <span
+                  class="uk-analisis-count tabular-nums"
+                  :class="analisisTw4CountClass(idx)"
+                >
+                  {{ analisisTw4CharLen(idx) }} / {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
+                </span>
+              </div>
             </div>
           </li>
           <li class="uk-analisis-item uk-analisis-item--usulan">
@@ -463,7 +535,7 @@ import {
 import { usePemantauanTriwulanAccess } from '~/composables/usePemantauanTriwulanAccess'
 import { useVerifikatorLevelInputAccess } from '~/composables/useVerifikatorLevelInputAccess'
 import UnitInputLockBanner from '@/components/unit/UnitInputLockBanner.vue'
-import Alert from '@/components/UI/alert.vue'
+import Alert from '@/components/UI/UiAlert.vue'
 import { unitInputAccessKey } from '@/utils/verifikatorInputAccessKeys'
 import {
   resolveUnitInputLockLevel,
@@ -481,11 +553,13 @@ import {
 } from '@/utils/unitPemantauanLevelConfig'
 import FilterDropdown from '@/components/FilterDropdown.vue'
 import { useAuthUser } from '~/composables/useAuthUser'
-import { getRenstraDefaultYear, RENSTRA_YEARS } from '@/utils/masterSasaranDisplay'
+import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
+import { useRenstraPeriodScope } from '@/composables/useRenstraPeriodScope'
 import {
   computeCapaianPct,
   getLevelLaporan,
   saveLevelLaporan,
+  syncLevelLaporanToBackendAsync,
   type LaporanTriwulan,
   type LevelLaporanCapaianLine,
 } from '@/utils/kinerjaIntegrationStore'
@@ -495,6 +569,8 @@ import {
   pemantauanCapaianInputGuidance,
   PEMANTAUAN_ANGKA_DESIMAL_HINT,
 } from '@/utils/pemantauanDisplay'
+import { hydrateLevelLaporanFromServer } from '@/utils/levelLaporanApi'
+import { laporanSyncKey, useLaporanSyncState } from '@/utils/levelLaporanSyncStatus'
 import {
   capaianAksiFromPerencanaan,
   groupBySasaranKey,
@@ -506,7 +582,11 @@ import {
 import {
   emptyAnalisisTw4Payload,
   PEMANTAUAN_ANALISIS_TW4_LABELS,
+  PEMANTAUAN_ANALISIS_TW4_MAX_CHARS,
+  PEMANTAUAN_ANALISIS_TW4_MIN_CHARS,
   PEMANTAUAN_USULAN_TARGET_LABEL,
+  validatePemantauanAnalisaTriwulan,
+  validatePemantauanAnalisisTw4,
 } from '@/utils/pemantauanAnalisisTw4'
 import { rencanaAksiApiUrl, scopedRencanaAksiQuery } from '@/utils/rencanaAksiApiQuery'
 import { useToast } from '#imports'
@@ -569,7 +649,7 @@ const tahun = ref(
     ? Number(props.initialTahun)
     : getRenstraDefaultYear(),
 )
-const yearOptions = [...RENSTRA_YEARS]
+const { yearOptions, canMutateRenstraData } = useRenstraPeriodScope()
 const twOrder = PEMANTAUAN_TW_ORDER
 const pemantauanTwLabel = PEMANTAUAN_TW_LABEL
 const twShort: Record<LaporanTriwulan, string> = {
@@ -591,28 +671,9 @@ const view = computed(() => {
 
 const integrationRev = ref(0)
 const analisaSubmitWarn = ref(false)
+const analisisTw4SubmitWarn = ref(false)
 
-function validateTwAnalisaForm(f: FormState): boolean {
-  const min = 5
-  if (f.analisaPencapaian.trim().length < min) {
-    toast.error('Analisa pencapaian', 'Isi analisa pencapaian (minimal 5 karakter).')
-    return false
-  }
-  if (f.analisaPermasalahan.trim().length < min) {
-    toast.error('Analisa permasalahan', 'Isi analisa permasalahan (minimal 5 karakter).')
-    return false
-  }
-  if (f.rencanaTindakLanjut.trim().length < min) {
-    toast.error(
-      'Rencana tindak lanjut',
-      'Isi kolom rencana tindak lanjut di bawah analisa — wajib saat ajukan laporan.',
-    )
-    return false
-  }
-  return true
-}
 const raApiRaw = ref<unknown>([])
-const raNextApiRaw = ref<unknown>([])
 const raPaketRows = ref<RaPaketUsulanApiRow[]>([])
 const raPaketReady = ref(false)
 const raPending = ref(false)
@@ -682,6 +743,23 @@ const unitKerjaId = computed((): number | null => {
 
 const masterRaw = ref<unknown>([])
 const loading = ref(false)
+/** false = API kinerja_level_laporan tidak ada (backend/migrasi belum siap). */
+const levelLaporanServerReady = ref(true)
+
+async function probeLaporanServer() {
+  const y = Number(tahun.value)
+  if (!Number.isFinite(y)) return
+  try {
+    const n = await hydrateLevelLaporanFromServer({
+      tahun: y,
+      level: integrationLevel.value,
+      unitKerjaId: unitKerjaId.value,
+    })
+    levelLaporanServerReady.value = n !== -2
+  } catch {
+    levelLaporanServerReady.value = false
+  }
+}
 
 async function loadMaster() {
   loading.value = true
@@ -733,8 +811,7 @@ async function syncIntegrationFromApi() {
 }
 
 async function refreshPemantauanData() {
-  await loadMaster()
-  await syncIntegrationFromApi()
+  await Promise.all([loadMaster(), syncIntegrationFromApi(), probeLaporanServer()])
 }
 
 onMounted(() => void refreshPemantauanData())
@@ -808,7 +885,6 @@ watch([
 ], async () => {
   const requestId = ++raRequestId
   raApiRaw.value = []
-  raNextApiRaw.value = []
   raLoadError.value = ''
   const ind = activeInd.value
   const uid = unitKerjaId.value
@@ -835,10 +911,8 @@ watch([
   raPending.value = true
   try {
     const current = await $fetch<unknown>(urlForYear(y))
-    const next = selectedTw.value === 'IV' ? await $fetch<unknown>(urlForYear(y + 1)) : []
     if (requestId !== raRequestId) return
     raApiRaw.value = current
-    raNextApiRaw.value = next
   } catch (error) {
     if (requestId !== raRequestId) return
     console.error('Gagal memuat rencana aksi pemantauan:', error)
@@ -894,21 +968,67 @@ const activeForm = computed((): FormState => {
 })
 
 const analisaFieldWarn = computed(() => {
-  if (!analisaSubmitWarn.value || selectedTw.value === 'IV') {
+  if (selectedTw.value === 'IV') {
     return {
       analisaPencapaian: false,
       analisaPermasalahan: false,
       rencanaTindakLanjut: false,
     }
   }
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS
   const f = activeForm.value
-  const min = 5
+  const fieldWarn = (text: string) => {
+    const len = text.trim().length
+    if (analisaSubmitWarn.value) return len < min
+    return len > 0 && len < min
+  }
   return {
-    analisaPencapaian: f.analisaPencapaian.trim().length < min,
-    analisaPermasalahan: f.analisaPermasalahan.trim().length < min,
-    rencanaTindakLanjut: f.rencanaTindakLanjut.trim().length < min,
+    analisaPencapaian: fieldWarn(f.analisaPencapaian),
+    analisaPermasalahan: fieldWarn(f.analisaPermasalahan),
+    rencanaTindakLanjut: fieldWarn(f.rencanaTindakLanjut),
   }
 })
+
+function analisaTriwulanCharLen(text: string): number {
+  return String(text ?? '').trim().length
+}
+
+function analisaTriwulanCountClass(text: string): string {
+  const len = analisaTriwulanCharLen(text)
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS
+  if (len >= min) return 'uk-analisis-count--ok'
+  if (len > 0) return 'uk-analisis-count--warn'
+  return ''
+}
+
+const analisisTw4FieldWarn = computed(() => {
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS
+  if (!analisisTw4SubmitWarn.value || selectedTw.value !== 'IV') {
+    return activeForm.value.analisisCapaianKinerja.map(() => false)
+  }
+  return activeForm.value.analisisCapaianKinerja.map((s) => {
+    const len = s.trim().length
+    return len > 0 && len < min
+  })
+})
+
+function analisisTw4CharLen(idx: number): number {
+  return (activeForm.value.analisisCapaianKinerja[idx] ?? '').trim().length
+}
+
+function analisisTw4CountWarn(idx: number): boolean {
+  const len = analisisTw4CharLen(idx)
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS
+  return len > 0 && len < min
+}
+
+function analisisTw4CountClass(idx: number): string {
+  const len = analisisTw4CharLen(idx)
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS
+  if (len >= min) return 'uk-analisis-count--ok'
+  if (len > 0) return 'uk-analisis-count--warn'
+  return ''
+}
 
 function aktivitasFromSources(
   recordId: number | string,
@@ -1038,6 +1158,49 @@ const activeLaporan = computed(() => {
   return getLevelLaporan(integrationLevel.value, activeInd.value.recordId, y, selectedTw.value)
 })
 
+const activeLaporanSyncKey = computed(() => {
+  if (!activeInd.value || !selectedTw.value) return ''
+  return laporanSyncKey(
+    integrationLevel.value,
+    activeInd.value.recordId,
+    Number(tahun.value),
+    selectedTw.value,
+  )
+})
+const laporanServerSync = useLaporanSyncState(activeLaporanSyncKey)
+
+watch(
+  () =>
+    [
+      activeLaporanSyncKey.value,
+      activeLaporan.value?.status,
+      activeLaporan.value?.updatedAt,
+    ] as const,
+  () => {
+    const lap = activeLaporan.value
+    if (!lap || lap.status === 'draft') return
+    void syncLevelLaporanToBackendAsync(lap)
+  },
+)
+
+const showLaporanSyncCaution = computed(() => {
+  if (laporanServerSync.value === 'synced' || laporanServerSync.value === 'syncing') return false
+  if (!levelLaporanServerReady.value) return true
+  const st = activeLaporan.value?.status ?? 'draft'
+  return st === 'draft'
+})
+
+const laporanSyncCautionTitle = computed(() =>
+  levelLaporanServerReady.value ? 'Draft hanya di browser ini' : 'Server laporan belum siap',
+)
+
+const laporanSyncCautionMessage = computed(() => {
+  if (!levelLaporanServerReady.value) {
+    return 'Backend atau tabel kinerja_level_laporan belum aktif. Pengisian hanya tersimpan di browser ini sampai server uji siap (port 8081 + migrasi DB).'
+  }
+  return 'Status draft disimpan di browser ini. Klik «Ajukan laporan» untuk mengirim ke database agar verifikator dan browser lain bisa melihat.'
+})
+
 const formStatusLabel = computed(() =>
   pemantauanLaporanStatusLabel(activeLaporan.value?.status),
 )
@@ -1155,7 +1318,11 @@ const formAccess = computed(() => {
 const formAccessHint = computed(() => formAccess.value?.hint ?? '')
 
 const canEditForm = computed(() =>
-  formAccess.value?.canEdit === true && raPaketReady.value && !raPending.value && !raLoadError.value,
+  canMutateRenstraData.value &&
+  formAccess.value?.canEdit === true &&
+  raPaketReady.value &&
+  !raPending.value &&
+  !raLoadError.value,
 )
 
 const tahunBerikut = computed(() => Number(tahun.value) + 1)
@@ -1171,23 +1338,20 @@ const capaianInputGuidance = computed(() => {
   })
 })
 
-const capaianFormDisplay = computed(() => {
-  if (!activeInd.value) return '—'
-  const num = parsePemantauanOptionalInput(activeForm.value.realisasi)
-  const pct = computeCapaianPct(activeInd.value.targetPkNum, num)
+function capaianPctDisplay(target: number | null, realisasiRaw: string): string {
+  const num = parsePemantauanOptionalInput(realisasiRaw)
+  const pct = computeCapaianPct(target, num)
   return pct != null ? `${pct}%` : '—'
+}
+
+const capaianFormDisplayPk = computed(() => {
+  if (!activeInd.value) return '—'
+  return capaianPctDisplay(activeInd.value.targetPkNum, activeForm.value.realisasi)
 })
 
-const rencanaAksiTahunDepan = computed(() => {
-  const ind = activeInd.value
-  if (!ind?.indikatorKinerjaId) return [] as string[]
-  return capaianAksiFromPerencanaan(raNextApiRaw.value, {
-    level: props.level,
-    indikatorId: ind.indikatorKinerjaId,
-    unitKerjaId: Number(unitKerjaId.value ?? 0),
-    tahun: tahunBerikut.value,
-    approved: true,
-  }).map((line) => line.uraian)
+const capaianFormDisplayRenstra = computed(() => {
+  if (!activeInd.value) return '—'
+  return capaianPctDisplay(activeInd.value.targetRenstraNum, activeForm.value.realisasi)
 })
 
 function aktivitasDisplay(uraian: string): string {
@@ -1215,9 +1379,6 @@ const usulanPeringatan = computed((): string[] => {
   if (usulNum != null && capNum != null && rs != null) {
     const mundur = (rs >= ind.targetPkNum && usulNum < capNum) || (rs < ind.targetPkNum && usulNum > capNum)
     if (mundur) out.push(`Usulan tidak selaras dengan capaian ${tahun.value} (${capNum}).`)
-  }
-  if (!rencanaAksiTahunDepan.value.length) {
-    out.push(`Belum ada rencana aksi ${tahunBerikut.value}.`)
   }
   return out
 })
@@ -1264,6 +1425,30 @@ function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
   const analisisRows = f.analisisCapaianKinerja.map((s) => s.trim())
   const usulanNum = parsePemantauanOptionalInput(f.usulanTargetTahunDepan)
 
+  const narasiMode = status === 'proposed' ? 'proposed' : 'draft'
+  if (tw === 'IV') {
+    const analisisCheck = validatePemantauanAnalisisTw4(analisisRows, narasiMode)
+    if (!analisisCheck.ok) {
+      analisisTw4SubmitWarn.value = true
+      toast.error('Analisis capaian kinerja', analisisCheck.message)
+      return false
+    }
+  } else {
+    const analisaCheck = validatePemantauanAnalisaTriwulan(
+      {
+        analisaPencapaian: f.analisaPencapaian,
+        analisaPermasalahan: f.analisaPermasalahan,
+        rencanaTindakLanjut: f.rencanaTindakLanjut,
+      },
+      narasiMode,
+    )
+    if (!analisaCheck.ok) {
+      analisaSubmitWarn.value = true
+      toast.error('Analisa triwulan', analisaCheck.message)
+      return false
+    }
+  }
+
   if (status === 'proposed') {
     if (realisasi == null) {
       toast.error('Capaian', 'Isi capaian indikator (angka).')
@@ -1274,10 +1459,6 @@ function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
       return false
     }
     if (tw === 'IV') {
-      if (analisisRows.some((s) => !s)) {
-        toast.error('Analisis', 'Lengkapi 7 poin analisis capaian kinerja.')
-        return false
-      }
       if (usulanNum == null) {
         toast.error('Usulan target', `Isi usulan target tahun ${y + 1}.`)
         return false
@@ -1286,10 +1467,6 @@ function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
         toast.error('Usulan target', 'Isi alasan usulan target tahun berikutnya.')
         return false
       }
-    } else {
-      analisaSubmitWarn.value = true
-      if (!validateTwAnalisaForm(f)) return false
-      analisaSubmitWarn.value = false
     }
   }
 
@@ -1308,7 +1485,7 @@ function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
 
   const existing = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw)
 
-  saveLevelLaporan({
+  const mergedRecord = {
     level: integrationLevel.value,
     recordId: ind.recordId,
     rowKey: ind.rowKey,
@@ -1329,23 +1506,39 @@ function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
     status,
     catatanVerifikator: existing?.catatanVerifikator,
     updatedAt: new Date().toISOString(),
-  }, { riwayatActor: props.superAdminActor ? 'sistem' : 'unit' })
+  }
+  saveLevelLaporan(mergedRecord, { riwayatActor: props.superAdminActor ? 'sistem' : 'unit' })
+  if (status !== 'draft') {
+    void syncLevelLaporanToBackendAsync(mergedRecord)
+  }
   integrationRev.value++
   analisaSubmitWarn.value = false
+  analisisTw4SubmitWarn.value = false
   return true
 }
 
 function saveDraft(ind: IndicatorModel) {
   analisaSubmitWarn.value = false
+  analisisTw4SubmitWarn.value = false
   if (persist(ind, 'draft')) toast.info('Draft tersimpan di browser', 'Laporan belum tersinkron ke server.')
 }
 
-function kirimLaporan(ind: IndicatorModel) {
-  if (persist(ind, 'proposed')) {
-    toast.success('Laporan berhasil diajukan', 'Laporan telah tersinkron ke sistem dan siap untuk diverifikasi.')
-    if (props.embeddedAdmin) emit('submitted')
-    else closeForm()
+async function kirimLaporan(ind: IndicatorModel) {
+  if (!persist(ind, 'proposed')) return
+  const tw = selectedTw.value!
+  const y = Number(tahun.value)
+  const lap = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw)
+  const ok = lap ? await syncLevelLaporanToBackendAsync(lap) : false
+  if (ok) {
+    toast.success('Laporan berhasil diajukan', 'Tersimpan di server — siap untuk diverifikasi.')
+  } else {
+    toast.warn(
+      'Diajukan di browser',
+      'Status pengajuan tersimpan lokal; sinkron ke server gagal. Periksa backend lalu ajukan lagi.',
+    )
   }
+  if (props.embeddedAdmin) emit('submitted')
+  else closeForm()
 }
 
 function findIndicatorByFocusId(id: number): IndicatorModel | null {
@@ -1734,6 +1927,7 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
   font-size: 0.75rem;
   color: #64748b;
   line-height: 1.45;
+  white-space: pre-line;
 }
 .uk-field-hint--tight {
   margin-top: 0.35rem;
@@ -1800,6 +1994,28 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
   color: var(--sv-brand-700, #2457d6);
   font-size: 0.875rem;
   padding-top: 0.15rem;
+}
+.uk-analisis-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+.uk-analisis-min {
+  font-size: 0.6875rem;
+  color: #94a3b8;
+}
+.uk-analisis-count {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #64748b;
+}
+.uk-analisis-count--warn {
+  color: #b45309;
+}
+.uk-analisis-count--ok {
+  color: #15803d;
 }
 .uk-usulan-grid {
   display: grid;
@@ -1870,6 +2086,24 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
 }
 .uk-td-tw--archive .uk-pb {
   opacity: 0.75;
+}
+.uk-tw-pct {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  margin-top: 0.2rem;
+  max-width: 3.5rem;
+}
+.uk-tw-pct-line {
+  font-size: 0.5625rem;
+  line-height: 1.2;
+  font-weight: 600;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+.uk-tw-pct-line--rs {
+  color: #94a3b8;
+  font-weight: 500;
 }
 .uk-flow {
   display: flex;
@@ -2164,6 +2398,14 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.85rem 1rem;
 }
+.uk-grid--capaian {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr) minmax(0, 0.85fr);
+}
+@media (max-width: 900px) {
+  .uk-grid--capaian {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 640px) {
   .uk-grid {
     grid-template-columns: 1fr;
@@ -2184,6 +2426,7 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
   margin: 0.25rem 0 0;
   font-size: 0.6875rem;
   color: #94a3b8;
+  white-space: pre-line;
 }
 .req {
   color: #dc2626;
