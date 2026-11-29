@@ -7,4 +7,5 @@ export const periode = appSchema.table("periode", {
   tahunMulai: integer("tahun_mulai"),
   tahunSelesai: integer("tahun_selesai"),
   isActive: boolean("is_active").default(true),
+  defaultTahunFilter: integer("default_tahun_filter"),
 });
