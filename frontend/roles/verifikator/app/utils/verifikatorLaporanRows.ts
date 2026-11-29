@@ -30,6 +30,8 @@ export type VerifikatorLaporanRow = {
   targetRenstraDisplay?: string
   realisasiDisplay: string
   capaianPct: number
+  /** Persentase capaian ÷ target Renstra; null jika target tidak valid. */
+  capaianPctRenstra: number | null
   status: VerifikatorLaporanStatusBucket
   statusLabel: string
   laporanStatus?: PkUsulanStatus | null
@@ -134,6 +136,7 @@ function mapToLaporanRow(row: Record<string, unknown>, variant: PemantauanVarian
       targetDisplay: formatPemantauanNum(n._target),
       realisasiDisplay: formatPemantauanNum(n._realisasi),
       capaianPct: n._capaianPct,
+      capaianPctRenstra: null,
       status: bucket,
       statusLabel,
     }
@@ -158,6 +161,7 @@ function mapToLaporanRow(row: Record<string, unknown>, variant: PemantauanVarian
     targetDisplay: formatPemantauanNum(n._target),
     realisasiDisplay: formatPemantauanNum(n._realisasi),
     capaianPct: n._capaianPct,
+    capaianPctRenstra: null,
     status: bucket,
     statusLabel,
   }
