@@ -113,7 +113,7 @@
 import { computed, ref, watch } from 'vue'
 import { IconArrowLeft } from '@tabler/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
-import UiAlert from '@/components/UI/alert.vue'
+import UiAlert from '@/components/UI/UiAlert.vue'
 import UnitPemantauanKegiatanWorkbench from '@/components/unit/UnitPemantauanKegiatanWorkbench.vue'
 import { getRenstraDefaultYear, RENSTRA_YEARS } from '@/utils/masterSasaranDisplay'
 import { extractApiErrorMessage } from '@/utils/apiErrorMessage'
