@@ -120,6 +120,24 @@ public class NotificationRepository {
                 unitKerjaId);
     }
 
+    public Long findUnitKerjaIdByNama(String unitNama) {
+        if (unitNama == null || unitNama.isBlank()) {
+            return null;
+        }
+        var rows = jdbcTemplate.queryForList(
+                """
+                        SELECT id FROM sireva.unit_kerja
+                        WHERE LOWER(TRIM(nama)) = LOWER(TRIM(?))
+                        LIMIT 1
+                        """,
+                unitNama.trim());
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Object id = rows.get(0).get("id");
+        return id instanceof Number number ? number.longValue() : null;
+    }
+
     public List<Long> userIdsForRoleKode(String roleKode) {
         return jdbcTemplate.queryForList(
                 """
