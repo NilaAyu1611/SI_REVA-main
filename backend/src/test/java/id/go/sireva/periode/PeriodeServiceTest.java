@@ -29,7 +29,7 @@ class PeriodeServiceTest {
 
     @Test
     void findWithoutIdReturnsAllPeriods() {
-        List<Periode> periods = List.of(new Periode(1L, "Renstra", 2025, 2029, true));
+        List<Periode> periods = List.of(new Periode(1L, "Renstra", 2025, 2029, true, 2026));
         when(repository.findAll()).thenReturn(periods);
 
         assertEquals(periods, service.find(null));
@@ -37,7 +37,7 @@ class PeriodeServiceTest {
 
     @Test
     void findByIdReturnsArrayShape() {
-        List<Periode> periods = List.of(new Periode(1L, "Renstra", 2025, 2029, true));
+        List<Periode> periods = List.of(new Periode(1L, "Renstra", 2025, 2029, true, 2026));
         when(repository.findById(1L)).thenReturn(periods);
 
         assertEquals(periods, service.find(1L));
@@ -46,7 +46,7 @@ class PeriodeServiceTest {
     @Test
     void saveCreatesPeriod() {
         PeriodeRequest request = new PeriodeRequest(null, "Renstra", 2025, 2029, true);
-        Periode period = new Periode(1L, "Renstra", 2025, 2029, true);
+        Periode period = new Periode(1L, "Renstra", 2025, 2029, true, null);
         when(repository.create(request)).thenReturn(Optional.of(period));
 
         assertEquals(List.of(period), service.save(request));
