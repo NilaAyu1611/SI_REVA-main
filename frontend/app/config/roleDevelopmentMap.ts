@@ -4,13 +4,13 @@
  */
 import type { RoleSlug } from '@/utils/roles'
 
-/** Root pengembangan: layer `roles/*` atau route group `app/pages/(team-*)`. */
+/** Root pengembangan: layer `roles/*` atau route group `app/pages/(…)/`. */
 export type TeamFolder =
-  | 'team-super-admin'
-  | 'team-user-admin'
+  | 'superAdmin'
+  | 'userAdmin'
+  | 'common'
   | 'verifikator'
   | 'unit_kerja'
-  | 'team-shared'
 
 export interface RoleDevelopmentZone {
   slug: RoleSlug
@@ -27,7 +27,7 @@ export const ROLE_DEVELOPMENT_ZONES: RoleDevelopmentZone[] = [
   {
     slug: 'super_admin',
     label: 'Super Admin',
-    teamFolder: 'team-super-admin',
+    teamFolder: 'superAdmin',
     pagePathPrefixes: [
       '/master-visi-misi-tujuan',
       '/master-sasaran-strategis',
@@ -53,8 +53,14 @@ export const ROLE_DEVELOPMENT_ZONES: RoleDevelopmentZone[] = [
   {
     slug: 'user_admin',
     label: 'User Admin',
-    teamFolder: 'team-user-admin',
-    pagePathPrefixes: ['/master-user', '/master-unit-kerja', '/kelola-periode'],
+    teamFolder: 'userAdmin',
+    pagePathPrefixes: [
+      '/master-user',
+      '/master-unit-kerja',
+      '/kelola-periode',
+      '/kelola-periode-tahunan',
+      '/kelola-kalender-triwulan',
+    ],
     componentDirs: ['components/user'],
     composables: [],
   },
@@ -133,7 +139,7 @@ export const ROLE_DEVELOPMENT_ZONES: RoleDevelopmentZone[] = [
 ]
 
 export const SHARED_SHELL_PATHS = {
-  teamFolder: 'team-shared' as const,
+  teamFolder: 'common' as const,
   pages: ['/dashboard', '/', '/cascading', '/ganti-password', '/ubah-password'],
   componentDirs: [
     'components/UI',
