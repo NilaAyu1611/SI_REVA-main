@@ -52,12 +52,15 @@ export type UnitPemantauanIndicatorRow = {
   sasaranTitle: string
   indikatorLabel: string
   targetRenstra: string
+  /** Angka target Renstra tahun berjalan (untuk % capaian). */
+  targetRenstraNum: number | null
   targetPk: string
   targetPkNum: number
   targetRenstraTahunDepan: string
   targetRenstraTahunDepanNum: number | null
   twRealisasi: TwMap<string>
   twPct: TwMap<number | null>
+  twPctRenstra: TwMap<number | null>
   twStatusLabel: TwMap<string>
   twTone: TwMap<string>
   twCatatan: TwMap<string>
@@ -88,15 +91,23 @@ function buildTwMaps(
   level: UnitPemantauanLevel,
   recordId: number | string,
   targetPkNum: number,
+  targetRenstraNum: number | null,
   y: number,
   unitKerjaId?: number | null,
 ): Pick<
   UnitPemantauanIndicatorRow,
-  'twRealisasi' | 'twPct' | 'twStatusLabel' | 'twTone' | 'twCatatan' | 'twUpdatedAt'
+  | 'twRealisasi'
+  | 'twPct'
+  | 'twPctRenstra'
+  | 'twStatusLabel'
+  | 'twTone'
+  | 'twCatatan'
+  | 'twUpdatedAt'
 > {
   const integration = UNIT_PEMANTAUAN_LEVEL[level].integrationLevel
   const twRealisasi = {} as TwMap<string>
   const twPct = {} as TwMap<number | null>
+  const twPctRenstra = {} as TwMap<number | null>
   const twStatusLabel = {} as TwMap<string>
   const twTone = {} as TwMap<string>
   const twCatatan = {} as TwMap<string>
@@ -109,6 +120,7 @@ function buildTwMaps(
     const r = lap?.realisasi ?? null
     twRealisasi[tw] = formatRealisasiDisplay(r)
     twPct[tw] = computeCapaianPct(targetPkNum, r)
+    twPctRenstra[tw] = computeCapaianPct(targetRenstraNum, r)
     const st = lap?.status ?? null
     twStatusLabel[tw] = pemantauanLaporanStatusLabel(st)
     twTone[tw] = pemantauanLaporanStatusTone(st, r != null)
@@ -116,7 +128,7 @@ function buildTwMaps(
     twCatatan[tw] = st === 'rejected' && cat ? cat : ''
     twUpdatedAt[tw] = lap?.updatedAt ? lap.updatedAt : ''
   }
-  return { twRealisasi, twPct, twStatusLabel, twTone, twCatatan, twUpdatedAt }
+  return { twRealisasi, twPct, twPctRenstra, twStatusLabel, twTone, twCatatan, twUpdatedAt }
 }
 
 /** PK disetujui untuk form pemantauan (selaras unit ↔ verifikator, termasuk kunci scoped SP/SK). */
@@ -140,6 +152,13 @@ function rowUnitKerjaId(row: Record<string, unknown>): number | null {
 function raPaketApprovedForIndikator(recordId: number | string, y: number): boolean {
   const ra = getLevelPkUsulan('rencana-aksi', recordId, y)
   return ra?.status === 'approved'
+}
+
+export function parseRenstraTargetNumber(display: string): number | null {
+  const s = String(display ?? '').trim()
+  if (!s || s === '—') return null
+  const n = Number(s.replace(/\s/g, '').replace(',', '.'))
+  return Number.isFinite(n) ? n : null
 }
 
 function resolveTargetPkNumber(
@@ -178,7 +197,9 @@ function pushIndicator(
 
   const targetPkNum = resolveTargetPkNumber(pk, row, y, sasaranLevel)
   if (targetPkNum == null || !Number.isFinite(targetPkNum)) return
-  const tw = buildTwMaps(level, recordId, targetPkNum, y, ukId)
+  const targetRenstra = masterRenstraTargetDisplay(row, String(y), sasaranLevel)
+  const targetRenstraNum = parseRenstraTargetNumber(targetRenstra)
+  const tw = buildTwMaps(level, recordId, targetPkNum, targetRenstraNum, y, ukId)
   const nextYear = String(y + 1)
   const rsNext =
     sasaranLevel === 'SS'
@@ -200,7 +221,8 @@ function pushIndicator(
     kodeIk: masterIndikatorKodeDisplay(row, sasaranLevel),
     sasaranTitle,
     indikatorLabel: masterIndikatorNamaFromRow(row),
-    targetRenstra: masterRenstraTargetDisplay(row, String(y), sasaranLevel),
+    targetRenstra,
+    targetRenstraNum,
     targetPk: String(targetPkNum),
     targetPkNum,
     targetRenstraTahunDepan:
