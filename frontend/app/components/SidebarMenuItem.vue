@@ -48,16 +48,16 @@
           ]" 
         />
       </div>
-      <div v-show="isOpen" class="pb-2 px-2 mt-2">
+      <div v-show="isOpen" class="submenu-group pb-1 mt-1 ml-2 pl-2 border-l border-white/15">
         <NuxtLink
           v-for="child in item.children"
           :key="child.href"
           :to="child.href"
           :class="[
-            'group flex items-center gap-2 pl-6 pr-3 py-2 rounded-lg text-base transition-all duration-200',
+            'group flex items-center gap-2.5 pl-4 pr-3 py-2 rounded-lg text-sm font-medium transition-all duration-200',
             isActive(child.href)
-              ? 'bg-[#4472a6] text-white rounded-lg shadow-sm'
-              : 'text-blue-100/80 hover:bg-[#4472a6] hover:text-white rounded-lg'
+              ? 'bg-[#4472a6] text-white shadow-sm'
+              : 'text-blue-100/85 hover:bg-[#4472a6]/90 hover:text-white'
           ]"
         >
           <span :class="[
