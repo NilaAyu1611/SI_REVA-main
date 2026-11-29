@@ -5,8 +5,8 @@
       <p class="pk-history-sub">
         {{
           audience === 'unit'
-            ? 'Setiap simpan draft, ajukan, setuju, atau tolak tercatat beserta link kertas kerja.'
-            : 'Mulai dari pengajuan unit hingga keputusan verifikator (tanpa jejak draft internal unit).'
+            ? 'Termasuk perubahan baseline oleh Super Admin beserta alasan dan link dokumen.'
+            : 'Pengajuan unit, perubahan baseline Super Admin, dan keputusan verifikator (tanpa draft internal unit).'
         }}
       </p>
       <button
@@ -48,19 +48,39 @@
             <dd>{{ row.targetDisetujui }}</dd>
           </div>
         </dl>
-        <p v-if="linkFor(row)" class="pk-history-link">
-          <span class="pk-history-link-label">Link</span>
-          <a :href="linkFor(row)!.href" target="_blank" rel="noopener noreferrer">
-            {{ linkFor(row)!.label }}
-          </a>
+        <p v-if="baselineLinkFor(row)" class="pk-history-link">
+          <span class="pk-history-link-label">Link baseline</span>
+          <a
+            :href="baselineLinkFor(row)!.href"
+            target="_blank"
+            rel="noopener noreferrer"
+          >{{ baselineLinkFor(row)!.label }}</a>
+        </p>
+        <p v-if="pkLinkFor(row)" class="pk-history-link">
+          <span class="pk-history-link-label">Link target PK</span>
+          <a
+            :href="pkLinkFor(row)!.href"
+            target="_blank"
+            rel="noopener noreferrer"
+          >{{ pkLinkFor(row)!.label }}</a>
         </p>
         <p
-          v-else-if="row.eventType === 'submitted' || (audience === 'unit' && row.eventType === 'draft_saved')"
+          v-else-if="
+            (row.eventType === 'submitted' || (audience === 'unit' && row.eventType === 'draft_saved')) &&
+            !baselineLinkFor(row) &&
+            !pkLinkFor(row)
+          "
           class="pk-history-link pk-history-link--empty"
         >
-          Link: (kosong)
+          Belum ada link kertas kerja (baseline maupun target PK).
         </p>
-        <p v-if="row.catatan" class="pk-history-note">{{ row.catatan }}</p>
+        <p
+          v-if="row.catatan"
+          class="pk-history-note"
+          :class="{ 'pk-history-note--admin': row.eventType === 'baseline_admin_edit' }"
+        >
+          {{ row.catatan }}
+        </p>
       </li>
     </ol>
   </section>
@@ -113,8 +133,12 @@ function actorLabel(role: string) {
   return 'Unit kerja'
 }
 
-function linkFor(row: KegiatanPkHistoryRow) {
+function pkLinkFor(row: KegiatanPkHistoryRow) {
   return historyLinkDisplay(row.linkReferensi)
+}
+
+function baselineLinkFor(row: KegiatanPkHistoryRow) {
+  return historyLinkDisplay(row.baselineLinkReferensi)
 }
 
 function canLoadHistory(): boolean {
@@ -174,6 +198,7 @@ function pushLocalEntry(entry: {
   targetUsulan?: number | null
   targetDisetujui?: number | null
   linkReferensi?: string
+  baselineLinkReferensi?: string
   catatan?: string | null
 }) {
   const uk = props.unitKerjaId
@@ -189,6 +214,7 @@ function pushLocalEntry(entry: {
       targetUsulan: entry.targetUsulan,
       targetDisetujui: entry.targetDisetujui,
       linkReferensi: entry.linkReferensi,
+      baselineLinkReferensi: entry.baselineLinkReferensi,
       catatan: entry.catatan ?? null,
     },
     {
@@ -363,6 +389,12 @@ defineExpose({ reload: load, pushLocalEntry })
   background: #fffbeb;
   border-radius: 0.35rem;
   padding: 0.35rem 0.5rem;
+  line-height: 1.4;
+}
+.pk-history-note--admin {
+  color: #1e3a5f;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
 }
 .pk-history-empty {
   font-size: 0.8125rem;
