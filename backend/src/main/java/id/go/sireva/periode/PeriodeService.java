@@ -63,4 +63,24 @@ public class PeriodeService {
         }
         return repository.deleteById(id);
     }
+
+    public List<Periode> setDefaultTahunFilter(DefaultTahunFilterRequest request) {
+        if (request.tahun() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tahun wajib diisi.");
+        }
+        var target = request.periodeId() != null
+                ? repository.findById(request.periodeId()).stream().findFirst()
+                : repository.findActive();
+        var periode = target.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Periode tidak ditemukan."));
+        int tahun = request.tahun();
+        Integer mulai = periode.tahunMulai();
+        Integer selesai = periode.tahunSelesai();
+        if (mulai == null || selesai == null || tahun < mulai || tahun > selesai) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Tahun harus dalam rentang periode (" + mulai + "–" + selesai + ").");
+        }
+        long id = periode.id() != null ? periode.id() : 0L;
+        return repository.updateDefaultTahunFilter(id, tahun).map(List::of).orElseGet(List::of);
+    }
 }
