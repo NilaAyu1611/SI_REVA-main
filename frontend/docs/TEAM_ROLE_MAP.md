@@ -6,7 +6,7 @@ Dokumen ini memetakan **siapa mengembangkan bagian mana** agar tim `verifikator`
 
 - Semua halaman publik tetap `/{slug}/…` — `slug` = role login (`super_admin`, `user_admin`, `unit_kerja`, `verifikator`, `pimpinan`).
 - **Verifikator** dan **unit kerja** punya layer Nuxt sendiri: `frontend/roles/verifikator/` dan `frontend/roles/unit_kerja/` (halaman + komponen + composables + utils).
-- Role admin lain tetap di `app/pages/[slug]/(team-*)` — folder `(team-*)` **tidak** masuk URL.
+- Role admin lain tetap di `app/pages/[slug]/(superAdmin|userAdmin|common)` — folder route group **tidak** masuk URL.
 
 ## Satu folder per role (kontrak tim)
 
@@ -14,8 +14,8 @@ Dokumen ini memetakan **siapa mengembangkan bagian mana** agar tim `verifikator`
 |------------|----------------|-------------|
 | `verifikator` | `roles/verifikator/` | `@verifikator`, `@/components/verifikator` |
 | `unit_kerja`, `pimpinan` | `roles/unit_kerja/` | `@unit_kerja`, `@/components/unit`, `@/components/pemantauan` |
-| `super_admin` | `app/pages/(team-super-admin)/`, `components/superadmin`, `components/master` | `@role/super-admin`, `@role/master` |
-| `user_admin` | `app/pages/(team-user-admin)/`, `components/user` | `@role/user-admin` |
+| `super_admin` | `app/pages/[slug]/(superAdmin)/`, `components/superadmin`, `components/master` | `@role/super-admin`, `@role/master` |
+| `user_admin` | `app/pages/[slug]/(userAdmin)/`, `components/user` | `@role/user-admin` |
 | Shell bersama | `app/middleware`, `components/UI`, `components/kinerja`, `useSidebarMenu` | koordinasi lintas role |
 
 Shim tipis di `app/utils/*.ts` dan `app/constants/verifikator*.ts` hanya re-export ke `roles/…` agar import `@/utils/…` lama tetap jalan — **sumber asli** ada di layer role.
@@ -28,9 +28,9 @@ Barrel resmi: `app/config/roleDevelopmentMap.ts`.
 |-------------|------|
 | `roles/verifikator/app/pages/[slug]/` | Verifikator (+ super admin pada path verifikasi) |
 | `roles/unit_kerja/app/pages/[slug]/` | Unit kerja & pimpinan |
-| `app/pages/[slug]/(team-super-admin)/` | Super admin |
-| `app/pages/[slug]/(team-user-admin)/` | User admin |
-| `app/pages/[slug]/(team-shared)/` | Dashboard, password, cascading |
+| `app/pages/[slug]/(superAdmin)/` | Super admin |
+| `app/pages/[slug]/(userAdmin)/` | User admin |
+| `app/pages/[slug]/(common)/` | Dashboard, password, cascading |
 
 ## File kerangka (shell) — jangan dipecah tanpa koordinasi
 
