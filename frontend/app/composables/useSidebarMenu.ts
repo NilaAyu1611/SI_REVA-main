@@ -91,31 +91,12 @@ const laporanSidebarChildren: SidebarMenuChildItem[] = [
   { label: 'Kinerja Tahunan', href: SIDEBAR_MENU_ROUTES.laporanKinerjaTahunan, icon: 'IconChartBar' },
 ]
 
+/** Pimpinan: hanya monitor agregat — tanpa menu perencanaan/pemantauan operasional. */
 const pimpinanMenuItems: SidebarMenuItem[] = [
   {
     label: 'Dashboard',
     href: SIDEBAR_MENU_ROUTES.dashboard,
     icon: 'IconDashboard',
-  },
-  {
-    label: 'Perencanaan',
-    icon: 'IconClipboardList',
-    children: [
-      { label: 'Visi, Misi, Tujuan', href: SIDEBAR_MENU_ROUTES.visiMisiTujuan, icon: 'IconFlag' },
-      { label: 'Sasaran Strategis', href: SIDEBAR_MENU_ROUTES.sasaranStrategis, icon: 'IconTargetArrow' },
-      { label: 'Sasaran Program', href: SIDEBAR_MENU_ROUTES.sasaranProgram, icon: 'IconFocus2' },
-      { label: 'Sasaran Kegiatan', href: SIDEBAR_MENU_ROUTES.sasaranKegiatan, icon: 'IconListDetails' },
-      { label: 'Rencana Aksi', href: SIDEBAR_MENU_ROUTES.perencanaanRencanaAksi, icon: 'IconClipboardList' },
-    ],
-  },
-  {
-    label: 'Pemantauan',
-    icon: 'IconChartBar',
-    children: [
-      { label: 'Sasaran Strategis', href: SIDEBAR_MENU_ROUTES.pemantauanSasaranStrategis, icon: 'IconTargetArrow' },
-      { label: 'Sasaran Program', href: SIDEBAR_MENU_ROUTES.pemantauanSasaranProgram, icon: 'IconFocus2' },
-      { label: 'Sasaran Kegiatan', href: SIDEBAR_MENU_ROUTES.pemantauanSasaranKegiatan, icon: 'IconListDetails' },
-    ],
   },
   {
     label: 'Cascading Kinerja',
@@ -135,7 +116,7 @@ function buildUnitKerjaMenu(scope = resolveUnitKinerjaScope(null)): SidebarMenuI
   return [
     {
       label: 'Dashboard',
-      href: scope.homePath,
+      href: SIDEBAR_MENU_ROUTES.dashboard,
       icon: 'IconDashboard',
     },
     {
@@ -245,14 +226,25 @@ const userAdminMenuItems: SidebarMenuItem[] = [
     icon: 'IconUser',
   },
   {
-    label: 'Kelola Periode',
-    href: SIDEBAR_MENU_ROUTES.kelolaPeriode,
-    icon: 'IconCalendarEvent',
-  },
-  {
-    label: 'Kalender Triwulan',
-    href: SIDEBAR_MENU_ROUTES.kelolaKalenderTriwulan,
-    icon: 'IconCalendarEvent',
+    label: 'Kelola',
+    icon: 'IconSettings',
+    children: [
+      {
+        label: 'Periode Renstra',
+        href: SIDEBAR_MENU_ROUTES.kelolaPeriode,
+        icon: 'IconCalendarEvent',
+      },
+      {
+        label: 'Kelola tahunan',
+        href: SIDEBAR_MENU_ROUTES.kelolaPeriodeTahunan,
+        icon: 'IconCalendar',
+      },
+      {
+        label: 'Kalender Triwulan',
+        href: SIDEBAR_MENU_ROUTES.kelolaKalenderTriwulan,
+        icon: 'IconCalendarEvent',
+      },
+    ],
   },
 ];
 
@@ -269,7 +261,7 @@ export function useSidebarMenu(options: UseSidebarMenuOptions = {}) {
   });
 
   const unitScope = computed(() =>
-    authUser.value && (resolvedVariant.value === 'unit_kerja' || resolvedVariant.value === 'pimpinan')
+    authUser.value && resolvedVariant.value === 'unit_kerja'
       ? resolveUnitKinerjaScope(authUser.value)
       : null,
   );
@@ -277,7 +269,7 @@ export function useSidebarMenu(options: UseSidebarMenuOptions = {}) {
   const menuTitle = computed(() => {
     switch (resolvedVariant.value) {
       case 'super_admin': return 'Menu Super Admin';
-      case 'pimpinan': return unitScope.value ? `Menu · ${unitScope.value.label}` : 'Menu Pimpinan';
+      case 'pimpinan': return 'Menu Pimpinan';
       case 'unit_kerja': return unitScope.value ? `Menu · ${unitScope.value.label}` : 'Menu Unit Kerja';
       case 'verifikator': return 'Menu Verifikator';
       case 'user_admin': return 'Menu User Admin';
@@ -296,6 +288,8 @@ export function useSidebarMenu(options: UseSidebarMenuOptions = {}) {
       case 'verifikator': baseMenuItems = verifikatorMenuItems; break;
       case 'user_admin': baseMenuItems = userAdminMenuItems; break;
       case 'pimpinan':
+        baseMenuItems = pimpinanMenuItems;
+        break;
       case 'unit_kerja':
         baseMenuItems = buildUnitKerjaMenu(
           authUser.value ? resolveUnitKinerjaScope(authUser.value) : resolveUnitKinerjaScope(null),
