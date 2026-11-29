@@ -679,7 +679,7 @@ const submitData = async () => {
             method: 'POST',
             body: {
               indikatorId: indId,
-              tahun: renstraYears[i],
+              tahun: renstraYears.value[i],
               target: parseTargetNumber(ind.targets[i]),
             },
           })
