@@ -1,16 +1,20 @@
 <template>
-  <div class="periode-switcher" :title="periodLabel">
+  <div
+    class="periode-switcher"
+    :title="isArchiveView ? `${periodLabel} — mode arsip (baca saja)` : periodLabel"
+  >
     <IconCalendarEvent :size="18" class="periode-icon" aria-hidden="true" />
     <label class="sr-only" for="renstra-periode-select">Periode Renstra</label>
     <select
       id="renstra-periode-select"
       class="periode-select"
+      :class="{ 'periode-select--archive': isArchiveView }"
       :value="activePeriodeId ?? ''"
       :disabled="!allPeriodes.length || loading"
       @change="onChange"
     >
       <option v-for="p in allPeriodes" :key="p.id" :value="p.id">
-        {{ shortLabel(p) }}
+        {{ optionLabel(p) }}
       </option>
     </select>
   </div>
@@ -26,11 +30,12 @@ const loading = ref(true)
 const {
   allPeriodes,
   activePeriodeId,
+  isArchiveView,
   periodLabel,
   setActivePeriodeId,
 } = useRenstraPeriode()
 
-function shortLabel(p: RenstraPeriodeRow): string {
+function optionLabel(p: RenstraPeriodeRow): string {
   return periodeDisplayName(p)
 }
 
@@ -57,7 +62,7 @@ onMounted(async () => {
   flex-shrink: 0;
 }
 .periode-select {
-  max-width: 13.5rem;
+  max-width: 15rem;
   font-size: 0.75rem;
   font-weight: 700;
   color: #fff;
@@ -66,6 +71,10 @@ onMounted(async () => {
   border-radius: 0.5rem;
   padding: 0.35rem 0.5rem;
   cursor: pointer;
+}
+.periode-select--archive {
+  border-color: #fdba74;
+  box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.35);
 }
 .periode-select:disabled {
   opacity: 0.6;
