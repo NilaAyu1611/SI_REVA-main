@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import id.go.sireva.common.JsonValues;
 import id.go.sireva.indikatorprogram.IndikatorProgram;
 import id.go.sireva.indikatorprogram.IndikatorProgramService;
+import id.go.sireva.periode.ActiveRenstraPolicy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,14 +24,22 @@ public class PkUsulanProgramService {
     private final PkUsulanProgramRepository repository;
     private final PkUsulanProgramHistoryRepository historyRepository;
     private final IndikatorProgramService indikatorProgramService;
+    private final ActiveRenstraPolicy activeRenstraPolicy;
 
     public PkUsulanProgramService(
             PkUsulanProgramRepository repository,
             PkUsulanProgramHistoryRepository historyRepository,
-            IndikatorProgramService indikatorProgramService) {
+            IndikatorProgramService indikatorProgramService,
+            ActiveRenstraPolicy activeRenstraPolicy) {
         this.repository = repository;
         this.historyRepository = historyRepository;
         this.indikatorProgramService = indikatorProgramService;
+        this.activeRenstraPolicy = activeRenstraPolicy;
+    }
+
+    private void assertWritableTahun(JsonNode body) {
+        int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
+        activeRenstraPolicy.assertYearWritable(tahun);
     }
 
     public List<Map<String, Object>> listHistory(long indikatorProgramId, long unitKerjaId, int tahun) {
@@ -79,6 +88,7 @@ public class PkUsulanProgramService {
     }
 
     public Map<String, Object> adminSaveUsulan(JsonNode body) {
+        assertWritableTahun(body);
         long indikatorId = readIndikatorProgramId(body);
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
@@ -92,6 +102,10 @@ public class PkUsulanProgramService {
         BigDecimal baseline = JsonValues.decimal(body, "baselineNilai", "baseline");
         BigDecimal targetUsulan = JsonValues.decimal(body, "targetUsulan", "targetUsulan");
         BigDecimal targetDisetujui = JsonValues.decimal(body, "targetDisetujui", "targetDisetujui");
+        String baselineLink = JsonValues.firstText(body, "baselineReferensiUrl", "baselineLinkReferensi");
+        if (baselineLink == null) {
+            baselineLink = "";
+        }
         String link = JsonValues.firstText(body, "linkReferensi");
         if (link == null) {
             link = "";
@@ -110,7 +124,7 @@ public class PkUsulanProgramService {
                     "targetUsulan wajib untuk status diusulkan/disetujui.");
         }
 
-        repository.upsert(indikatorId, spId, unitKerjaId, tahun, baseline, targetUsulan, targetDisetujui, link, status);
+        repository.upsert(indikatorId, spId, unitKerjaId, tahun, baseline, targetUsulan, targetDisetujui, baselineLink, link, status);
 
         Map<String, Object> row = repository.findOne(indikatorId, unitKerjaId, tahun)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Gagal membaca usulan."));
@@ -119,6 +133,7 @@ public class PkUsulanProgramService {
     }
 
     public void deleteUsulan(JsonNode body) {
+        assertWritableTahun(body);
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
         Long pkUsulanId = JsonValues.longValue(body, "pkUsulanId");
@@ -152,6 +167,7 @@ public class PkUsulanProgramService {
 
     @Transactional
     public Map<String, Object> saveUsulan(JsonNode body, boolean submit) {
+        assertWritableTahun(body);
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
         Long indikatorId = JsonValues.longValue(body, "indikatorProgramId");
@@ -165,6 +181,10 @@ public class PkUsulanProgramService {
 
         BigDecimal baseline = JsonValues.decimal(body, "baselineNilai", "baseline");
         BigDecimal targetUsulan = JsonValues.decimal(body, "targetUsulan", "targetUsulan");
+        String baselineLink = JsonValues.firstText(body, "baselineReferensiUrl", "baselineLinkReferensi");
+        if (baselineLink == null) {
+            baselineLink = "";
+        }
         String link = JsonValues.firstText(body, "linkReferensi");
         if (link == null) {
             link = "";
@@ -212,6 +232,7 @@ public class PkUsulanProgramService {
                     satuanUsulan,
                     baseline,
                     targetUsulan,
+                    baselineLink,
                     link,
                     status);
         } else {
@@ -222,7 +243,7 @@ public class PkUsulanProgramService {
             if (existing.isPresent()) {
                 lockEditableUsulan(existing.get());
             }
-            repository.upsert(indikatorId, spId, unitKerjaId, tahun, baseline, targetUsulan, null, link, status);
+            repository.upsert(indikatorId, spId, unitKerjaId, tahun, baseline, targetUsulan, null, baselineLink, link, status);
             row = repository.findOne(indikatorId, unitKerjaId, tahun)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Gagal membaca usulan."));
         }
@@ -235,6 +256,7 @@ public class PkUsulanProgramService {
 
     @Transactional
     public Map<String, Object> approve(JsonNode body) {
+        assertWritableTahun(body);
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
         Long indikatorId = JsonValues.longValue(body, "indikatorProgramId");
@@ -281,6 +303,7 @@ public class PkUsulanProgramService {
     }
 
     public Map<String, Object> reject(JsonNode body) {
+        assertWritableTahun(body);
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
         String catatan = JsonValues.firstText(body, "catatan", "catatanVerifikator");
