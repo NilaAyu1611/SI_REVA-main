@@ -8,7 +8,11 @@
       <template v-if="kegiatanScreen === 'list'">
         <header class="mp-hero mp-hero--pemantauan">
           <h1 class="mp-title">{{ readOnly ? config.title.replace('Verifikasi laporan', 'Pemantauan laporan') : config.title }}</h1>
-          <p class="mp-sub">{{ readOnly ? 'Ringkasan laporan triwulan berdasarkan unit dan indikator.' : config.subtitle }}</p>
+          <p class="mp-sub">{{
+            readOnly
+              ? 'Tampilan sama dengan verifikator (per triwulan: realisasi, analisa, rencana aksi). Super Admin dapat kelola via tombol Kelola.'
+              : config.subtitle
+          }}</p>
         </header>
 
         <section class="mp-workspace" aria-label="Triwulan dan ringkasan pemantauan">
@@ -151,7 +155,7 @@
               <button
                 type="button"
                 class="mp-antrian-btn mp-antrian-btn--ok"
-                :disabled="acting"
+                :disabled="acting || !canMutateRenstraData"
                 @click="bulkApproveAllAntrian"
               >
                 Setujui semua antrian
@@ -160,7 +164,7 @@
                 v-if="bulkSelected.size > 0"
                 type="button"
                 class="mp-antrian-btn mp-antrian-btn--ok"
-                :disabled="acting"
+                :disabled="acting || !canMutateRenstraData"
                 @click="bulkApprove"
               >
                 Setujui terpilih ({{ bulkSelected.size }})
@@ -176,7 +180,7 @@
             </div>
           </div>
 
-          <div v-if="loading" class="p-10 text-center text-sm text-slate-500">Memuat…</div>
+          <div v-if="listBootstrapping" class="p-10 text-center text-sm text-slate-500">Memuat…</div>
           <div v-else-if="!sortedKegiatanGroups.length" class="p-10 text-center text-sm text-slate-500">
             {{ pemantauanListEmptyMessage }}
           </div>
@@ -383,7 +387,8 @@ import VerifikatorInputLockButton from '@/components/verifikator/VerifikatorInpu
 import { useVerifikatorLevelInputAccess } from '~/composables/useVerifikatorLevelInputAccess'
 import { useAuthUser } from '~/composables/useAuthUser'
 import { VERIFIKATOR_LAPORAN_APPROVE_API } from '~/composables/useVerifikatorLaporanUsulan'
-import { getRenstraDefaultYear, RENSTRA_YEARS } from '@/utils/masterSasaranDisplay'
+import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
+import { useRenstraPeriodScope } from '@/composables/useRenstraPeriodScope'
 import {
   buildLaporanGroupsByUnit,
   type VerifikatorLaporanRow,
@@ -408,7 +413,12 @@ import { loadPemantauanTwCalendar } from '@/utils/pemantauanTwCalendarStore'
 import { buildVerifikatorTwWindowMeta } from '@/utils/verifikatorPemantauanTwWindow'
 import { pemantauanSearchBlob, type PemantauanVariant } from '@/utils/pemantauanDisplay'
 import { useToast } from '#imports'
-import { getLevelLaporan, patchLevelLaporanStatus, saveLevelLaporan } from '@/utils/kinerjaIntegrationStore'
+import {
+  getLevelLaporan,
+  patchLevelLaporanStatus,
+  removeLevelLaporan,
+  saveLevelLaporan,
+} from '@/utils/kinerjaIntegrationStore'
 import { hydrateKegiatanPkFromApi } from '@/utils/kegiatanPkUsulanApi'
 import { hydrateProgramPkFromApi } from '@/utils/programPkUsulanApi'
 import { hydrateStrategisPkFromApi } from '@/utils/strategisPkUsulanApi'
@@ -419,6 +429,15 @@ import {
   unitDirectoryNamesForPemantauanVariant,
   unitLabelMatchesFilter,
 } from '@/utils/sasaranUnitFilter'
+import { resolveRoleSlug } from '@/utils/roles'
+import { hydrateLevelLaporanFromPemantauanApi } from '@/utils/pemantauanLaporanIntegrationBridge'
+import {
+  hydrateAllSasaranLevelLaporanFromServer,
+  hydrateLevelLaporanFromServer,
+  pushAllSasaranLevelLaporanToServer,
+  pushLevelLaporanCacheToServer,
+  apiDeleteLevelLaporan,
+} from '@/utils/levelLaporanApi'
 
 const props = withDefaults(defineProps<{ variant: PemantauanVariant; readOnly?: boolean }>(), { readOnly: false })
 
@@ -427,10 +446,7 @@ function isPemantauanSasaranVariant(v: PemantauanVariant): v is 'strategis' | 'p
 }
 
 const { authUser } = useAuthUser()
-const isSuperAdmin = computed(() => {
-  const result = authUser.value?.role_kode === 'super_admin'
-  return result
-})
+const isSuperAdmin = computed(() => resolveRoleSlug(authUser.value) === 'super_admin')
 
 const CONFIG: Record<PemantauanVariant, { title: string; subtitle: string; api: string }> = {
   strategis: {
@@ -459,7 +475,7 @@ const config = computed(() => CONFIG[props.variant])
 const toast = useToast()
 const searchQuery = ref('')
 const tahun = ref(getRenstraDefaultYear())
-const yearOptions = [...RENSTRA_YEARS]
+const { yearOptions, canMutateRenstraData } = useRenstraPeriodScope()
 const expandedKeys = ref<Set<string>>(new Set())
 const selectedRow = ref<VerifikatorLaporanRow | null>(null)
 const catatan = ref('')
@@ -534,7 +550,7 @@ const masterFetchUrl = computed(() => {
   if (props.variant === 'program') return '/api/sasaran-program'
   return null
 })
-const { data: masterRaw } = useFetch(masterFetchUrl, {
+const { data: masterRaw, pending: masterLoading } = useFetch(masterFetchUrl, {
   lazy: true,
   default: () => [],
 })
@@ -550,37 +566,110 @@ function groupMatchesUnitFilter(g: VerifikatorLaporanUnitGroup): boolean {
   return unitLabelMatchesFilter(g.unitLabel, unitFilter.value, masterUnits.value)
 }
 
+/** Blokir event integrasi saat sync massal (hydrate PK memicu level-pk → loop tak terbatas). */
+let integrationSyncSuppress = 0
+
 useKinerjaIntegrationSync(() => {
-  integrationRev.value++
+  if (integrationSyncSuppress > 0) return
   void syncVerifierPemantauanCaches()
 })
+
+/** Cegah race: beberapa sync paralel bikin daftar kosong lalu muncul lagi. */
+let syncGeneration = 0
+const cacheSyncing = ref(false)
+/** −1 = belum coba; 0 = API kosong/404; >0 = ada baris dari DB */
+const serverLaporanRowCount = ref(-1)
+
+function hydrateLaporanCacheForTw(tw: LaporanTriwulan, notifyIntegration = false) {
+  const level = integrationLevel.value
+  const y = Number(tahun.value)
+  if (!level || !Number.isFinite(y)) return
+  hydrateLevelLaporanFromPemantauanApi({
+    level,
+    pemantauanRaw: raw.value,
+    tahun: y,
+    triwulan: tw,
+    notifyIntegration,
+  })
+  integrationRev.value++
+}
 
 async function syncVerifierPemantauanCaches() {
   if (!isPemantauanSasaranVariant(props.variant)) return
   const y = Number(tahun.value)
   if (!Number.isFinite(y)) return
+  const gen = ++syncGeneration
+  integrationSyncSuppress++
+  cacheSyncing.value = true
   try {
-    if (props.variant === 'kegiatan') await hydrateKegiatanPkFromApi({ tahun: y })
-    else if (props.variant === 'program') await hydrateProgramPkFromApi({ tahun: y })
-    else if (props.variant === 'strategis') await hydrateStrategisPkFromApi({ tahun: y })
-  } catch {
-    /* cache lokal */
+    try {
+      if (props.variant === 'kegiatan') await hydrateKegiatanPkFromApi({ tahun: y })
+      else if (props.variant === 'program') await hydrateProgramPkFromApi({ tahun: y })
+      else if (props.variant === 'strategis') await hydrateStrategisPkFromApi({ tahun: y })
+    } catch {
+      /* cache lokal */
+    }
+    if (gen !== syncGeneration) return
+    const level = integrationLevel.value
+    if (level) {
+      try {
+        if (props.readOnly) {
+          const pulled = await hydrateAllSasaranLevelLaporanFromServer(y)
+          serverLaporanRowCount.value = pulled.apiMissing ? -2 : (pulled.byLevel[level] ?? 0)
+        } else {
+          await pushAllSasaranLevelLaporanToServer(y)
+          if (gen !== syncGeneration) return
+          const pulled = await hydrateAllSasaranLevelLaporanFromServer(y)
+          serverLaporanRowCount.value = pulled.apiMissing ? -2 : (pulled.byLevel[level] ?? 0)
+          toast.info(
+            'Sinkron server',
+            'Laporan lengkap',
+          )
+        }
+        integrationRev.value++
+      } catch {
+        serverLaporanRowCount.value = -2
+      }
+    }
+    if (gen !== syncGeneration) return
+    try {
+      await refresh()
+    } catch {
+      /* API pemantauan */
+    }
+    if (gen !== syncGeneration) return
+    hydrateLaporanCacheForTw(activeKegiatanTw.value, false)
+  } finally {
+    integrationSyncSuppress = Math.max(0, integrationSyncSuppress - 1)
+    if (gen === syncGeneration) cacheSyncing.value = false
   }
-  integrationRev.value++
 }
+
+const groupsBuildExtra = computed(() => ({
+  apiCapaianTriwulan: activeKegiatanTw.value,
+  trustServerLaporan: props.readOnly,
+}))
 
 const groups = computed(() => {
   void integrationRev.value
+  void serverLaporanRowCount.value
+  const extra = groupsBuildExtra.value
   if (props.variant === 'kegiatan') {
-    return buildKegiatanLaporanVerifikatorGroups(masterRaw.value, tahun.value, 'all', raw.value)
+    return buildKegiatanLaporanVerifikatorGroups(masterRaw.value, tahun.value, 'all', raw.value, extra)
   }
   if (props.variant === 'strategis') {
-    return buildStrategisLaporanVerifikatorGroups(masterRaw.value, tahun.value, 'all', raw.value)
+    return buildStrategisLaporanVerifikatorGroups(masterRaw.value, tahun.value, 'all', raw.value, extra)
   }
   if (props.variant === 'program') {
-    return buildProgramLaporanVerifikatorGroups(masterRaw.value, tahun.value, 'all', raw.value)
+    return buildProgramLaporanVerifikatorGroups(masterRaw.value, tahun.value, 'all', raw.value, extra)
   }
   return buildLaporanGroupsByUnit(raw.value, props.variant)
+})
+
+const listBootstrapping = computed(() => {
+  const hasRows = groups.value.some((g) => g.rows.length > 0)
+  if (hasRows) return false
+  return loading.value || masterLoading.value || cacheSyncing.value
 })
 
 const statusFilterUi = computed({
@@ -594,6 +683,7 @@ function setActiveTw(tw: LaporanTriwulan) {
   activeKegiatanTw.value = tw
   triwulanFilter.value = tw
   bulkSelected.value = new Set()
+  hydrateLaporanCacheForTw(tw)
 }
 
 function toggleStatusFilter(s: StatusFilterKegiatan) {
@@ -765,6 +855,27 @@ const unitFilterOptions = computed(() => {
 })
 
 const pemantauanListEmptyMessage = computed(() => {
+  if (props.readOnly && serverLaporanRowCount.value === -2) {
+    return (
+      'API laporan server belum aktif (backend lama). Jalankan: npm run backend:stop → backend:build → backend. ' +
+      'Lalu buka verifikator (tahun & triwulan sama), refresh super admin.'
+    )
+  }
+  if (props.readOnly && serverLaporanRowCount.value === -1) {
+    return 'Memuat data laporan dari server…'
+  }
+  if (props.readOnly && serverLaporanRowCount.value === 0) {
+    return (
+      'Database belum punya laporan untuk filter ini. Buka verifikator (tahun & triwulan sama) agar cache ter-upload, ' +
+      'lalu Ctrl+F5 di halaman ini.'
+    )
+  }
+  if (props.readOnly && serverLaporanRowCount.value > 0 && !groups.value.some((g) => g.rows.length > 0)) {
+    return (
+      'Laporan sudah ada di server tetapi daftar kosong. Cek filter tahun/triwulan atau refresh (Ctrl+F5). ' +
+      'Jika master sasaran program tidak termuat, muat ulang halaman.'
+    )
+  }
   if (unitFilter.value !== 'all') {
     const hasUnitInMaster = groups.value.some((g) => groupMatchesUnitFilter(g))
     if (!hasUnitInMaster) {
@@ -903,25 +1014,52 @@ async function rejectThenQueue() {
   if (isPemantauanSasaranVariant(props.variant)) afterKegiatanDecision(true)
 }
 
-function onLaporanUpdatedBySuperAdmin() {
+async function onLaporanUpdatedBySuperAdmin() {
+  const y = Number(tahun.value)
+  const level = integrationLevel.value
+  if (level && Number.isFinite(y)) {
+    try {
+      await pushLevelLaporanCacheToServer({ tahun: y, level })
+      await hydrateLevelLaporanFromServer({ tahun: y, level })
+    } catch {
+      /* cache lokal sudah diperbarui */
+    }
+  }
   integrationRev.value++
   void refresh()
+  if (selectedRow.value) onSelectRow(selectedRow.value)
 }
 
 function onEditLaporan() {
-  if (!selectedRow.value) return
-  console.log('Edit laporan:', selectedRow.value.recordId)
-  // TODO: Implement edit modal for super admin
-  // For now, just show a notification
-  alert(`Edit laporan ${selectedRow.value.indikatorLabel} - Feature coming soon`)
+  /* panel Kelola membuka VerifikatorPemantauanEditModal */
 }
 
-function onDeleteLaporan() {
-  if (!selectedRow.value) return
-  console.log('Delete laporan:', selectedRow.value.recordId)
-  // TODO: Implement delete with confirmation modal for super admin
-  // For now, just show a notification
-  alert(`Delete laporan ${selectedRow.value.indikatorLabel} - Feature coming soon`)
+async function onDeleteLaporan() {
+  const r = selectedRow.value
+  const level = integrationLevel.value
+  if (!r || !level) return
+  const y = Number(tahun.value)
+  if (!Number.isFinite(y)) return
+  const ok = window.confirm(
+    `Hapus laporan TW ${r.triwulanLabel} untuk ${r.indikatorLabel} (${r.unitLabel})? Tindakan ini menghapus data di server.`,
+  )
+  if (!ok) return
+  acting.value = true
+  try {
+    removeLevelLaporan(level, r.recordId, y, r.triwulan)
+    await apiDeleteLevelLaporan({
+      level,
+      recordId: r.recordId,
+      tahun: y,
+      triwulan: r.triwulan,
+    })
+    integrationRev.value++
+    toast.success('Laporan dihapus', `${r.kodeIk} · TW ${r.triwulan}`)
+    backToList()
+    void syncVerifierPemantauanCaches()
+  } finally {
+    acting.value = false
+  }
 }
 
 async function onGlobalInputOpen(open: boolean) {
@@ -950,8 +1088,21 @@ async function approve() {
           catatanVerifikator: catatan.value.trim() || undefined,
           updatedAt: new Date().toISOString(),
         })
+        if (integrationLevel.value) {
+          try {
+            await pushLevelLaporanCacheToServer({
+              tahun: y,
+              level: integrationLevel.value,
+            })
+          } catch {
+            /* push server */
+          }
+        }
         integrationRev.value++
-        toast.info('Keputusan tersimpan di browser', 'Persetujuan belum tersinkron ke server.')
+        toast.success(
+          'Laporan disetujui',
+          'Tersimpan untuk unit & role lain setelah server backend terbaru aktif.',
+        )
         if (!isPemantauanSasaranVariant(props.variant) || kegiatanScreen.value !== 'tinjau') selectedRow.value = null
         return
       }
@@ -1016,7 +1167,7 @@ watch(tahun, (y) => {
   if (isPemantauanSasaranVariant(props.variant)) backToList()
   else selectedRow.value = null
   bulkSelected.value = new Set()
-  void syncVerifierPemantauanCaches().finally(() => refresh())
+  void syncVerifierPemantauanCaches()
   const n = Number(y)
   if (Number.isFinite(n)) void loadPemantauanTwCalendar(n)
 })
@@ -1026,7 +1177,7 @@ watch(filteredGroups, () => {
 }, { flush: 'post' })
 
 onMounted(() => {
-  void syncVerifierPemantauanCaches().finally(() => refresh())
+  void syncVerifierPemantauanCaches()
   const y = Number(tahun.value)
   if (Number.isFinite(y)) void loadPemantauanTwCalendar(y)
   const active = Number.isFinite(y) ? activeTriwulanForDate(new Date(), y) : null
