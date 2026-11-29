@@ -1,13 +1,22 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import { parsePemantauanApiList } from '@/utils/pemantauanDisplay'
+import { usePlanningBaselineManualOverrides } from '@/composables/usePlanningBaselineManualOverrides'
+import {
+  capaianMapFromPemantauanRows,
+  resolvePlanningBaselineNilai,
+  type PlanningBaselineOverrideKey,
+  type PlanningBaselineSumber,
+} from '@/utils/planningBaselineResolve'
 
-/** Baseline perencanaan SS = capaian laporan pemantauan strategis tahun sebelumnya. */
+/** Baseline perencanaan SS: override manual → pemantauan T−1 → 0 */
 export function usePerencanaanSsPlanningBaseline(
   planningYear: Ref<string>,
   unitKerjaId: Ref<number | null>,
   unitName: Ref<string>,
 ) {
   const pemantauanRaw = ref<Record<string, unknown>[]>([])
+  const { manualByKey, manualByIndikatorForUnit, refreshPlanningBaselineOverrides } =
+    usePlanningBaselineManualOverrides(planningYear, 'strategis', unitKerjaId)
 
   const acuanYear = computed(() => {
     const y = Number(planningYear.value)
@@ -33,59 +42,55 @@ export function usePerencanaanSsPlanningBaseline(
     const y = acuanYear.value
     if (y == null) {
       pemantauanRaw.value = []
-      return
+    } else {
+      try {
+        const raw = await $fetch<unknown>(`/api/pemantauan-sasaran-strategis?tahun=${y}`)
+        pemantauanRaw.value = parsePemantauanApiList(raw).filter(rowMatchesUnit)
+      } catch {
+        pemantauanRaw.value = []
+      }
     }
-    try {
-      const raw = await $fetch<unknown>(`/api/pemantauan-sasaran-strategis?tahun=${y}`)
-      pemantauanRaw.value = parsePemantauanApiList(raw).filter(rowMatchesUnit)
-    } catch {
-      pemantauanRaw.value = []
-    }
+    await refreshPlanningBaselineOverrides()
   }
 
   watch([planningYear, unitKerjaId, unitName], () => refresh(), { immediate: true })
 
-  const capaianByIndikatorId = computed(() => {
-    const map = new Map<number, number>()
-    for (const row of pemantauanRaw.value) {
-      const indId = Number(row.indikator_id ?? row.indikatorId ?? 0)
-      if (!Number.isFinite(indId) || indId <= 0) continue
-      const rawVal = row.realisasi ?? row.realisasi_kik ?? row.realisasiKik
-      if (rawVal == null || rawVal === '') continue
-      const n = Number(typeof rawVal === 'string' ? rawVal.trim().replace(',', '.') : rawVal)
-      if (!Number.isFinite(n)) continue
-      map.set(indId, n)
-    }
-    return map
-  })
+  const capaianByIndikatorId = computed(() => capaianMapFromPemantauanRows(pemantauanRaw.value))
 
   return {
     acuanYear,
     capaianByIndikatorId,
+    manualByKey,
+    manualByIndikatorForUnit,
     refreshPemantauanBaseline: refresh,
   }
 }
 
 export function resolveSsPlanningBaselineNilai(
   indikatorId: number | null | undefined,
-  masterBaseline: unknown,
+  _masterBaseline: unknown,
   capaianByIndikatorId: Map<number, number>,
-): { nilai: number; display: string; fromPemantauan: boolean } {
-  if (indikatorId != null && Number.isFinite(indikatorId) && indikatorId > 0) {
-    const fromPm = capaianByIndikatorId.get(indikatorId)
-    if (fromPm != null && Number.isFinite(fromPm)) {
-      return { nilai: fromPm, display: String(fromPm), fromPemantauan: true }
-    }
+  opts?: {
+    unitKerjaId?: number | null
+    manualByKey?: Map<PlanningBaselineOverrideKey, number>
+    manualByIndikatorId?: Map<number, number>
+    pkBaselineNilai?: number | null
+    pkBaselineReferensiUrl?: string | null
+  },
+): { nilai: number | null; display: string; fromPemantauan: boolean; sumber: PlanningBaselineSumber } {
+  const resolved = resolvePlanningBaselineNilai(
+    indikatorId,
+    opts?.unitKerjaId ?? null,
+    opts?.manualByKey,
+    capaianByIndikatorId,
+    opts?.manualByIndikatorId,
+    opts?.pkBaselineNilai,
+    opts?.pkBaselineReferensiUrl,
+  )
+  return {
+    nilai: resolved.nilai,
+    display: resolved.display,
+    fromPemantauan: resolved.fromPemantauan,
+    sumber: resolved.sumber,
   }
-  const masterStr =
-    masterBaseline == null || masterBaseline === '' || masterBaseline === '[baseline]'
-      ? ''
-      : String(masterBaseline).trim()
-  if (masterStr) {
-    const n = Number(masterStr.replace(',', '.'))
-    if (Number.isFinite(n)) {
-      return { nilai: n, display: masterStr, fromPemantauan: false }
-    }
-  }
-  return { nilai: 0, display: '0', fromPemantauan: false }
 }
