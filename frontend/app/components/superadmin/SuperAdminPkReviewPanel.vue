@@ -21,16 +21,53 @@
         <p class="sa-read-val">{{ row.targetDisplay }}</p>
       </div>
 
-      <label class="field-label">Baseline</label>
+      <p v-if="saranPemantauanDisplay" class="sa-hint">
+        Saran dari pemantauan tahun {{ acuanYear }}: <strong>{{ saranPemantauanDisplay }}</strong>
+        (unit bisa mengisi sendiri saat belum ada usulan).
+      </p>
+
+      <label class="field-label">Baseline usulan PK (opsional, default 0)</label>
       <input
         v-model="form.baseline"
         type="text"
         inputmode="decimal"
         class="field-input"
         autocomplete="off"
+        placeholder="Isi manual jika unit mengajukan 0 / belum lengkap"
         @input="touchForm"
         @keydown="touchForm"
       />
+      <p class="sa-hint">
+        Satu sumber dengan layar unit di perencanaan. Setelah disimpan, verifikator yang menyetujui (audit lewat riwayat PK).
+      </p>
+
+      <template v-if="adminBaselineFilled">
+        <label class="field-label">Link kertas kerja baseline <span class="req">*</span></label>
+        <input
+          v-model="form.baselineLinkReferensi"
+          type="text"
+          inputmode="url"
+          class="field-input"
+          autocomplete="off"
+          placeholder="https://…"
+          @input="touchForm"
+        />
+        <label class="field-label" :for="`sa-bl-alasan-${panelDraftKey}`">
+          Alasan perubahan baseline <span class="req">*</span>
+        </label>
+        <textarea
+          :id="`sa-bl-alasan-${panelDraftKey}`"
+          v-model="form.baselineAlasan"
+          class="field-input field-textarea"
+          rows="3"
+          autocomplete="off"
+          placeholder="Contoh: Koreksi sesuai berita acara verifikasi internal unit, minimal 10 karakter."
+          @input="touchForm"
+        />
+        <p class="sa-hint">
+          Wajib untuk audit saat Super Admin mengubah baseline usulan. Tercatat di log baseline (minimal 10 karakter).
+        </p>
+      </template>
 
       <label class="field-label">Usulan PK</label>
       <input
@@ -67,7 +104,7 @@
         Unit mengikuti pengampu indikator di master — usulan tersimpan untuk unit ini dan tampil di layar unit yang sama.
       </p>
 
-      <label class="field-label">Link kertas kerja</label>
+      <label class="field-label">Link kertas kerja usulan PK</label>
       <input
         v-model="form.linkReferensi"
         type="text"
@@ -115,7 +152,7 @@
         :unit-kerja-id="unitKerjaId"
         :tahun="Number(tahun)"
         :refresh-token="historyRefresh"
-        audience="verifikator"
+        audience="unit"
       />
     </div>
   </aside>
@@ -139,17 +176,25 @@
 import { computed, ref, watch } from 'vue'
 import MasterConfirmDialog from '@/components/UI/MasterConfirmDialog.vue'
 import { useMasterConfirm } from '@/composables/useMasterConfirm'
+import { baselineFormFilled, pkBaselineReferensiUrl } from '@/utils/perencanaanPkBaselineForm'
 import KegiatanPkUsulanRiwayat from '@/components/kinerja/KegiatanPkUsulanRiwayat.vue'
 import type { VerifikatorPreviewUnitRow } from '@/utils/verifikatorLevelPreviewRows'
-import { getLevelPkUsulan, levelPkStatusLabel } from '@/utils/kinerjaIntegrationStore'
+import {
+  getLevelPkUsulan,
+  levelPkStatusLabel,
+  removeLevelPkUsulan,
+  saveLevelPkUsulan,
+} from '@/utils/kinerjaIntegrationStore'
 import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
 import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 import {
   apiAdminSaveKegiatanPk,
   apiDeleteKegiatanPk,
+  apiListKegiatanPk,
   kegiatanPkApiMessage,
   mapApiRowToLevelRecord as mapKegiatanApiRowToLevelRecord,
   resolveKegiatanIndikatorIdForApi,
+  type KegiatanPkUsulanApiRow,
 } from '@/utils/kegiatanPkUsulanApi'
 import {
   apiAdminSaveProgramPk,
@@ -160,8 +205,6 @@ import {
   resolveProgramIndikatorIdForApi,
   type ProgramPkUsulanApiRow,
 } from '@/utils/programPkUsulanApi'
-import type { KegiatanPkUsulanApiRow } from '@/utils/kegiatanPkUsulanApi'
-import { removeLevelPkUsulan, saveLevelPkUsulan } from '@/utils/kinerjaIntegrationStore'
 import { resolveUnitKerjaIdFromLabel, type UnitKerjaRow } from '@/utils/sasaranUnitFilter'
 import { useToast } from '#imports'
 
@@ -184,6 +227,24 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const confirm = useMasterConfirm()
+const route = useRoute()
+const acuanYear = computed(() => {
+  const y = Number(props.tahun)
+  return Number.isFinite(y) ? y - 1 : '—'
+})
+const baselineEffectiveDisplay = computed(() => {
+  const b = String(props.row.baselineDisplay ?? '').trim()
+  if (!b || b === '—' || b === '[baseline]') return '0'
+  return b
+})
+const saranPemantauanDisplay = computed(() => {
+  const r = props.row
+  if (r.baselineSumber === 'usulan_pk' || r.baselineIsManual) return ''
+  if (r.baselineFromPemantauan || r.baselineSumber === 'capaian_tahun_sebelumnya') {
+    return baselineEffectiveDisplay.value
+  }
+  return ''
+})
 const acting = ref(false)
 
 const levelLabel = computed(() => {
@@ -202,6 +263,8 @@ const formDirty = ref(false)
 
 type PkReviewFormState = {
   baseline: string
+  baselineLinkReferensi: string
+  baselineAlasan: string
   targetUsulan: string
   targetDisetujui: string
   linkReferensi: string
@@ -213,11 +276,15 @@ let activePanelKey = ''
 
 const form = ref<PkReviewFormState>({
   baseline: '',
+  baselineLinkReferensi: '',
+  baselineAlasan: '',
   targetUsulan: '',
   targetDisetujui: '',
   linkReferensi: '',
   status: 'draft',
 })
+
+const adminBaselineFilled = computed(() => baselineFormFilled(form.value.baseline))
 
 const { data: unitDirectory } = useFetch<UnitKerjaRow[]>('/api/unit-kerja', {
   lazy: true,
@@ -333,6 +400,8 @@ function applyFormFromApiRow(row: ProgramPkUsulanApiRow | KegiatanPkUsulanApiRow
   const n = (v: unknown) => (v == null || v === '' ? '' : String(v))
   form.value = {
     baseline: n(row.baselineNilai),
+    baselineLinkReferensi: pkBaselineReferensiUrl(row),
+    baselineAlasan: '',
     targetUsulan: n(row.targetUsulan),
     targetDisetujui: n(row.targetDisetujui),
     linkReferensi: String(row.linkReferensi ?? ''),
@@ -345,14 +414,16 @@ function applyFormFromApiRow(row: ProgramPkUsulanApiRow | KegiatanPkUsulanApiRow
 function syncFormFromRow(force = false) {
   if (!force && (acting.value || formDirty.value)) return
   const u = stored.value
+  /** Hanya nilai baseline yang tersimpan di record usulan PK — bukan baseline ter-resolve di tabel. */
   const baseline =
-    u?.baselineNilai != null
+    u?.baselineNilai != null && u.baselineNilai !== ''
       ? String(u.baselineNilai)
-      : props.row.baselineDisplay && props.row.baselineDisplay !== '—'
-        ? String(props.row.baselineDisplay)
-        : ''
+      : ''
   form.value = {
     baseline,
+    baselineLinkReferensi:
+      pkBaselineReferensiUrl(u) || pkBaselineReferensiUrl(props.row),
+    baselineAlasan: '',
     targetUsulan:
       u?.targetUsulan != null
         ? String(u.targetUsulan)
@@ -369,6 +440,33 @@ function syncFormFromRow(force = false) {
   }
 }
 
+async function refreshUsulanFromApi() {
+  const y = Number(props.tahun)
+  const uk = unitKerjaId.value
+  const ind = indikatorId.value
+  if (!Number.isFinite(y) || uk == null || ind == null) return
+  try {
+    if (props.level === 'kegiatan') {
+      const rows = await apiListKegiatanPk({ tahun: y, unitKerjaId: uk })
+      const hit = rows.find((r) => Number(r.indikatorKinerjaId ?? r.indikatorId ?? 0) === ind)
+        ?? rows.find((r) => pkUsulanId.value != null && Number(r.pkUsulanId ?? r.id) === pkUsulanId.value)
+      if (hit) {
+        saveLevelPkUsulan(mapKegiatanApiRowToLevelRecord(hit))
+        if (!formDirty.value) applyFormFromApiRow(hit)
+      }
+      return
+    }
+    const rows = await apiListProgramPk({ tahun: y, unitKerjaId: uk })
+    const hit = rows.find((r) => Number(r.indikatorProgramId ?? r.indikatorId ?? 0) === ind)
+    if (hit) {
+      saveLevelPkUsulan(mapProgramApiRowToLevelRecord(hit))
+      if (!formDirty.value) applyFormFromApiRow(hit)
+    }
+  } catch {
+    /* tampilkan cache jika API gagal */
+  }
+}
+
 function openPanelForRow() {
   const k = panelDraftKey()
   if (k === activePanelKey) return
@@ -382,6 +480,7 @@ function openPanelForRow() {
   }
   formDirty.value = false
   syncFormFromRow(true)
+  void refreshUsulanFromApi()
 }
 
 watch(
@@ -456,11 +555,39 @@ async function save() {
     if (!ok) return
   }
   const targetUsulanNum = parseOptionalNumber(form.value.targetUsulan)
+  const baselineNum = parseOptionalNumber(form.value.baseline)
   if (
     (form.value.status === 'proposed' || form.value.status === 'approved') &&
     targetUsulanNum == null
   ) {
     toast.error('Validasi', 'Isi kolom Usulan PK (angka) sebelum status Diusulkan/Disetujui.')
+    return
+  }
+  if (
+    (form.value.status === 'proposed' || form.value.status === 'approved') &&
+    baselineFormFilled(form.value.baseline) &&
+    !form.value.baselineLinkReferensi.trim()
+  ) {
+    toast.error('Validasi', 'Isi link kertas kerja baseline.')
+    return
+  }
+  if (adminBaselineFilled.value) {
+    const blUrl = form.value.baselineLinkReferensi.trim()
+    if (blUrl && !/^https:\/\/.+/i.test(blUrl)) {
+      toast.error('Validasi', 'Link baseline harus diawali https://')
+      return
+    }
+    const alasan = form.value.baselineAlasan.trim()
+    if (alasan.length < 10) {
+      toast.error(
+        'Validasi',
+        'Isi «Alasan perubahan baseline» (di bawah link baseline), minimal 10 karakter.',
+      )
+      return
+    }
+  }
+  if (form.value.status === 'proposed' && !form.value.linkReferensi.trim()) {
+    toast.error('Validasi', 'Isi link usulan PK sebelum mengajukan ke verifikator.')
     return
   }
   if (form.value.status === 'approved' && !hasUsulan.value) {
@@ -479,8 +606,13 @@ async function save() {
   const draftForm = { ...form.value }
   try {
     const y = Number(props.tahun)
+    const baselineNum = parseOptionalNumber(form.value.baseline)
     const payload = {
-      baselineNilai: parseOptionalNumber(form.value.baseline),
+      baselineNilai: baselineNum,
+      baselineTahun: baselineNum != null ? y - 1 : null,
+      baselineReferensiUrl: form.value.baselineLinkReferensi.trim(),
+      baselineLinkReferensi: form.value.baselineLinkReferensi.trim(),
+      baselineAlasan: form.value.baselineAlasan.trim(),
       targetUsulan: parseOptionalNumber(form.value.targetUsulan),
       targetDisetujui: parseOptionalNumber(form.value.targetDisetujui),
       linkReferensi: form.value.linkReferensi.trim(),
@@ -657,6 +789,14 @@ async function remove() {
   color: #64748b;
   line-height: 1.4;
 }
+.sa-link {
+  color: #1d4ed8;
+  font-weight: 700;
+  text-decoration: none;
+}
+.sa-link:hover {
+  text-decoration: underline;
+}
 .sa-hint--add {
   color: #1e40af;
   background: #eff6ff;
@@ -678,6 +818,28 @@ async function remove() {
 .sa-readonly {
   margin-bottom: 0.35rem;
 }
+.sa-readonly--baseline {
+  margin-bottom: 0.65rem;
+  padding: 0.5rem 0.55rem;
+  border-radius: 0.4rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+.sa-bl-tag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  font-size: 0.5625rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+.sa-bl-tag--manual {
+  color: #7c3aed;
+}
+.sa-bl-tag--pm {
+  color: #0d9488;
+}
 .sa-read-val {
   margin: 0;
   font-weight: 700;
@@ -698,6 +860,14 @@ async function remove() {
   font-size: 0.8125rem;
   border: 1px solid #e2e8f0;
   border-radius: 0.5rem;
+}
+.field-textarea {
+  resize: vertical;
+  min-height: 4.5rem;
+  line-height: 1.4;
+}
+.req {
+  color: #b91c1c;
 }
 .sa-actions {
   display: flex;
