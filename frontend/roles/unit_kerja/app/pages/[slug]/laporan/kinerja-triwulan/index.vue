@@ -86,16 +86,14 @@ import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { IconPlus, IconEye, IconTrash, IconFileOff } from '@tabler/icons-vue'
 import { useAuthUser } from '~/composables/useAuthUser'
+import { isOrgWideKinerjaRole } from '@/utils/kinerjaOrgAudience'
 
 const route = useRoute()
 const { authUser, role } = useAuthUser()
 const laporanList = ref<any[]>([])
 const loading = ref(true)
 
-const isElevatedAudience = computed(() => {
-  const r = String(role.value ?? '').toLowerCase()
-  return r === 'verifikator' || r === 'super_admin'
-})
+const isElevatedAudience = computed(() => isOrgWideKinerjaRole(role.value))
 
 async function fetchLaporan() {
   if (!isElevatedAudience.value && !authUser.value?.unit_kerja) return
