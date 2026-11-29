@@ -335,7 +335,7 @@ const { authUser } = useAuthUser()
 const useUnitCardPlanning = computed(() => {
   const slug = resolveRoleSlug(authUser.value)
   if (slug === 'super_admin' || slug === 'admin') return false
-  return slug === 'unit_kerja' || slug === 'pimpinan'
+  return slug === 'unit_kerja'
 })
 
 definePageMeta({ layout: 'dashboard' })
