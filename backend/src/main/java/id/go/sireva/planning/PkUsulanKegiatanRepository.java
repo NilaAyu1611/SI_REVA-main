@@ -18,6 +18,12 @@ public class PkUsulanKegiatanRepository {
                    u.unit_kerja_id AS unit_kerja_id,
                    u.tahun,
                    u.baseline_nilai,
+                   u.baseline_tahun,
+                   u.baseline_sumber,
+                   u.baseline_referensi_url,
+                   u.baseline_diisi_oleh,
+                   u.baseline_diisi_pada::text AS baseline_diisi_pada,
+                   u.baseline_link_referensi,
                    u.target_usulan,
                    u.target_disetujui,
                    u.link_referensi,
@@ -88,7 +94,7 @@ public class PkUsulanKegiatanRepository {
             long skId,
             long unitKerjaId,
             int tahun,
-            java.math.BigDecimal baselineNilai,
+            PlanningBaselineMeta baseline,
             java.math.BigDecimal targetUsulan,
             java.math.BigDecimal targetDisetujui,
             String linkReferensi,
@@ -100,16 +106,28 @@ public class PkUsulanKegiatanRepository {
                     """
                             UPDATE sireva.pk_usulan_indikator_kegiatan
                             SET baseline_nilai = ?,
+                                baseline_tahun = ?,
+                                baseline_sumber = ?,
+                                baseline_referensi_url = ?,
+                                baseline_diisi_oleh = ?,
+                                baseline_diisi_pada = CASE WHEN ?::bigint IS NOT NULL THEN NOW() ELSE baseline_diisi_pada END,
                                 target_usulan = ?,
                                 target_disetujui = COALESCE(?, target_disetujui),
+                                baseline_link_referensi = ?,
                                 link_referensi = ?,
                                 status = ?,
                                 updated_at = CURRENT_TIMESTAMP
                             WHERE id = ?
                             """,
-                    baselineNilai,
+                    baseline.nilai(),
+                    baseline.tahun(),
+                    baseline.sumber(),
+                    baseline.referensiUrl(),
+                    baseline.diisiOleh(),
+                    baseline.diisiOleh(),
                     targetUsulan,
                     targetDisetujui,
+                    baseline.legacyLinkReferensi(),
                     linkReferensi == null ? "" : linkReferensi,
                     status,
                     id);
@@ -119,16 +137,25 @@ public class PkUsulanKegiatanRepository {
                 """
                         INSERT INTO sireva.pk_usulan_indikator_kegiatan
                             (indikator_kinerja_id, sk_id, unit_kerja_id, tahun,
-                             baseline_nilai, target_usulan, target_disetujui, link_referensi, status, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                             baseline_nilai, baseline_tahun, baseline_sumber, baseline_referensi_url,
+                             baseline_diisi_oleh, baseline_diisi_pada,
+                             target_usulan, target_disetujui, baseline_link_referensi, link_referensi, status, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ?::bigint IS NOT NULL THEN NOW() ELSE NULL END,
+                                ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                         """,
                 indikatorKinerjaId,
                 skId,
                 unitKerjaId,
                 tahun,
-                baselineNilai,
+                baseline.nilai(),
+                baseline.tahun(),
+                baseline.sumber(),
+                baseline.referensiUrl(),
+                baseline.diisiOleh(),
+                baseline.diisiOleh(),
                 targetUsulan,
                 targetDisetujui,
+                baseline.legacyLinkReferensi(),
                 linkReferensi == null ? "" : linkReferensi,
                 status);
         return findOne(indikatorKinerjaId, unitKerjaId, tahun).orElseThrow();
@@ -140,7 +167,7 @@ public class PkUsulanKegiatanRepository {
             int tahun,
             String namaIkuUsulan,
             String satuanUsulan,
-            java.math.BigDecimal baselineNilai,
+            PlanningBaselineMeta baseline,
             java.math.BigDecimal targetUsulan,
             String linkReferensi,
             String status) {
@@ -166,7 +193,13 @@ public class PkUsulanKegiatanRepository {
                             SET nama_iku_usulan = ?,
                                 satuan_usulan = ?,
                                 baseline_nilai = ?,
+                                baseline_tahun = ?,
+                                baseline_sumber = ?,
+                                baseline_referensi_url = ?,
+                                baseline_diisi_oleh = ?,
+                                baseline_diisi_pada = CASE WHEN ?::bigint IS NOT NULL THEN NOW() ELSE baseline_diisi_pada END,
                                 target_usulan = ?,
+                                baseline_link_referensi = ?,
                                 link_referensi = COALESCE(?, link_referensi),
                                 status = ?,
                                 updated_at = CURRENT_TIMESTAMP
@@ -174,8 +207,14 @@ public class PkUsulanKegiatanRepository {
                             """,
                     nama,
                     satuanUsulan,
-                    baselineNilai,
+                    baseline.nilai(),
+                    baseline.tahun(),
+                    baseline.sumber(),
+                    baseline.referensiUrl(),
+                    baseline.diisiOleh(),
+                    baseline.diisiOleh(),
                     targetUsulan,
+                    baseline.legacyLinkReferensi(),
                     linkReferensi == null ? "" : linkReferensi,
                     status,
                     id);
@@ -186,16 +225,26 @@ public class PkUsulanKegiatanRepository {
                         INSERT INTO sireva.pk_usulan_indikator_kegiatan
                             (indikator_kinerja_id, sk_id, unit_kerja_id, tahun,
                              nama_iku_usulan, satuan_usulan,
-                             baseline_nilai, target_usulan, link_referensi, status, updated_at)
-                        VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                             baseline_nilai, baseline_tahun, baseline_sumber, baseline_referensi_url,
+                             baseline_diisi_oleh, baseline_diisi_pada,
+                             target_usulan, baseline_link_referensi, link_referensi, status, updated_at)
+                        VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                                CASE WHEN ?::bigint IS NOT NULL THEN NOW() ELSE NULL END,
+                                ?, ?, ?, ?, CURRENT_TIMESTAMP)
                         """,
                 skId,
                 unitKerjaId,
                 tahun,
                 nama,
                 satuanUsulan,
-                baselineNilai,
+                baseline.nilai(),
+                baseline.tahun(),
+                baseline.sumber(),
+                baseline.referensiUrl(),
+                baseline.diisiOleh(),
+                baseline.diisiOleh(),
                 targetUsulan,
+                baseline.legacyLinkReferensi(),
                 linkReferensi == null ? "" : linkReferensi,
                 status);
         List<Map<String, Object>> rows = jdbcTemplate.query(
