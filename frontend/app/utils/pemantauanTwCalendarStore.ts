@@ -3,12 +3,13 @@ import { dispatchIntegrationChange } from '@/utils/kinerjaIntegrationStore'
 import {
   defaultPemantauanTwCalendarYear,
   formatTwCalendarPeriodLabel,
+  migrateLegacyTwWindow,
   normalizeTwCalendarYear,
   PEMANTAUAN_TW_ORDER,
   type PemantauanTwCalendarYear,
 } from '@/utils/pemantauanTwCalendar'
 
-const LS_KEY = 'sireva_pemantauan_tw_kalender_v2'
+const LS_KEY = 'sireva_pemantauan_tw_kalender_v3'
 
 const memoryCache = new Map<number, PemantauanTwCalendarYear>()
 const inflight = new Map<number, Promise<PemantauanTwCalendarYear>>()
@@ -29,25 +30,17 @@ function writeLocalAll(data: Record<string, PemantauanTwCalendarYear>) {
   localStorage.setItem(LS_KEY, JSON.stringify(data))
 }
 
-function parseWindowsFromApi(raw: unknown): PemantauanTwCalendarYear | null {
+function parseWindowsFromApi(raw: unknown, tahun: number): PemantauanTwCalendarYear | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
   const windows = o.windows ?? o
   if (!windows || typeof windows !== 'object') return null
-  const base = defaultPemantauanTwCalendarYear()
+  const base = defaultPemantauanTwCalendarYear(tahun)
   const out = { ...base }
   for (const tw of PEMANTAUAN_TW_ORDER) {
     const w = (windows as Record<string, unknown>)[tw]
     if (!w || typeof w !== 'object') continue
-    const row = w as Record<string, unknown>
-    out[tw] = {
-      capaianBulanMulai: Number(row.capaianBulanMulai ?? row.capaian_bulan_mulai ?? base[tw].capaianBulanMulai),
-      capaianBulanAkhir: Number(row.capaianBulanAkhir ?? row.capaian_bulan_akhir ?? base[tw].capaianBulanAkhir),
-      pengisianBulanMulai: Number(row.pengisianBulanMulai ?? row.pengisian_bulan_mulai ?? base[tw].pengisianBulanMulai),
-      pengisianHariMulai: Number(row.pengisianHariMulai ?? row.pengisian_hari_mulai ?? base[tw].pengisianHariMulai),
-      pengisianBulanAkhir: Number(row.pengisianBulanAkhir ?? row.pengisian_bulan_akhir ?? base[tw].pengisianBulanAkhir),
-      pengisianHariAkhir: Number(row.pengisianHariAkhir ?? row.pengisian_hari_akhir ?? base[tw].pengisianHariAkhir),
-    }
+    out[tw] = migrateLegacyTwWindow(w as Record<string, unknown>, tahun, base[tw])
   }
   return out
 }
@@ -61,7 +54,7 @@ export function getPemantauanTwCalendarCached(tahun: number): PemantauanTwCalend
     memoryCache.set(tahun, norm)
     return norm
   }
-  const def = defaultPemantauanTwCalendarYear()
+  const def = defaultPemantauanTwCalendarYear(tahun)
   memoryCache.set(tahun, def)
   return def
 }
@@ -74,7 +67,7 @@ export async function loadPemantauanTwCalendar(tahun: number): Promise<Pemantaua
   const promise = (async () => {
     try {
       const raw = await $fetch<unknown>(`/api/pemantauan-tw-kalender?tahun=${tahun}`)
-      const parsed = parseWindowsFromApi(raw)
+      const parsed = parseWindowsFromApi(raw, tahun)
       if (parsed) {
         const norm = normalizeTwCalendarYear(parsed, tahun)
         memoryCache.set(tahun, norm)
@@ -120,7 +113,7 @@ export async function savePemantauanTwCalendar(
 }
 
 export function resetPemantauanTwCalendarLocal(tahun: number) {
-  const def = defaultPemantauanTwCalendarYear()
+  const def = defaultPemantauanTwCalendarYear(tahun)
   memoryCache.set(tahun, def)
   const all = readLocalAll()
   delete all[String(tahun)]
@@ -132,7 +125,7 @@ export function getTwPeriodLabelsForYear(tahun: number): Record<LaporanTriwulan,
   const cal = getPemantauanTwCalendarCached(tahun)
   const map = {} as Record<LaporanTriwulan, string>
   for (const tw of PEMANTAUAN_TW_ORDER) {
-    map[tw] = formatTwCalendarPeriodLabel(tw, cal[tw])
+    map[tw] = formatTwCalendarPeriodLabel(tw, cal[tw], tahun)
   }
   return map
 }
