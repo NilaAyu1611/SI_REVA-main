@@ -173,7 +173,12 @@
                         <p class="ind-title" :title="row.indikatorNama">{{ row.indikatorNama }}</p>
                       </td>
                       <td v-if="!hideUnitColumn" class="col-unit">{{ row.unitKerja }}</td>
-                      <td class="col-num num">{{ baselineTableCell(row) }}</td>
+                      <td class="col-num num">
+                        {{ baselineTableCell(row) }}
+                        <span v-if="baselineSumberLabel(row)" class="bl-src" :class="baselineSumberClass(row)">
+                          {{ baselineSumberLabel(row) }}
+                        </span>
+                      </td>
                       <td class="col-num num">{{ metricRenstra(row).displayValue }}</td>
                       <td class="col-num num">{{ metricPk(row).displayValue }}</td>
                       <td class="col-status">
@@ -299,7 +304,7 @@
               <button
                 type="button"
                 class="vk-btn-approve flex-1 min-w-[7rem]"
-                :disabled="acting"
+                :disabled="acting || !canMutateRenstraData"
                 @click="saveAdminPk"
               >
                 {{ adminSavePkLabel }}
@@ -308,7 +313,7 @@
                 v-if="canAdminDeletePk"
                 type="button"
                 class="vk-btn-reject flex-1 min-w-[7rem]"
-                :disabled="acting"
+                :disabled="acting || !canMutateRenstraData"
                 @click="deleteAdminPk"
               >
                 Hapus usulan
@@ -317,7 +322,7 @@
                 v-if="selectedRow.status === 'proposed'"
                 type="button"
                 class="vk-btn-approve flex-1 min-w-[7rem]"
-                :disabled="acting"
+                :disabled="acting || !canMutateRenstraData"
                 @click="approve"
               >
                 Setuju
@@ -326,17 +331,17 @@
                 v-if="selectedRow.status === 'proposed'"
                 type="button"
                 class="vk-btn-reject flex-1 min-w-[7rem]"
-                :disabled="acting"
+                :disabled="acting || !canMutateRenstraData"
                 @click="reject"
               >
                 Tolak
               </button>
             </template>
             <template v-else>
-              <button type="button" class="vk-btn-approve flex-1" :disabled="acting" @click="approve">
+              <button type="button" class="vk-btn-approve flex-1" :disabled="acting || !canMutateRenstraData" @click="approve">
                 Setuju
               </button>
-              <button type="button" class="vk-btn-reject flex-1" :disabled="acting" @click="reject">
+              <button type="button" class="vk-btn-reject flex-1" :disabled="acting || !canMutateRenstraData" @click="reject">
                 Tolak
               </button>
             </template>
@@ -374,7 +379,8 @@ import {
   isVerifikatorPkQueueItem,
   isVerifikatorPkWorkflowItem,
 } from '@/utils/groupVerifikatorPkBySasaran'
-import { getRenstraDefaultYear, RENSTRA_YEARS } from '@/utils/masterSasaranDisplay'
+import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
+import { useRenstraPeriodScope } from '@/composables/useRenstraPeriodScope'
 import { usePerencanaanSsPkTargets, PERENCANAAN_SS_PK_APPROVE_API } from '~/composables/usePerencanaanSsPkTargets'
 import { useVerifikatorLevelInputAccess } from '~/composables/useVerifikatorLevelInputAccess'
 import { unitInputAccessKey } from '@/utils/verifikatorInputAccessKeys'
@@ -388,6 +394,8 @@ import {
   type VerifikatorPkQueueRow,
 } from '@/utils/verifikatorPkQueue'
 import { fetchPemantauanCapaianStrategis } from '@/utils/verifikatorBaselineAcuan'
+import { usePlanningBaselineManualOverridesAllUnits } from '@/composables/usePlanningBaselineManualOverrides'
+import { resolvePlanningBaselineNilai } from '@/utils/planningBaselineResolve'
 import { useToast } from '#imports'
 import {
   apiAdminSaveStrategisPk,
@@ -437,7 +445,12 @@ if (isSuperAdminAudience.value) {
 
 const expandedKeys = ref<Set<string>>(new Set())
 const tahun = ref(getRenstraDefaultYear())
-const yearOptions = [...RENSTRA_YEARS]
+const tahunRef = computed(() => tahun.value)
+const { manualByKey, refreshPlanningBaselineOverrides } = usePlanningBaselineManualOverridesAllUnits(
+  tahunRef,
+  'strategis',
+)
+const { yearOptions, canMutateRenstraData } = useRenstraPeriodScope()
 const selectedRow = ref<VerifikatorPkQueueRow | null>(null)
 const catatan = ref('')
 const workingPaperUrl = ref('')
@@ -460,7 +473,6 @@ const { data: flatRaw, pending: loading, refresh } = useFetch('/api/sasaran-stra
   default: () => [],
 })
 
-const tahunRef = computed(() => tahun.value)
 const { pkByIndikatorId, refreshPk, approvePkUsulan, rejectPkUsulan } = usePerencanaanSsPkTargets(tahunRef)
 
 const queueRows = computed(() => {
@@ -471,6 +483,7 @@ const queueRows = computed(() => {
     tahun.value,
     undefined,
     capaianByIndikatorId.value,
+    manualByKey.value,
   )
 })
 
@@ -480,12 +493,35 @@ async function refreshSsBaselineAcuan() {
   capaianByIndikatorId.value = Number.isFinite(acuan)
     ? await fetchPemantauanCapaianStrategis(acuan)
     : new Map()
+  await refreshPlanningBaselineOverrides()
   baselineAcuanRev.value++
 }
 
 function baselineTableCell(row: VerifikatorPkQueueRow): string {
   const m = metricBaseline(row)
   return m.empty ? '0' : m.displayValue
+}
+
+function baselineResolved(row: VerifikatorPkQueueRow) {
+  return resolvePlanningBaselineNilai(
+    row.indikatorStrategisId,
+    row.unitKerjaId,
+    manualByKey.value,
+    capaianByIndikatorId.value,
+    undefined,
+    row.pk?.baselineNilai ?? row.baseline ?? null,
+  )
+}
+
+function baselineSumberLabel(row: VerifikatorPkQueueRow): string | null {
+  const s = baselineResolved(row).sumber
+  if (s === 'usulan_pk') return 'Usulan'
+  if (s === 'capaian_tahun_sebelumnya') return 'Pemantauan'
+  return null
+}
+
+function baselineSumberClass(row: VerifikatorPkQueueRow): string {
+  return baselineResolved(row).sumber === 'usulan_pk' ? 'bl-src--manual' : 'bl-src--pm'
 }
 
 const inputClosedCount = computed(() => {
@@ -1391,5 +1427,19 @@ async function reject() {
 }
 .vk-btn-add-usulan:hover {
   background: #1e4f82;
+}
+.bl-src {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.bl-src--manual {
+  color: #7c3aed;
+}
+.bl-src--pm {
+  color: #0d9488;
 }
 </style>
