@@ -31,13 +31,19 @@
         class="h-20 shrink-0 border-b-2 border-white/30 shadow-lg print:hidden"
         style="z-index: 40; background-color: #1F4F85;"
       />
+      <RenstraArchiveBanner class="shrink-0 print:hidden" />
       <!-- Topbar di bawah Header -->
       <Topbar class="shrink-0 print:hidden" />
       
       <!-- Main content scrollable -->
-      <main class="flex-1 overflow-y-auto p-4 sm:p-8 pb-20 bg-white custom-content-scroll print:overflow-visible print:p-0 print:pb-0">
+      <main
+        class="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-8 pb-20 bg-white custom-content-scroll print:overflow-visible print:p-0 print:pb-0"
+      >
         <Breadcrumb class="mb-6 print:hidden" />
-        <div class="max-w-7xl mx-auto print:max-w-full">
+        <div
+          class="print:max-w-full"
+          :class="contentFluid ? 'w-full max-w-none min-w-0' : 'w-full max-w-7xl mx-auto'"
+        >
           <slot />
         </div>
       </main>
@@ -65,11 +71,35 @@
 <script setup lang="ts">
 // Layout dashboard: Sidebar kiri + Header atas konten
 // tanpa Navbar/Footer
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { useRoute } from 'vue-router';
+import { useAuthUser } from '~/composables/useAuthUser';
 import Sidebar from '~/components/Sidebar.vue';
 import Header from '~/components/Header.vue';
 import Topbar from '~/components/Topbar.vue';
 import Breadcrumb from '~/components/Breadcrumb.vue';
+import { navigateToPublicLogin } from '@/utils/authPublicLogin';
+import { useToast } from '#imports';
+
+const route = useRoute()
+const { authUser } = useAuthUser()
+const toast = useToast()
+
+watch(
+  () => authUser.value?.id,
+  (id) => {
+    if (!id && import.meta.client) {
+      void navigateToPublicLogin()
+    }
+  },
+)
+
+const contentFluid = computed(() => {
+  if (route.meta.layout === 'dashboard-fluid') return true
+  if (route.meta.contentFluid === true) return true
+  const p = route.path.replace(/\/+$/, '').toLowerCase()
+  return p.includes('verifikasi-laporan') || p.includes('pemantauan-kinerja')
+})
 
 const sidebarOpen = ref(true)
 const isMobile = ref(false)
@@ -90,6 +120,15 @@ const toggleSidebar = () => {
 onMounted(() => {
   checkScreenSize()
   window.addEventListener('resize', checkScreenSize)
+  if (!import.meta.client) return
+  try {
+    if (sessionStorage.getItem('sireva_login_flash') === '1') {
+      sessionStorage.removeItem('sireva_login_flash')
+      toast.success('Login berhasil!')
+    }
+  } catch {
+    /* ignore */
+  }
 })
 
 onUnmounted(() => {
