@@ -16,16 +16,25 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import id.go.sireva.kinerjalevellaporan.KinerjaLevelLaporanService;
+import id.go.sireva.periode.ActiveRenstraPolicy;
+
 @ExtendWith(MockitoExtension.class)
 class LaporanKinerjaTriwulanServiceTest {
     @Mock
     private LaporanKinerjaTriwulanRepository repository;
 
+    @Mock
+    private KinerjaLevelLaporanService levelLaporanService;
+
+    @Mock
+    private ActiveRenstraPolicy activeRenstraPolicy;
+
     private LaporanKinerjaTriwulanService service;
 
     @BeforeEach
     void setUp() {
-        service = new LaporanKinerjaTriwulanService(repository);
+        service = new LaporanKinerjaTriwulanService(repository, levelLaporanService, activeRenstraPolicy);
     }
 
     @Test
