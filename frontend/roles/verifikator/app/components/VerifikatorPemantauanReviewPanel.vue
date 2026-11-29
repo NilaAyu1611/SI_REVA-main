@@ -62,7 +62,11 @@
       </header>
 
       <div v-if="!laporan" class="vr-body vr-empty">
-        Unit belum mengisi atau mengajukan laporan triwulan ini.
+        <template v-if="readOnly">
+          Belum ada laporan di server untuk triwulan ini. Buka halaman verifikator (tahun &amp; TW sama),
+          tunggu notifikasi sinkron, lalu Ctrl+F5 di super admin.
+        </template>
+        <template v-else> Unit belum mengisi atau mengajukan laporan triwulan ini. </template>
       </div>
       <div
         v-else
@@ -97,12 +101,21 @@
                 ><b>{{ row.targetDisplay }}</b>
               </div>
               <div class="vr-box">
-                <span class="vr-mu">Capaian vs PK</span
-                ><b>{{ row.capaianPct }}%</b>
-              </div>
-              <div class="vr-box">
                 <span class="vr-mu">Target Renstra</span
                 ><b>{{ row.targetRenstraDisplay ?? "—" }}</b>
+              </div>
+              <div class="vr-box vr-box--capaian">
+                <span class="vr-mu">Capaian</span>
+                <div class="vr-pct-stack">
+                  <p class="vr-pct-line">
+                    <b>{{ row.capaianPct }}%</b>
+                    <span class="vr-pct-tag">terhadap PK</span>
+                  </p>
+                  <p class="vr-pct-line vr-pct-line--sub">
+                    <b>{{ row.capaianPctRenstra != null ? `${row.capaianPctRenstra}%` : "—" }}</b>
+                    <span class="vr-pct-tag">terhadap Renstra</span>
+                  </p>
+                </div>
               </div>
             </div>
           </section>
@@ -305,8 +318,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import Alert from "@/components/UI/alert.vue";
+import { computed, ref, watch } from "vue";
+import { fetchLevelLaporanRowForReview } from "@/utils/levelLaporanApi";
+import Alert from "@/components/UI/UiAlert.vue";
 import VerifikatorPemantauanEditModal from "./VerifikatorPemantauanEditModal.vue";
 import type {
   KinerjaIntegrationLevel,
@@ -314,6 +328,7 @@ import type {
 } from "@/utils/kinerjaIntegrationStore";
 import {
   getLevelLaporan,
+  pickRichestLevelLaporan,
   listLevelLaporan,
 } from "@/utils/kinerjaIntegrationStore";
 import {
@@ -363,15 +378,40 @@ const level = computed(
 const tw4Labels = PEMANTAUAN_ANALISIS_TW4_LABELS;
 const usulanLabel = PEMANTAUAN_USULAN_TARGET_LABEL;
 const showEditModal = ref(false);
+const serverDetailRev = ref(0);
+
+watch(
+  () => [props.row.rowKey, props.tahun, props.readOnly] as const,
+  async () => {
+    if (!props.readOnly) return;
+    const y = Number(props.tahun);
+    if (!Number.isFinite(y)) return;
+    await fetchLevelLaporanRowForReview({
+      level: level.value,
+      recordId: props.row.recordId,
+      tahun: y,
+      triwulan: props.row.triwulan,
+    });
+    serverDetailRev.value++;
+  },
+  { immediate: true },
+);
+
+function unitKerjaIdFromRecordId(recordId: number | string): number | null {
+  const m = String(recordId).match(/^(\d+)@(\d+)$/);
+  if (!m) return null;
+  const uk = Number(m[2]);
+  return Number.isFinite(uk) && uk > 0 ? uk : null;
+}
 
 const laporan = computed(() => {
+  void serverDetailRev.value;
   const y = Number(props.tahun);
   if (!Number.isFinite(y)) return null;
-  return getLevelLaporan(
-    level.value,
-    props.row.recordId,
-    y,
-    props.row.triwulan,
+  const uk = unitKerjaIdFromRecordId(props.row.recordId);
+  return (
+    pickRichestLevelLaporan(level.value, props.row.recordId, y, props.row.triwulan, uk) ??
+    getLevelLaporan(level.value, props.row.recordId, y, props.row.triwulan)
   );
 });
 
@@ -524,6 +564,25 @@ function formatTime(iso: string) {
 .vr-box b {
   font-size: 18px;
   display: block;
+}
+.vr-box--capaian .vr-pct-stack {
+  margin-top: 0.15rem;
+}
+.vr-pct-line {
+  margin: 0;
+  line-height: 1.35;
+}
+.vr-pct-line--sub b {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #334155;
+}
+.vr-pct-tag {
+  display: block;
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: #64748b;
+  margin-top: 0.1rem;
 }
 .vr-card {
   border: 1px solid #e3e7ee;
