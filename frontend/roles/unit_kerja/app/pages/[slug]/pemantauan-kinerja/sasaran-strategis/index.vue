@@ -1,5 +1,5 @@
 <template>
-  <SuperAdminPemantauanManage v-if="isSuperAdmin" level="strategis" />
+  <SuperAdminPemantauanManage v-if="isOrgPemantauanManage" level="strategis" />
   <div v-else-if="useUnitCardPemantauan" class="space-y-4 pb-10 px-1">
     <UnitPemantauanLevelWorkbench level="strategis" />
   </div>
@@ -20,9 +20,6 @@ import { useAuthUser } from '~/composables/useAuthUser'
 
 const { role } = useAuthUser()
 const normalizedRole = computed(() => String(role.value || '').toLowerCase().replace(/\s+/g, '_'))
-const isSuperAdmin = computed(() => normalizedRole.value === 'super_admin')
-const useUnitCardPemantauan = computed(() => {
-  const r = normalizedRole.value
-  return r === 'unit_kerja' || r === 'pimpinan'
-})
+const isOrgPemantauanManage = computed(() => normalizedRole.value === 'super_admin')
+const useUnitCardPemantauan = computed(() => normalizedRole.value === 'unit_kerja')
 </script>
