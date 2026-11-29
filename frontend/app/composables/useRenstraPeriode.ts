@@ -1,4 +1,4 @@
-import { computed, readonly, ref, watch } from 'vue'
+import { computed, readonly, ref } from 'vue'
 import {
   defaultYearForPeriode,
   FALLBACK_PERIODE,
@@ -15,7 +15,7 @@ const activePeriodeId = ref<number | null>(null)
 const loaded = ref(false)
 const loadError = ref<string | null>(null)
 
-function readStoredPeriodeId(): number | null {
+function readStoredArchivePeriodeId(): number | null {
   if (!import.meta.client) return null
   try {
     const n = Number(localStorage.getItem(LS_ACTIVE_PERIODE_ID) ?? '')
@@ -25,30 +25,79 @@ function readStoredPeriodeId(): number | null {
   }
 }
 
-function persistPeriodeId(id: number) {
+function persistArchivePeriodeId(id: number | null) {
   if (!import.meta.client) return
   try {
-    localStorage.setItem(LS_ACTIVE_PERIODE_ID, String(id))
+    if (id == null) localStorage.removeItem(LS_ACTIVE_PERIODE_ID)
+    else localStorage.setItem(LS_ACTIVE_PERIODE_ID, String(id))
   } catch {
     /* ignore */
   }
 }
 
-function pickDefaultPeriodeId(list: RenstraPeriodeRow[]): number {
+function operationalPeriodeIdFrom(list: RenstraPeriodeRow[]): number | null {
   const active = list.find((p) => p.isActive)
   if (active) return active.id
-  const stored = readStoredPeriodeId()
-  if (stored != null && list.some((p) => p.id === stored)) return stored
   if (list.length) return list[list.length - 1].id
   return FALLBACK_PERIODE.id
 }
 
+function syncViewPeriodeAfterLoad(list: RenstraPeriodeRow[]) {
+  const operational = operationalPeriodeIdFrom(list)
+  const archiveStored = readStoredArchivePeriodeId()
+  const archiveValid =
+    archiveStored != null &&
+    archiveStored !== operational &&
+    list.some((p) => p.id === archiveStored)
+
+  const current = activePeriodeId.value
+  if (current == null || !list.some((p) => p.id === current)) {
+    activePeriodeId.value = archiveValid ? archiveStored! : operational
+    return
+  }
+
+  const viewing = list.find((p) => p.id === current)
+  if (!viewing) {
+    activePeriodeId.value = operational
+    persistArchivePeriodeId(null)
+    return
+  }
+
+  // Ikuti periode operasional baru bila admin mengganti Renstra aktif.
+  if (viewing.isActive) return
+  if (!archiveValid && current !== operational) {
+    activePeriodeId.value = operational
+    persistArchivePeriodeId(null)
+  }
+}
+
 export function useRenstraPeriode() {
+  const operationalPeriodeId = computed((): number | null => {
+    const list = allPeriodes.value
+    if (!list.length) return null
+    return operationalPeriodeIdFrom(list)
+  })
+
+  const operationalPeriode = computed((): RenstraPeriodeRow | null => {
+    const id = operationalPeriodeId.value
+    if (id == null) return null
+    return allPeriodes.value.find((p) => p.id === id) ?? null
+  })
+
   const activePeriode = computed((): RenstraPeriodeRow => {
     const id = activePeriodeId.value
     const hit = allPeriodes.value.find((p) => p.id === id)
     return hit ?? allPeriodes.value[0] ?? FALLBACK_PERIODE
   })
+
+  const isArchiveView = computed(() => {
+    const op = operationalPeriodeId.value
+    const view = activePeriodeId.value
+    if (op == null || view == null) return false
+    return view !== op
+  })
+
+  const canMutateRenstraData = computed(() => !isArchiveView.value)
 
   const renstraYears = computed(() => yearStringsInPeriode(activePeriode.value))
   const renstraYearsNumeric = computed(() => yearsInPeriode(activePeriode.value))
@@ -69,29 +118,34 @@ export function useRenstraPeriode() {
       loadError.value = 'Daftar periode belum dapat dimuat — memakai Renstra 2025–2029.'
     } finally {
       loaded.value = true
-      if (activePeriodeId.value == null) {
-        activePeriodeId.value = pickDefaultPeriodeId(allPeriodes.value)
-      }
+      syncViewPeriodeAfterLoad(allPeriodes.value)
     }
   }
 
   function setActivePeriodeId(id: number) {
     if (!allPeriodes.value.some((p) => p.id === id)) return
     activePeriodeId.value = id
-    persistPeriodeId(id)
+    const op = operationalPeriodeId.value
+    if (op != null && id === op) persistArchivePeriodeId(null)
+    else persistArchivePeriodeId(id)
     if (import.meta.client) {
       window.dispatchEvent(new CustomEvent('sireva:periode-changed', { detail: { id } }))
     }
   }
 
-  watch(activePeriodeId, (id) => {
-    if (id != null) persistPeriodeId(id)
-  })
+  function returnToOperationalPeriode() {
+    const op = operationalPeriodeId.value
+    if (op != null) setActivePeriodeId(op)
+  }
 
   return {
     allPeriodes: readonly(allPeriodes),
     activePeriodeId: readonly(activePeriodeId),
+    operationalPeriodeId,
+    operationalPeriode,
     activePeriode,
+    isArchiveView,
+    canMutateRenstraData,
     renstraYears,
     renstraYearsNumeric,
     periodLabel,
@@ -100,6 +154,7 @@ export function useRenstraPeriode() {
     loadError: readonly(loadError),
     refreshPeriodes,
     setActivePeriodeId,
+    returnToOperationalPeriode,
   }
 }
 
