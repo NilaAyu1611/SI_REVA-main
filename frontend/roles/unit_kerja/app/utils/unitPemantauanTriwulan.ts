@@ -70,9 +70,19 @@ export function activeTriwulanForDate(date: Date, tahunRenstra: number): Laporan
   if (tahunRenstra > calYear) return null
   if (tahunRenstra < calYear) return 'IV'
   const calendar = getPemantauanTwCalendarCached(tahunRenstra)
-  const fromCfg = activeTriwulanFromCalendar(date, tahunRenstra, calendar)
-  if (fromCfg) return fromCfg
+  return activeTriwulanFromCalendar(date, tahunRenstra, calendar)
+}
+
+/** Triwulan capaian kalender (periode laporan), tidak tergantung jendela pengisian. */
+export function capaianTriwulanForDate(date: Date): LaporanTriwulan {
   return activeTriwulanForMonth(date.getMonth() + 1)
+}
+
+/** TW yang ditonjolkan di dashboard: jendela pengisian aktif, atau TW capaian berjalan. */
+export function dashboardFocusTriwulan(date: Date, tahun: number): LaporanTriwulan {
+  const inWindow = activeTriwulanForDate(date, tahun)
+  if (inWindow) return inWindow
+  return capaianTriwulanForDate(date)
 }
 
 export function twCalendarPhase(
@@ -85,9 +95,12 @@ export function twCalendarPhase(
   if (tahun != null && Number.isFinite(tahun)) {
     const calendar = getPemantauanTwCalendarCached(tahun)
     const w = calendar[tw]
-    if (isDateInPengisianWindow(now, tahun, w)) return 'dibuka'
-    if (now > twPengisianAkhirDate(tahun, w)) return 'ditutup'
-    if (now < twPengisianMulaiDate(tahun, w)) return 'belum'
+    const mulai = twPengisianMulaiDate(w)
+    const akhir = twPengisianAkhirDate(w)
+    if (!mulai || !akhir) return 'belum'
+    if (isDateInPengisianWindow(now, w)) return 'dibuka'
+    if (now < mulai) return 'belum'
+    if (now > akhir) return 'ditutup'
     return 'ditutup'
   }
 
@@ -154,9 +167,9 @@ export function resolvePemantauanTwUnitAccess(options: {
   } else if (phase === 'dibuka') {
     hint = 'Triwulan berjalan — dapat mengisi.'
   } else if (revAllowed) {
-    hint = 'Jendela revisi — perbaiki lalu ajukan ulang.'
+    hint = 'Jendela revisi verifikator — perbaiki lalu ajukan ulang (tanpa batas hari tetap).'
   } else if (phase === 'ditutup') {
-    hint = 'Arsip triwulan — hanya lihat. Revisi bila verifikator membuka jendela.'
+    hint = 'Di luar jendela pengisian — hanya lihat. Revisi bila verifikator aktifkan tombol Revisi.'
   }
 
   return { phase, canOpen, canEdit, readOnly, hint }
