@@ -1,16 +1,16 @@
 import { nextTick } from 'vue'
 import type { AuthUser } from '~/composables/useAuthUser'
 import { getRoleHomePath, resolveRoleSlug, type RoleSlug } from '@/utils/roles'
-import { resolveUnitKinerjaScope } from '@/utils/unitKinerjaScope'
+import { publicLoginRoute } from '@/utils/authPublicLogin'
 
 export function resolvePostLoginPath(user: AuthUser | null | undefined): string {
-  if (!user?.id) return '/login'
+  if (!user?.id) return publicLoginRoute().path
   const slug = resolveRoleSlug(user)
   if (user.must_change_password) {
     return `/${slug}/ubah-password`
   }
   if (slug === 'unit_kerja' || slug === 'pimpinan') {
-    return `/${slug}${resolveUnitKinerjaScope(user).homePath}`
+    return `/${slug}${getRoleHomePath(slug as RoleSlug)}`
   }
   return `/${slug}${getRoleHomePath(slug as RoleSlug)}`
 }
@@ -27,8 +27,13 @@ export async function completeLoginSession(user: AuthUser | null | undefined) {
   const target = resolvePostLoginPath(user)
 
   if (import.meta.client) {
+    try {
+      sessionStorage.setItem('sireva_login_flash', '1')
+    } catch {
+      /* ignore */
+    }
     await nextTick()
-    window.location.assign(target)
+    window.location.replace(target)
     return
   }
 
