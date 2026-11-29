@@ -2,12 +2,17 @@ package id.go.sireva.notification;
 
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class NotificationService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(NotificationService.class);
 
     private final NotificationRepository repository;
 
@@ -38,7 +43,11 @@ public class NotificationService {
 
     public void notifyUser(long userId, String kind, String title, String body, String linkPath) {
         if (userId <= 0) return;
-        repository.insert(userId, kind, title, body, linkPath);
+        try {
+            repository.insert(userId, kind, title, body, linkPath);
+        } catch (DataAccessException exception) {
+            LOGGER.warn("Notifikasi tidak tersimpan untuk user {}: {}", userId, exception.getMessage());
+        }
     }
 
     public void notifyUsersInUnit(long unitKerjaId, String kind, String title, String body, String linkPath) {
@@ -50,7 +59,14 @@ public class NotificationService {
 
     public void notifyRole(String roleKode, String kind, String title, String body, String linkPath) {
         if (roleKode == null || roleKode.isBlank()) return;
-        for (Long uid : repository.userIdsForRoleKode(roleKode.trim())) {
+        List<Long> userIds;
+        try {
+            userIds = repository.userIdsForRoleKode(roleKode.trim());
+        } catch (DataAccessException exception) {
+            LOGGER.warn("Notifikasi peran {} tidak dikirim: {}", roleKode, exception.getMessage());
+            return;
+        }
+        for (Long uid : userIds) {
             notifyUser(uid, kind, title, body, linkPath);
         }
     }
