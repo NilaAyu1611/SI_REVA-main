@@ -99,7 +99,9 @@ const twShort: Record<LaporanTriwulan, string> = {
 const sections = computed(() => buildPemantauanKegiatanRekapSections(props.rows))
 
 function twBtnTitle(row: VerifikatorLaporanRow) {
-  return `${row.triwulanLabel}: capaian ${row.realisasiDisplay} · ${row.capaianPct}% PK · ${row.statusLabel}`
+  const rs =
+    row.capaianPctRenstra != null ? ` · ${row.capaianPctRenstra}% Renstra` : ''
+  return `${row.triwulanLabel}: capaian ${row.realisasiDisplay} · ${row.capaianPct}% PK${rs} · ${row.statusLabel}`
 }
 
 function statusShort(s: VerifikatorLaporanStatusBucket) {
