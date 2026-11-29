@@ -110,6 +110,11 @@ export function overlayKegiatanPkFromApi(
       const status = (api.status ?? 'draft') as PkUsulanStatus
       const st = statusFields(status, api.targetUsulan, api.targetDisetujui)
       const link = linkFields(String(api.linkReferensi ?? '').trim())
+      const baselineUrl = String(
+        api.baselineReferensiUrl ?? api.baselineLinkReferensi ?? '',
+      ).trim()
+      const baselineLink = linkFields(baselineUrl)
+      const baselineNum = api.baselineNilai != null ? Number(api.baselineNilai) : null
       const skId = Number(api.skId ?? row.sasaranRecordId ?? 0)
       const pkId = positivePkId(api.pkUsulanId ?? api.id)
       const custom = isKegiatanCustomUsulanFlow(
@@ -138,6 +143,14 @@ export function overlayKegiatanPkFromApi(
         ...row,
         ...st,
         ...link,
+        baselineNilai:
+          baselineNum != null && Number.isFinite(baselineNum) ? baselineNum : row.baselineNilai,
+        baselineLinkReferensi: baselineLink.linkReferensi,
+        hasBaselineLink: baselineLink.hasLink,
+        baselineDisplay:
+          baselineNum != null && Number.isFinite(baselineNum)
+            ? String(baselineNum)
+            : row.baselineDisplay,
         recordId,
         rowKey: kegiatanIntegrationRowKey(recordId),
         indikatorKode,
