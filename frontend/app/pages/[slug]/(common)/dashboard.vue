@@ -6,5 +6,5 @@
 
 <script setup lang="ts">
 definePageMeta({ layout: 'dashboard' })
-import UIDashboard from '@/components/UI/dashboard.vue'
+import UIDashboard from '@/components/UI/DashboardKinerjaPage.vue'
 </script>
