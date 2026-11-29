@@ -14,6 +14,7 @@ import id.go.sireva.common.JsonValues;
 import id.go.sireva.indikatorKinerja.IndikatorKinerja;
 import id.go.sireva.indikatorKinerja.IndikatorKinerjaService;
 import id.go.sireva.notification.NotificationService;
+import id.go.sireva.periode.ActiveRenstraPolicy;
 import id.go.sireva.perjanjiankinerja.PerjanjianKinerjaRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,18 +28,32 @@ public class PkUsulanKegiatanService {
     private final PerjanjianKinerjaRepository perjanjianKinerjaRepository;
     private final IndikatorKinerjaService indikatorKinerjaService;
     private final NotificationService notificationService;
+    private final PlanningBaselinePkService baselinePkService;
+    private final PlanningBaselineLogRepository baselineLogRepository;
+    private final ActiveRenstraPolicy activeRenstraPolicy;
 
     public PkUsulanKegiatanService(
             PkUsulanKegiatanRepository repository,
             PkUsulanKegiatanHistoryRepository historyRepository,
             PerjanjianKinerjaRepository perjanjianKinerjaRepository,
             IndikatorKinerjaService indikatorKinerjaService,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            PlanningBaselinePkService baselinePkService,
+            PlanningBaselineLogRepository baselineLogRepository,
+            ActiveRenstraPolicy activeRenstraPolicy) {
         this.repository = repository;
         this.historyRepository = historyRepository;
         this.perjanjianKinerjaRepository = perjanjianKinerjaRepository;
         this.indikatorKinerjaService = indikatorKinerjaService;
         this.notificationService = notificationService;
+        this.baselinePkService = baselinePkService;
+        this.baselineLogRepository = baselineLogRepository;
+        this.activeRenstraPolicy = activeRenstraPolicy;
+    }
+
+    private void assertWritableTahun(JsonNode body) {
+        int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
+        activeRenstraPolicy.assertYearWritable(tahun);
     }
 
     public List<Map<String, Object>> listHistory(long indikatorKinerjaId, long unitKerjaId, int tahun) {
@@ -59,6 +74,21 @@ public class PkUsulanKegiatanService {
                 mergeHistoryRow(merged, seen, r);
             }
         }
+        long pkForLogs = pkUsulanId != null && pkUsulanId > 0
+                ? pkUsulanId
+                : merged.stream()
+                        .map(m -> m.get("usulanId"))
+                        .filter(v -> v != null)
+                        .map(v -> ((Number) v).longValue())
+                        .findFirst()
+                        .orElse(0L);
+        if (pkForLogs <= 0 && indikatorKinerjaId > 0) {
+            resolveRow(indikatorKinerjaId, null, unitKerjaId, tahun)
+                    .map(r -> ((Number) r.get("id")).longValue())
+                    .ifPresent(id -> mergeBaselineAuditLogs(merged, seen, id));
+        } else if (pkForLogs > 0) {
+            mergeBaselineAuditLogs(merged, seen, pkForLogs);
+        }
         if (!merged.isEmpty()) {
             merged.sort(
                     Comparator.comparing((Map<String, Object> m) -> String.valueOf(m.get("createdAt")))
@@ -72,7 +102,7 @@ public class PkUsulanKegiatanService {
         Map<String, Object> row = current.get();
         String status = String.valueOf(row.getOrDefault("status", "draft"));
         String eventType = switch (status) {
-            case "proposed" -> "submitted";
+            case "proposed", "reverify" -> "submitted";
             case "approved" -> "approved";
             case "rejected" -> "rejected";
             default -> "draft_saved";
@@ -99,11 +129,138 @@ public class PkUsulanKegiatanService {
         }
     }
 
+    private void mergeBaselineAuditLogs(List<Map<String, Object>> merged, Set<String> seen, long pkUsulanId) {
+        for (Map<String, Object> log : baselineLogRepository.listForUsulan("kegiatan", pkUsulanId)) {
+            String alasan = log.get("alasan") != null ? String.valueOf(log.get("alasan")).trim() : "";
+            if (alasan.isEmpty()) {
+                continue;
+            }
+            String created = String.valueOf(log.get("createdAt"));
+            boolean dupe = merged.stream().anyMatch(
+                    m -> "baseline_admin_edit".equals(String.valueOf(m.get("eventType")))
+                            && created.equals(String.valueOf(m.get("createdAt"))));
+            if (dupe) {
+                continue;
+            }
+            String sig = "log-baseline|" + log.get("id");
+            if (!seen.add(sig)) {
+                continue;
+            }
+            Map<String, Object> event = new java.util.HashMap<>();
+            event.put("id", "log-" + log.get("id"));
+            event.put("usulanId", pkUsulanId);
+            event.put("eventType", "baseline_admin_edit");
+            event.put("actorRole", "super_admin");
+            event.put("baselineNilai", log.get("nilaiBaru"));
+            event.put("baselineLinkReferensi", log.get("urlBaru"));
+            event.put("catatan", formatBaselineLogCatatan(log));
+            event.put("createdAt", log.get("createdAt"));
+            event.put("targetUsulan", null);
+            event.put("targetDisetujui", null);
+            event.put("linkReferensi", "");
+            merged.add(event);
+        }
+    }
+
+    private void appendBaselineAdminHistoryRow(
+            Map<String, Object> row,
+            Map<String, Object> existing,
+            PlanningBaselineBodyParser.ParseResult parse,
+            String alasan) {
+        if (row == null || row.isEmpty()) {
+            return;
+        }
+        long indikatorId = historyIndikatorId(row);
+        long unitKerjaId = ((Number) row.get("unitKerjaId")).longValue();
+        int tahun = ((Number) row.get("tahun")).intValue();
+        Long usulanId = row.get("id") != null ? ((Number) row.get("id")).longValue() : null;
+        var parsed = parse.parsed();
+        BigDecimal targetUsulan = decimalFromRow(row.get("targetUsulan"));
+        String pkLink = String.valueOf(row.getOrDefault("linkReferensi", ""));
+        String blLink = parsed.referensiUrl() != null ? parsed.referensiUrl().trim() : "";
+        if (blLink.isEmpty() && row.get("baselineReferensiUrl") != null) {
+            blLink = String.valueOf(row.get("baselineReferensiUrl")).trim();
+        }
+        historyRepository.insert(
+                usulanId,
+                indikatorId,
+                unitKerjaId,
+                tahun,
+                "baseline_admin_edit",
+                "super_admin",
+                parsed.nilai(),
+                targetUsulan,
+                null,
+                pkLink,
+                blLink,
+                formatBaselineAdminCatatan(existing, parse, alasan));
+    }
+
+    private static String formatBaselineAdminCatatan(
+            Map<String, Object> existing,
+            PlanningBaselineBodyParser.ParseResult parse,
+            String alasan) {
+        String lama = formatBaselineSnapshot(existing);
+        String baru = formatBaselineSnapshotFromParsed(parse.parsed());
+        String al = alasan == null ? "" : alasan.trim();
+        StringBuilder sb = new StringBuilder();
+        if (!lama.equals(baru)) {
+            sb.append("Perubahan: ").append(lama).append(" → ").append(baru);
+        } else {
+            sb.append("Baseline diperbarui oleh Super Admin");
+        }
+        if (!al.isEmpty()) {
+            if (sb.length() > 0) {
+                sb.append(". ");
+            }
+            sb.append("Alasan: ").append(al);
+        }
+        return sb.toString();
+    }
+
+    private static String formatBaselineLogCatatan(Map<String, Object> log) {
+        String lama = formatDecimalForDisplay(log.get("nilaiLama"));
+        String baru = formatDecimalForDisplay(log.get("nilaiBaru"));
+        String al = log.get("alasan") != null ? String.valueOf(log.get("alasan")).trim() : "";
+        StringBuilder sb = new StringBuilder("Perubahan: ").append(lama).append(" → ").append(baru);
+        if (!al.isEmpty()) {
+            sb.append(". Alasan: ").append(al);
+        }
+        return sb.toString();
+    }
+
+    private static String formatBaselineSnapshot(Map<String, Object> existing) {
+        if (existing == null) {
+            return "—";
+        }
+        return formatDecimalForDisplay(existing.get("baselineNilai"));
+    }
+
+    private static String formatBaselineSnapshotFromParsed(PlanningBaselineRules.ParsedBaseline parsed) {
+        if (parsed.nilai() == null) {
+            return "—";
+        }
+        return formatDecimalForDisplay(parsed.nilai());
+    }
+
+    private static String formatDecimalForDisplay(Object raw) {
+        if (raw == null) {
+            return "—";
+        }
+        if (raw instanceof BigDecimal bd) {
+            return bd.stripTrailingZeros().toPlainString();
+        }
+        String s = String.valueOf(raw).trim();
+        return s.isEmpty() ? "—" : s;
+    }
+
     public List<Map<String, Object>> list(Integer tahun, Long unitKerjaId, String status) {
         return repository.find(tahun, unitKerjaId, status);
     }
 
+    @Transactional
     public Map<String, Object> adminSaveUsulan(JsonNode body) {
+        assertWritableTahun(body);
         long indikatorId = JsonValues.requireLong(body, "indikatorKinerjaId", "indikatorKinerjaId wajib.");
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
@@ -114,7 +271,14 @@ public class PkUsulanKegiatanService {
             skId = resolvedSkId;
         }
 
-        BigDecimal baseline = JsonValues.decimal(body, "baselineNilai", "baseline");
+        var existing = repository.findOne(indikatorId, unitKerjaId, tahun);
+        Long actorUserId = JsonValues.longValue(body, "actorUserId");
+        String alasan = JsonValues.firstText(body, "baselineAlasan", "alasanBaseline");
+        var baselineParse = PlanningBaselineBodyParser.resolve(body, true, existing.orElse(null), actorUserId);
+        PlanningBaselineMeta baselineMeta = PlanningBaselineBodyParser.toMeta(baselineParse.parsed(), actorUserId);
+        PlanningBaselinePolicy.assertAdminMaySetStatusApproved(
+                baselineParse.changed(), JsonValues.firstText(body, "status"), true);
+
         BigDecimal targetUsulan = JsonValues.decimal(body, "targetUsulan", "targetUsulan");
         BigDecimal targetDisetujui = JsonValues.decimal(body, "targetDisetujui", "targetDisetujui");
         String link = JsonValues.firstText(body, "linkReferensi");
@@ -126,28 +290,77 @@ public class PkUsulanKegiatanService {
             status = "draft";
         }
         status = status.trim().toLowerCase();
-        if (!List.of("draft", "proposed", "approved", "rejected").contains(status)) {
+        if (!List.of("draft", "proposed", "approved", "rejected", "reverify").contains(status)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status tidak valid.");
         }
+        String priorStatus = existing.map(r -> String.valueOf(r.get("status"))).orElse("draft");
+        String reverify = baselinePkService.statusAfterAdminBaselineEdit(priorStatus, baselineParse.changed(), true);
+        if (reverify != null) {
+            status = reverify;
+        }
 
-        repository.upsert(
+        Map<String, Object> row = repository.upsert(
                 indikatorId,
                 skId,
                 unitKerjaId,
                 tahun,
-                baseline,
+                baselineMeta,
                 targetUsulan,
                 targetDisetujui,
                 link,
                 status);
 
-        Map<String, Object> row = repository.findOne(indikatorId, unitKerjaId, tahun)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Gagal membaca usulan."));
+        long pkId = ((Number) row.get("id")).longValue();
+        PlanningBaselinePkService.enrichRow(row);
+        String alasanTrim = alasan == null ? "" : alasan.trim();
+        boolean nilaiAdmin = baselineParse.parsed().nilai() != null;
+        boolean catatAudit =
+                baselineParse.changed() || (nilaiAdmin && alasanTrim.length() >= 10);
+        if (catatAudit) {
+            if (baselineParse.changed()) {
+                baselinePkService.logChange(
+                        "kegiatan", pkId, existing.orElse(null), baselineParse, true, actorUserId, alasan);
+            }
+            appendBaselineAdminHistoryRow(row, existing.orElse(null), baselineParse, alasanTrim);
+            String label = pkIndikatorLabel(row);
+            String alasanRingkas = alasanTrim;
+            if (alasanRingkas.length() > 120) {
+                alasanRingkas = alasanRingkas.substring(0, 117) + "…";
+            }
+            String bodyNotif =
+                    "Super Admin mengubah baseline usulan \"" + label + "\" tahun " + tahun
+                            + (alasanRingkas.isEmpty() ? "." : ": " + alasanRingkas);
+            notificationService.notifyUsersInUnit(
+                    unitKerjaId,
+                    "pk_baseline_admin_edit",
+                    "Baseline usulan disesuaikan Super Admin",
+                    bodyNotif,
+                    "/unit-kerja/perencanaan/sasaran-kegiatan");
+            notificationService.notifyRole(
+                    "verifikator",
+                    "pk_baseline_admin_edit",
+                    "Perubahan baseline oleh Super Admin",
+                    bodyNotif,
+                    "/verifikator/perencanaan/sasaran-kegiatan");
+        }
+
+        if ("reverify".equals(status)) {
+            String label = pkIndikatorLabel(row);
+            notificationService.notifyUsersInUnit(
+                    unitKerjaId,
+                    "pk_reverify",
+                    "Perlu verifikasi ulang",
+                    "Usulan \"" + label + "\" tahun " + tahun
+                            + " perlu verifikasi ulang setelah perubahan baseline Super Admin.",
+                    "/unit-kerja/perencanaan/sasaran-kegiatan");
+        }
+
         appendHistoryFromRow(row, historyEventForStatus(status), "super_admin", null);
         return enrichResponse(row, indikatorId, unitKerjaId, tahun);
     }
 
     public void deleteUsulan(JsonNode body) {
+        assertWritableTahun(body);
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
         Long pkUsulanId = JsonValues.longValue(body, "pkUsulanId");
@@ -165,6 +378,7 @@ public class PkUsulanKegiatanService {
 
     @Transactional
     public Map<String, Object> saveUsulan(JsonNode body, boolean submit) {
+        assertWritableTahun(body);
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
         Long indikatorId = JsonValues.longValue(body, "indikatorKinerjaId");
@@ -176,7 +390,7 @@ public class PkUsulanKegiatanService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "skId wajib.");
         }
 
-        BigDecimal baseline = JsonValues.decimal(body, "baselineNilai", "baseline");
+        Long actorUserId = JsonValues.longValue(body, "actorUserId");
         BigDecimal targetUsulan = JsonValues.decimal(body, "targetUsulan", "targetUsulan");
         String link = JsonValues.firstText(body, "linkReferensi");
         if (link == null) {
@@ -185,9 +399,6 @@ public class PkUsulanKegiatanService {
 
         String status = submit ? "proposed" : "draft";
         if (submit) {
-            if (baseline == null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "baselineNilai wajib sebelum ajukan.");
-            }
             if (targetUsulan == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "targetUsulan wajib sebelum ajukan.");
             }
@@ -201,6 +412,10 @@ public class PkUsulanKegiatanService {
             var existing = pkUsulanId != null
                     ? repository.findById(pkUsulanId)
                     : Optional.<Map<String, Object>>empty();
+            var baselineParse = PlanningBaselineBodyParser.resolve(
+                    body, false, existing.orElse(null), actorUserId, submit);
+            PlanningBaselineMeta baselineMeta =
+                    PlanningBaselineBodyParser.toMeta(baselineParse.parsed(), actorUserId);
             if (existing.isPresent()) {
                 lockEditableUsulan(existing.get());
                 if (namaUsulan == null || namaUsulan.isBlank()) {
@@ -223,10 +438,15 @@ public class PkUsulanKegiatanService {
                     tahun,
                     namaUsulan,
                     satuanUsulan,
-                    baseline,
+                    baselineMeta,
                     targetUsulan,
                     link,
                     status);
+            if (baselineParse.changed()) {
+                long pkId = ((Number) row.get("id")).longValue();
+                baselinePkService.logChange(
+                        "kegiatan", pkId, existing.orElse(null), baselineParse, false, actorUserId, null);
+            }
         } else {
             if (!repository.indikatorBelongsToSk(indikatorId, skId)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indikator tidak terikat ke sasaran kegiatan (skId).");
@@ -235,20 +455,28 @@ public class PkUsulanKegiatanService {
             if (existing.isPresent()) {
                 lockEditableUsulan(existing.get());
             }
-            repository.upsert(
+            var baselineParse = PlanningBaselineBodyParser.resolve(
+                    body, false, existing.orElse(null), actorUserId, submit);
+            PlanningBaselineMeta baselineMeta =
+                    PlanningBaselineBodyParser.toMeta(baselineParse.parsed(), actorUserId);
+            row = repository.upsert(
                     indikatorId,
                     skId,
                     unitKerjaId,
                     tahun,
-                    baseline,
+                    baselineMeta,
                     targetUsulan,
                     null,
                     link,
                     status);
-            row = repository.findOne(indikatorId, unitKerjaId, tahun)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Gagal membaca usulan."));
+            if (baselineParse.changed()) {
+                long pkId = ((Number) row.get("id")).longValue();
+                baselinePkService.logChange(
+                        "kegiatan", pkId, existing.orElse(null), baselineParse, false, actorUserId, null);
+            }
         }
 
+        PlanningBaselinePkService.enrichRow(row);
         appendHistoryFromRow(row, submit ? "submitted" : "draft_saved", "unit", null);
         if (submit) {
             String label = pkIndikatorLabel(row);
@@ -266,6 +494,7 @@ public class PkUsulanKegiatanService {
 
     @Transactional
     public Map<String, Object> approve(JsonNode body) {
+        assertWritableTahun(body);
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
         Long indikatorId = JsonValues.longValue(body, "indikatorKinerjaId");
@@ -273,11 +502,15 @@ public class PkUsulanKegiatanService {
 
         var current = resolveRow(indikatorId == null ? 0 : indikatorId, pkUsulanId, unitKerjaId, tahun)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usulan tidak ditemukan."));
-        if (!"proposed".equals(String.valueOf(current.get("status")))) {
+        String approveStatus = String.valueOf(current.get("status"));
+        if (!List.of("proposed", "reverify").contains(approveStatus)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tidak ada usulan menunggu verifikasi.");
         }
 
         Long pkId = ((Number) current.get("id")).longValue();
+        Long approverUserId = JsonValues.longValue(body, "actorUserId");
+        Long lastEditor = baselineLogRepository.latestEditorUserId("kegiatan", pkId);
+        PlanningBaselinePolicy.assertAdminMayApprove(approverUserId, lastEditor);
         Long linkedIndikatorId = current.get("indikatorKinerjaId") != null
                 ? ((Number) current.get("indikatorKinerjaId")).longValue()
                 : null;
@@ -321,6 +554,7 @@ public class PkUsulanKegiatanService {
     }
 
     public Map<String, Object> reject(JsonNode body) {
+        assertWritableTahun(body);
         long unitKerjaId = JsonValues.requireLong(body, "unitKerjaId", "unitKerjaId wajib.");
         int tahun = (int) JsonValues.requireLong(body, "tahun", "tahun wajib.");
         String catatan = JsonValues.firstText(body, "catatan", "catatanVerifikator");
@@ -333,7 +567,8 @@ public class PkUsulanKegiatanService {
 
         var current = resolveRow(indikatorId == null ? 0 : indikatorId, pkUsulanId, unitKerjaId, tahun)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usulan tidak ditemukan."));
-        if (!"proposed".equals(String.valueOf(current.get("status")))) {
+        String curStatus = String.valueOf(current.get("status"));
+        if (!List.of("proposed", "reverify").contains(curStatus)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tidak ada usulan menunggu verifikasi.");
         }
 
@@ -376,14 +611,33 @@ public class PkUsulanKegiatanService {
         return enrichResponse(row, indOut, unitKerjaId, tahun, pkId);
     }
 
+    private static String mapText(Object value) {
+        if (value == null) {
+            return "";
+        }
+        String s = String.valueOf(value).trim();
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) {
+            return "";
+        }
+        return s;
+    }
+
     private static String pkIndikatorLabel(Map<String, Object> row) {
-        String nama = String.valueOf(row.getOrDefault("namaIkuUsulan", "")).trim();
+        String nama = mapText(row.get("namaIkuUsulan"));
         if (!nama.isBlank()) {
             return nama;
         }
-        nama = String.valueOf(row.getOrDefault("indikatorKinerja", "")).trim();
+        nama = mapText(row.get("indikatorKinerja"));
         if (!nama.isBlank()) {
             return nama;
+        }
+        Long indId = null;
+        Object rawInd = row.get("indikatorKinerjaId");
+        if (rawInd instanceof Number number) {
+            indId = number.longValue();
+        }
+        if (indId != null && indId > 0) {
+            return "Indikator kegiatan #" + indId;
         }
         return "Indikator kegiatan";
     }
@@ -450,6 +704,7 @@ public class PkUsulanKegiatanService {
             row.put("kodeIkuPreview", true);
         }
         row.put("riwayat", listHistory(indikatorId, unitKerjaId, tahun, pkId > 0 ? pkId : null));
+        PlanningBaselinePkService.enrichRow(row);
         return row;
     }
 
@@ -458,6 +713,7 @@ public class PkUsulanKegiatanService {
             case "proposed" -> "submitted";
             case "approved" -> "approved";
             case "rejected" -> "rejected";
+            case "reverify" -> "submitted";
             default -> "draft_saved";
         };
     }
@@ -478,6 +734,13 @@ public class PkUsulanKegiatanService {
         BigDecimal targetUsulan = decimalFromRow(row.get("targetUsulan"));
         BigDecimal targetDisetujui = decimalFromRow(row.get("targetDisetujui"));
         String link = String.valueOf(row.getOrDefault("linkReferensi", ""));
+        String baselineLink = "";
+        if (row.get("baselineReferensiUrl") != null) {
+            baselineLink = String.valueOf(row.get("baselineReferensiUrl")).trim();
+        }
+        if (baselineLink.isEmpty() && row.get("baselineLinkReferensi") != null) {
+            baselineLink = String.valueOf(row.get("baselineLinkReferensi")).trim();
+        }
         String catatan = catatanOverride;
         if (catatan == null && row.get("catatanVerifikator") != null) {
             catatan = String.valueOf(row.get("catatanVerifikator"));
@@ -493,6 +756,7 @@ public class PkUsulanKegiatanService {
                 targetUsulan,
                 targetDisetujui,
                 link,
+                baselineLink,
                 catatan);
     }
 
