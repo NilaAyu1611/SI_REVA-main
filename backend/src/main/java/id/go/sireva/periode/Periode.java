@@ -5,5 +5,6 @@ public record Periode(
         String nama,
         Integer tahunMulai,
         Integer tahunSelesai,
-        Boolean isActive
+        Boolean isActive,
+        Integer defaultTahunFilter
 ) {}
