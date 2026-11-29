@@ -1,83 +1,56 @@
 <template>
-  <div class="tw-cal-page w-full min-w-0 space-y-5">
+  <div class="tw-cal-page w-full min-w-0 max-w-full space-y-5">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div>
+      <div class="min-w-0">
         <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Kalender Triwulan (Pemantauan)</h1>
-        <p class="text-xs text-slate-500 mt-1 mb-0 max-w-xl">
-          Atur periode pengisian laporan pemantauan untuk setiap triwulan. Pastikan jadwal pengisian tidak saling tumpang tindih antartriwulan.
+        <p class="text-sm text-slate-600 mt-2 mb-0 max-w-3xl leading-relaxed">
+          Atur jendela pengisian laporan per triwulan dengan tanggal lengkap. Capaian adalah bulan kinerja yang
+          dilaporkan, sedangkan pengisian Triwulan IV boleh jatuh di tahun berikutnya. Setelah batas akhir pengisian,
+          unit tidak dapat mengedit. Revisi dibuka verifikator lewat tombol Revisi (tanpa batas hari di kalender ini).
+          Untuk memperpanjang, ubah tanggal Pengisian akhir.
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <label class="flex items-center gap-2 text-sm text-slate-700">
-          <span class="font-semibold">Tahun laporan</span>
-          <select v-model.number="tahun" class="field-input py-1.5 px-2 w-[6.5rem]">
-            <option v-for="y in yearOptions" :key="y" :value="y">{{ y }}</option>
-          </select>
-        </label>
-      </div>
+      <label class="tw-year-pick shrink-0 flex items-center gap-2 text-sm text-slate-700">
+        <span class="font-semibold whitespace-nowrap">Tahun laporan</span>
+        <select v-model.number="tahun" class="field-input py-1.5 px-2 w-[6.5rem]" :disabled="loading">
+          <option v-for="y in yearOptions" :key="y" :value="y">{{ y }}</option>
+        </select>
+      </label>
     </div>
 
     <div v-if="loadError" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      {{ loadError }} Data tetap bisa disimpan (cache lokal) bila backend belum siap.
+      {{ loadError }}
     </div>
 
-    <div class="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="tw-cal-table w-full text-sm border-collapse min-w-[720px]">
+    <div class="bg-white rounded-lg border border-slate-200/90 shadow-sm overflow-hidden">
+      <div v-if="loading" class="p-10 text-sm text-slate-500 text-center">Memuat kalender…</div>
+      <div v-else class="overflow-x-auto">
+        <table class="tw-cal-table w-full text-[13px] border-collapse min-w-[800px]">
           <thead class="sv-admin-table-head">
             <tr>
-              <th class="th-tw">Triwulan</th>
-              <th>Capaian (bulan)</th>
-              <th>Pengisian mulai</th>
-              <th>Pengisian akhir</th>
-              <th>Pratinjau</th>
+              <th class="col-tw">Triwulan</th>
+              <th class="col-capaian">Capaian (bulan)</th>
+              <th class="col-date">Pengisian mulai</th>
+              <th class="col-date">Pengisian akhir</th>
+              <th class="col-preview">Pratinjau</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="tw in twOrder" :key="tw" class="border-b border-slate-100">
-              <td class="tw-cal-cell tw-cal-cell-label">{{ twLabel[tw] }}</td>
-              <td class="tw-cal-cell">
-                <div class="tw-cal-controls flex items-center gap-2">
-                  <select v-model.number="form[tw].capaianBulanMulai" class="cell-select">
-                    <option v-for="m in 12" :key="`cm${tw}${m}`" :value="m">{{ monthName(m) }}</option>
-                  </select>
-                  <span class="text-slate-400">–</span>
-                  <select v-model.number="form[tw].capaianBulanAkhir" class="cell-select">
-                    <option v-for="m in 12" :key="`ca${tw}${m}`" :value="m">{{ monthName(m) }}</option>
-                  </select>
-                </div>
+            <tr v-for="tw in twOrder" :key="tw" class="tw-cal-row">
+              <td class="col-tw">
+                <span class="font-semibold text-slate-800">{{ twLabel[tw] }}</span>
+                <p v-if="tw === 'IV'" class="tw-iv-hint">Pengisian boleh tahun berikutnya</p>
               </td>
-              <td class="tw-cal-cell">
-                <div class="tw-cal-controls flex items-center gap-2">
-                  <input
-                    v-model.number="form[tw].pengisianHariMulai"
-                    type="number"
-                    min="1"
-                    :max="daysInMonth(tahun, form[tw].pengisianBulanMulai)"
-                    class="cell-day"
-                  />
-                  <select v-model.number="form[tw].pengisianBulanMulai" class="cell-select">
-                    <option v-for="m in 12" :key="`pm${tw}${m}`" :value="m">{{ monthName(m) }}</option>
-                  </select>
-                </div>
+              <td class="col-capaian text-slate-700">{{ previewCapaian(tw) }}</td>
+              <td class="col-date">
+                <input v-model="form[tw].pengisianMulai" type="date" class="cell-date" required />
               </td>
-              <td class="tw-cal-cell">
-                <div class="tw-cal-controls flex items-center gap-2">
-                  <input
-                    v-model.number="form[tw].pengisianHariAkhir"
-                    type="number"
-                    min="1"
-                    :max="daysInMonth(tahun, form[tw].pengisianBulanAkhir)"
-                    class="cell-day"
-                  />
-                  <select v-model.number="form[tw].pengisianBulanAkhir" class="cell-select">
-                    <option v-for="m in 12" :key="`pa${tw}${m}`" :value="m">{{ monthName(m) }}</option>
-                  </select>
-                </div>
+              <td class="col-date">
+                <input v-model="form[tw].pengisianAkhir" type="date" class="cell-date" required />
               </td>
-              <td class="tw-cal-cell tw-cal-cell-preview text-xs text-slate-600 leading-snug">
-                {{ previewCapaian(tw) }}<br />
-                Isi: {{ previewPengisian(tw) }}
+              <td class="col-preview text-slate-600 leading-snug">
+                <span class="block">{{ previewCapaian(tw) }}</span>
+                <span class="block text-slate-500">Isi: {{ previewPengisian(tw) }}</span>
               </td>
             </tr>
           </tbody>
@@ -88,13 +61,18 @@
     <p v-if="formError" class="text-sm text-red-600">{{ formError }}</p>
 
     <div class="flex flex-wrap gap-2">
-      <button type="button" class="btn-page-primary rounded-lg px-4 py-2 text-sm" :disabled="saving" @click="save">
+      <button type="button" class="btn-page-primary rounded-lg px-4 py-2 text-sm" :disabled="saving || loading" @click="save">
         {{ saving ? 'Menyimpan…' : 'Simpan kalender' }}
       </button>
-      <button type="button" class="btn-outline-page rounded-lg px-4 py-2 text-sm" :disabled="saving" @click="applyDefault">
+      <button type="button" class="btn-outline-page rounded-lg px-4 py-2 text-sm" :disabled="saving || loading" @click="applyDefault">
         Reset ke pola standar
       </button>
-      <button type="button" class="btn-outline-page rounded-lg px-4 py-2 text-sm" :disabled="saving || !copyFromYear" @click="copyFrom">
+      <button
+        type="button"
+        class="btn-outline-page rounded-lg px-4 py-2 text-sm"
+        :disabled="saving || loading || !copyFromYear"
+        @click="copyFrom"
+      >
         Salin dari tahun {{ copyFromYear }}
       </button>
     </div>
@@ -130,13 +108,13 @@ const twOrder = PEMANTAUAN_TW_ORDER
 const twLabel = PEMANTAUAN_TW_LABEL
 
 const { allPeriodes, renstraYearsNumeric, refreshPeriodes } = useRenstraPeriode()
-const tahun = ref(getRenstraDefaultYear())
+const tahun = ref(Number(getRenstraDefaultYear()))
 const saving = ref(false)
 const loading = ref(false)
 const loadError = ref('')
 const formError = ref('')
 
-const form = reactive<PemantauanTwCalendarYear>(defaultPemantauanTwCalendarYear())
+const form = reactive<PemantauanTwCalendarYear>(defaultPemantauanTwCalendarYear(tahun.value))
 
 const yearOptions = computed(() => {
   if (renstraYearsNumeric.value.length) return [...renstraYearsNumeric.value]
@@ -156,33 +134,14 @@ const copyFromYear = computed(() => {
   return prev ?? null
 })
 
-const MONTH_ID = [
-  'Januari',
-  'Februari',
-  'Maret',
-  'April',
-  'Mei',
-  'Juni',
-  'Juli',
-  'Agustus',
-  'September',
-  'Oktober',
-  'November',
-  'Desember',
-]
-
-function monthName(m: number) {
-  return MONTH_ID[Math.max(1, Math.min(12, m)) - 1] ?? String(m)
-}
-
-function daysInMonth(year: number, month1to12: number) {
-  return new Date(year, month1to12, 0).getDate()
-}
-
 function assignForm(data: PemantauanTwCalendarYear) {
   const norm = normalizeTwCalendarYear(data, tahun.value)
   for (const tw of twOrder) {
-    Object.assign(form[tw], norm[tw])
+    const row = norm[tw]
+    form[tw].capaianBulanMulai = row.capaianBulanMulai
+    form[tw].capaianBulanAkhir = row.capaianBulanAkhir
+    form[tw].pengisianMulai = row.pengisianMulai
+    form[tw].pengisianAkhir = row.pengisianAkhir
   }
 }
 
@@ -201,16 +160,26 @@ async function loadYear(y: number) {
 }
 
 function previewCapaian(tw: LaporanTriwulan) {
-  return `Capaian: ${formatCapaianBulanRange(form[tw])}`
+  return formatCapaianBulanRange(form[tw], tahun.value)
 }
 
 function previewPengisian(tw: LaporanTriwulan) {
-  return formatPengisianRange(form[tw], tahun.value)
+  return formatPengisianRange(form[tw])
 }
 
 async function save() {
   formError.value = ''
-  const payload = normalizeTwCalendarYear(form, tahun.value)
+  const draft = {} as PemantauanTwCalendarYear
+  for (const tw of twOrder) {
+    draft[tw] = {
+      capaianBulanMulai: form[tw].capaianBulanMulai,
+      capaianBulanAkhir: form[tw].capaianBulanAkhir,
+      pengisianMulai: form[tw].pengisianMulai,
+      pengisianAkhir: form[tw].pengisianAkhir,
+      revisiAkhir: null,
+    }
+  }
+  const payload = normalizeTwCalendarYear(draft, tahun.value)
   const err = validateTwCalendarYear(payload, tahun.value)
   if (err) {
     formError.value = err
@@ -220,7 +189,7 @@ async function save() {
   try {
     await savePemantauanTwCalendar(tahun.value, payload)
     assignForm(payload)
-    toast.success('Kalender disimpan', `Tahun ${tahun.value}`)
+    toast.success('Kalender disimpan', `Tahun laporan ${tahun.value}`)
   } catch {
     toast.error('Gagal menyimpan', 'Periksa koneksi atau jalankan migrasi database.')
   } finally {
@@ -229,7 +198,7 @@ async function save() {
 }
 
 function applyDefault() {
-  assignForm(defaultPemantauanTwCalendarYear())
+  assignForm(defaultPemantauanTwCalendarYear(tahun.value))
   formError.value = ''
 }
 
@@ -247,70 +216,110 @@ watch(tahun, (y) => {
 
 onMounted(() => {
   void refreshPeriodes()
+  assignForm(defaultPemantauanTwCalendarYear(tahun.value))
   void loadYear(tahun.value)
 })
 </script>
 
 <style scoped>
 .tw-cal-page {
-  --sv-brand-700: #2c78c8;
   --sv-brand-800: #1d5691;
-  padding-bottom: 2rem;
+  --sv-brand-700: #2c78c8;
+  --sv-brand-100: #cbdeec;
+  --sv-brand-50: #f3f8fc;
 }
+
 .btn-page-primary {
   border: 1px solid var(--sv-brand-800);
   background: var(--sv-brand-700);
   color: #fff;
   font-weight: 600;
 }
+.btn-page-primary:hover:not(:disabled) {
+  background: var(--sv-brand-800);
+}
 .btn-page-primary:disabled {
+  opacity: 0.65;
+}
+
+.btn-outline-page {
+  border: 1px solid var(--sv-brand-100);
+  background: #fff;
+  color: var(--sv-brand-800);
+  font-weight: 600;
+}
+.btn-outline-page:hover:not(:disabled) {
+  background: var(--sv-brand-50);
+}
+.btn-outline-page:disabled {
   opacity: 0.6;
 }
-.btn-outline-page {
-  border: 1px solid #cbd5e1;
-  background: #fff;
-  color: #334155;
-  font-weight: 600;
-}
-.field-input,
-.cell-select {
+
+.field-input {
   border: 1px solid #cbd5e1;
   border-radius: 0.5rem;
   background: #fff;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
-.cell-select {
-  padding: 0.35rem 0.4rem;
-  min-width: 7.5rem;
+
+.tw-cal-table {
+  width: 100%;
+  table-layout: fixed;
 }
-.cell-day {
-  width: 3rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
-  padding: 0.35rem 0.25rem;
-  text-align: center;
-  font-size: 0.8125rem;
-}
+
 .tw-cal-table :deep(.sv-admin-table-head th) {
   text-align: center;
-}
-.tw-cal-cell {
-  padding: 0.625rem 0.875rem;
   vertical-align: middle;
+}
+
+.tw-cal-table th,
+.tw-cal-row td {
+  padding: 0.75rem 0.875rem;
+  vertical-align: middle;
+  text-align: center;
+  border-bottom: 1px solid #e2e8f0;
   box-sizing: border-box;
 }
-.tw-cal-cell-label {
-  font-weight: 600;
-  color: #1e293b;
+
+.col-tw {
+  width: 13%;
+}
+
+.col-capaian {
+  width: 24%;
+}
+
+.col-date {
+  width: 19%;
+}
+
+.col-preview {
+  width: 25%;
+}
+
+.tw-iv-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.65rem;
+  font-weight: 400;
+  color: #64748b;
+  line-height: 1.25;
+}
+
+.cell-date {
+  width: 9.25rem;
+  max-width: 100%;
+  margin: 0 auto;
+  display: inline-block;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.45rem;
+  font-size: 0.8125rem;
   text-align: center;
+  background: #fff;
 }
-.tw-cal-cell-preview {
-  text-align: center;
-}
-.tw-cal-controls {
-  justify-content: center;
-}
-.th-tw {
-  width: 7rem;
+
+.cell-date:focus {
+  outline: 2px solid var(--sv-brand-100);
+  border-color: var(--sv-brand-700);
 }
 </style>
