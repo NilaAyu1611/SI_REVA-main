@@ -9,7 +9,8 @@
           </div>
           <div class="min-w-0">
             <p class="form-hero-eyebrow">Master Sasaran Program</p>
-            <h1 class="form-hero-title">Ubah data</h1>
+            <h1 class="form-hero-title">{{ pageTitle }}</h1>
+            <p class="form-hero-sub">{{ pageSubtitle }}</p>
           </div>
         </div>
         <NuxtLink
@@ -38,16 +39,36 @@
     </div>
 
     <form v-else novalidate @submit.prevent="handleSubmit" class="space-y-5">
+      <p v-if="indikatorEditMode" class="edit-focus-banner" role="status">
+        Anda mengubah indikator <strong>{{ form.ind_kode || '—' }}</strong>
+        — {{ form.ind_nama || '…' }}
+        <span class="edit-focus-id">(database ID {{ form.ind_program_id }})</span>
+      </p>
+
       <section class="form-panel overflow-hidden">
         <div class="form-panel-head form-panel-head-brand">
           <div class="form-panel-head-inner">
             <span class="form-panel-icon" aria-hidden="true">
               <IconBuilding :size="18" stroke-width="2" />
             </span>
-            <h2 class="form-panel-title">Unit &amp; keterkaitan strategis</h2>
+            <h2 class="form-panel-title">
+              {{ indikatorEditMode ? 'Konteks indikator (hanya baca)' : 'Unit & keterkaitan strategis' }}
+            </h2>
           </div>
         </div>
-        <div class="p-5 space-y-4">
+        <div v-if="indikatorEditMode" class="p-5 space-y-3">
+          <p class="edit-konteks-hint">
+            Dari daftar master Anda memilih <strong>satu baris indikator</strong>. Unit, sasaran program, dan
+            keterkaitan SS <strong>tidak bisa diubah</strong> di layar ini — aman dari salah pilih.
+          </p>
+          <dl class="edit-konteks-dl">
+            <div v-for="row in konteksRows" :key="row.label" class="edit-konteks-row">
+              <dt>{{ row.label }}</dt>
+              <dd>{{ row.value }}</dd>
+            </div>
+          </dl>
+        </div>
+        <div v-else class="p-5 space-y-4">
           <div class="space-y-1.5 max-w-xl">
             <label class="field-label" for="edit-sp-unit">Unit kerja (Eselon I)</label>
             <select
@@ -242,6 +263,31 @@ const indId = computed(() => {
   return Number.isFinite(n) && n > 0 ? n : 0
 })
 
+const indikatorEditMode = computed(() => indId.value > 0)
+
+const pageTitle = computed(() =>
+  indikatorEditMode.value ? 'Ubah indikator program' : 'Ubah data',
+)
+
+const pageSubtitle = computed(() =>
+  indikatorEditMode.value
+    ? 'Hanya baris indikator yang Anda pilih di daftar. Kode SP, unit, dan keterkaitan SS tidak diubah di sini.'
+    : 'Perbarui sasaran program dan indikator terkait.',
+)
+
+const konteksSnapshot = reactive({
+  ss: '—',
+  ikss: '—',
+})
+
+const konteksRows = computed(() => [
+  { label: 'Unit kerja (Eselon I)', value: form.unit_kerja.trim() || '—' },
+  { label: 'Sasaran strategis induk', value: konteksSnapshot.ss },
+  { label: 'Indikator kinerja SS', value: konteksSnapshot.ikss },
+  { label: 'Kode sasaran program', value: form.kode_sp.trim() || '—' },
+  { label: 'Teks sasaran program', value: form.sasaran_program_text.trim() || '—' },
+])
+
 const loading = ref(true)
 const loadError = ref('')
 const submitting = ref(false)
@@ -299,7 +345,7 @@ function validateForm(): string | null {
   if (!form.satuan.trim()) return 'Satuan wajib diisi.'
   for (let i = 0; i < 5; i++) {
     if (String(form.targets[i] ?? '').trim() === '') {
-      return `Target tahun ${renstraYears[i]} wajib diisi.`
+      return `Target tahun ${renstraYears.value[i]} wajib diisi.`
     }
   }
   return null
@@ -342,9 +388,25 @@ onMounted(async () => {
     form.ind_kode = displaySpIndikatorKode(form.kode_sp, kodeDb, 1)
     form.ind_nama = String(item.indikatorNama ?? item.indikator_nama ?? '').trim()
     form.satuan = String(item.satuan ?? item.indikatorSatuan ?? '').trim()
-    form.targets = renstraYears.map((_, i) => String(item[`target_${i + 1}`] ?? '').trim())
+    form.targets = renstraYears.value.map((_, i) => String(item[`target_${i + 1}`] ?? '').trim())
+
+    const ssKode = String(item.ssKode ?? item.ss_kode ?? '').trim()
+    const ssNama = String(
+      item.ssNama ?? item.ss_nama ?? item.sasaranStrategisText ?? item.nama_ss ?? '',
+    ).trim()
+    konteksSnapshot.ss =
+      ssKode && ssNama ? `[${ssKode}] ${ssNama}` : ssNama || ssKode || '—'
+    konteksSnapshot.ikss =
+      String(item.isNama ?? item.ikssNama ?? item.indikatorStrategisNama ?? '').trim() ||
+      'Belum dihubungkan ke IKSS'
 
     if (form.id_ss) await loadIkssOptions(form.id_ss)
+    if (form.id_is) {
+      const hit = indikatorStrategisOptions.value.find((o) => o.id === form.id_is)
+      if (hit?.nama) {
+        konteksSnapshot.ikss = hit.kode ? `[${hit.kode}] ${hit.nama}` : hit.nama
+      }
+    }
   } catch {
     loadError.value = 'Gagal memuat data.'
   } finally {
@@ -370,12 +432,12 @@ const handleSubmit = async () => {
       },
     })
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < renstraYears.value.length; i++) {
       await $fetch('/api/target-indikator-program', {
         method: 'POST',
         body: {
           indikatorId: form.ind_program_id,
-          tahun: renstraYears[i],
+          tahun: renstraYears.value[i],
           target: parseTargetNumber(form.targets[i]),
         },
       })
@@ -447,6 +509,73 @@ const handleSubmit = async () => {
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--sv-brand-900, #164a7a);
+}
+
+.form-hero-sub {
+  margin: 0.35rem 0 0;
+  max-width: 36rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.edit-focus-banner {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #164a7a;
+  background: linear-gradient(90deg, var(--sv-brand-50, #f3f8fc), #fff);
+  border: 1px solid var(--sv-brand-100, #cbdeec);
+  border-radius: 0.625rem;
+}
+
+.edit-focus-id {
+  color: #64748b;
+  font-size: 0.8125rem;
+}
+
+.edit-konteks-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.edit-konteks-dl {
+  margin: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.edit-konteks-row {
+  display: grid;
+  gap: 0.2rem;
+}
+
+@media (min-width: 640px) {
+  .edit-konteks-row {
+    grid-template-columns: 11.5rem 1fr;
+    gap: 0.75rem;
+    align-items: baseline;
+  }
+}
+
+.edit-konteks-row dt {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.edit-konteks-row dd {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #0f172a;
+  word-break: break-word;
 }
 
 .form-panel {
