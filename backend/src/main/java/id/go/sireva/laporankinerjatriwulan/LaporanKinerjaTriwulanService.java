@@ -4,6 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import id.go.sireva.kinerjalevellaporan.KinerjaLevelLaporanService;
+import id.go.sireva.periode.ActiveRenstraPolicy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,9 +14,16 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class LaporanKinerjaTriwulanService {
     private final LaporanKinerjaTriwulanRepository repository;
+    private final KinerjaLevelLaporanService levelLaporanService;
+    private final ActiveRenstraPolicy activeRenstraPolicy;
 
-    public LaporanKinerjaTriwulanService(LaporanKinerjaTriwulanRepository repository) {
+    public LaporanKinerjaTriwulanService(
+            LaporanKinerjaTriwulanRepository repository,
+            KinerjaLevelLaporanService levelLaporanService,
+            ActiveRenstraPolicy activeRenstraPolicy) {
         this.repository = repository;
+        this.levelLaporanService = levelLaporanService;
+        this.activeRenstraPolicy = activeRenstraPolicy;
     }
 
     public Object find(Long id, Integer year, String quarter, String unit) {
@@ -25,6 +34,7 @@ public class LaporanKinerjaTriwulanService {
     @Transactional
     public Map<String, Object> save(LaporanKinerjaTriwulan report) {
         validateRequired(report);
+        activeRenstraPolicy.assertYearWritable(report.tahun());
         List<LaporanKinerjaTriwulan> existing = repository.findUnique(report.tahun(), report.triwulan(), report.unitKerja());
         List<LaporanKinerjaTriwulan> saved = existing.isEmpty()
                 ? repository.create(withDefaults(report))
@@ -38,6 +48,7 @@ public class LaporanKinerjaTriwulanService {
 
     public Map<String, Object> update(Long id, LaporanKinerjaTriwulan report) {
         if (id == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID laporan wajib disertakan.");
+        if (report.tahun() != null) activeRenstraPolicy.assertYearWritable(report.tahun());
         List<LaporanKinerjaTriwulan> updated = repository.update(id, withDefaults(report));
         return Map.of("success", true, "data", updated.isEmpty() ? Map.of() : updated.get(0));
     }
@@ -51,40 +62,7 @@ public class LaporanKinerjaTriwulanService {
 
     @Transactional
     public Map<String, Object> syncLevelLaporan(List<LaporanKinerjaTriwulan.LevelLaporanSync> levelLaporans) {
-        if (levelLaporans == null || levelLaporans.isEmpty()) {
-            return Map.of("success", false, "message", "Data laporan kosong");
-        }
-
-        int synced = 0;
-        for (var lap : levelLaporans) {
-            try {
-                validateLevelLaporan(lap);              
-                LaporanKinerjaTriwulan report = new LaporanKinerjaTriwulan(
-                        null,
-                        Integer.parseInt(lap.tahun()),
-                        lap.triwulan(),
-                        lap.unitKerja(),
-                        "",
-                        "",
-                        lap.rencanaTindakLanjut() != null ? lap.rencanaTindakLanjut() : "",
-                        "",
-                        null,
-                        lap.status() != null ? lap.status() : "draft",
-                        null
-                );
-                save(report);
-                synced++;
-            } catch (Exception e) {              
-                System.err.println("Sync error for " + lap.level() + ":" + lap.recordId() + " - " + e.getMessage());
-            }
-        }
-
-        return Map.of(
-                "success", true,
-                "synced", synced,
-                "total", levelLaporans.size(),
-                "message", "Sinkronisasi berhasil: " + synced + " dari " + levelLaporans.size() + " laporan"
-        );
+        return levelLaporanService.syncBatch(levelLaporans);
     }
 
     private void validateRequired(LaporanKinerjaTriwulan report) {
@@ -95,7 +73,7 @@ public class LaporanKinerjaTriwulanService {
     }
 
     private void validateLevelLaporan(LaporanKinerjaTriwulan.LevelLaporanSync lap) {
-        if (blank(lap.level()) || lap.recordId() == null || blank(lap.tahun()) || blank(lap.triwulan())) {
+        if (blank(lap.level()) || blank(lap.recordId()) || blank(lap.tahun()) || blank(lap.triwulan())) {
             throw new IllegalArgumentException("Level, recordId, tahun, triwulan wajib diisi");
         }
     }
