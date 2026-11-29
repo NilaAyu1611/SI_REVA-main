@@ -3,6 +3,7 @@ import { mergeLevelPkUsulanBatch } from '@/utils/kinerjaIntegrationStore'
 import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
 import { kegiatanIntegrationRowKey } from '@/utils/kinerjaKegiatanRecordId'
 import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
+import { meaningfulPkBaselineNilai } from '@/utils/planningBaselineResolve'
 
 /** Endpoint backend (PostgreSQL). */
 export const KEGIATAN_PK_USULAN_API = '/api/perencanaan/kegiatan/pk-usulan'
@@ -40,6 +41,9 @@ export type KegiatanPkUsulanApiRow = {
   unitKerjaId?: number
   tahun?: number
   baselineNilai?: number | null
+  baselineTahun?: number | null
+  baselineReferensiUrl?: string
+  baselineLinkReferensi?: string
   targetUsulan?: number | null
   targetDisetujui?: number | null
   linkReferensi?: string
@@ -75,7 +79,11 @@ export function mapApiRowToLevelRecord(row: KegiatanPkUsulanApiRow): LevelPkUsul
     rowKey: kegiatanIntegrationRowKey(storeId),
     tahun,
     unitKerja: String(row.unitKerja ?? ''),
-    baselineNilai: num(row.baselineNilai),
+    baselineNilai: meaningfulPkBaselineNilai(
+      row.baselineNilai,
+      String(row.baselineReferensiUrl ?? row.baselineLinkReferensi ?? ''),
+    ),
+    baselineLinkReferensi: String(row.baselineReferensiUrl ?? row.baselineLinkReferensi ?? ''),
     targetUsulan: num(row.targetUsulan),
     targetDisetujui: num(row.targetDisetujui),
     linkReferensi: String(row.linkReferensi ?? ''),
@@ -114,6 +122,9 @@ export type SaveKegiatanPkPayload = {
   unitKerjaId: number
   tahun: number
   baselineNilai?: number | null
+  baselineTahun?: number | null
+  baselineReferensiUrl?: string
+  baselineLinkReferensi?: string
   targetUsulan?: number | null
   linkReferensi?: string
 }
@@ -129,6 +140,9 @@ export function buildKegiatanPkApiBody(
   tahun: number,
   fields: {
     baselineNilai?: number | null
+    baselineTahun?: number | null
+    baselineReferensiUrl?: string
+    baselineLinkReferensi?: string
     targetUsulan?: number | null
     linkReferensi?: string
     namaIkuUsulan?: string
@@ -187,6 +201,8 @@ export async function apiAdminSaveKegiatanPk(
   payload: SaveKegiatanPkPayload & {
     status?: string
     targetDisetujui?: number | null
+    baselineAlasan?: string
+    alasanBaseline?: string
   },
 ) {
   return fetchKegiatanPk<KegiatanPkUsulanApiRow>(`${KEGIATAN_PK_USULAN_API}/admin`, {
