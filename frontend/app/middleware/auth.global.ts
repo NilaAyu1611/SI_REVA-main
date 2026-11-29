@@ -5,27 +5,32 @@ import {
   PEMANTAUAN_SASARAN_INDEX_PATHS,
   resolveUnitKinerjaScope,
 } from '@/utils/unitKinerjaScope'
+import { PIMPINAN_ALLOWED_RELATIVE_PATHS } from '@/utils/kinerjaOrgAudience'
 import { resolvePostLoginPath } from '@/utils/authPostLogin'
+import { navigateToPublicLogin } from '@/utils/authPublicLogin'
 
 export default defineNuxtRouteMiddleware((to, from) => {
-  // 1. Skip middleware during SSR if needed, or if on login page
+  const { authUser } = useAuthUser()
+
+  // 1. Rute publik — tetap bisa diakses tanpa login, kecuali sudah punya sesi
   const publicRoutes = ['/login', '/', '/visi-misi', '/produk-hukum']
   if (publicRoutes.includes(to.path)) {
     if (to.path === '/login') {
-      const { authUser } = useAuthUser()
       if (authUser.value?.id) {
         return navigateTo(resolvePostLoginPath(authUser.value))
       }
+      return navigateToPublicLogin()
+    }
+    // Jangan biarkan user login "nyangkut" di beranda (layout publik + toast dobel).
+    if (to.path === '/' && authUser.value?.id) {
+      return navigateTo(resolvePostLoginPath(authUser.value), { replace: true })
     }
     return
   }
 
-  // 2. Get auth state
-  const { authUser } = useAuthUser()
-  
-  // 3. If no user, redirect to login
+  // 2. If no user, redirect to login
   if (!authUser.value) {
-    return navigateTo('/login')
+    return navigateToPublicLogin()
   }
 
   const userRole = resolveRoleSlug(authUser.value)
@@ -105,16 +110,21 @@ export default defineNuxtRouteMiddleware((to, from) => {
           '/cascading',
           '/laporan',
           '/indikator-kinerja',
+          '/manajemen-baseline',
+          '/pengaturan-password-eselon',
         ]
       } else if (userRole === 'user_admin') {
         if (relativePath === '/dashboard') {
           return navigateTo(`/${userRole}/master-unit-kerja`)
         }
-        allowedPaths = ['/master-user', '/master-unit-kerja', '/kelola-periode', '/kelola-kalender-triwulan']
+        allowedPaths = [
+          '/master-user',
+          '/master-unit-kerja',
+          '/kelola-periode',
+          '/kelola-periode-tahunan',
+          '/kelola-kalender-triwulan',
+        ]
       } else if (userRole === 'verifikator') {
-        if (relativePath === '/dashboard') {
-          return navigateTo(`/${userRole}/verifikasi-usulan/strategis`)
-        }
         if (relativePath.startsWith('/pemantauan-kinerja/rencana-aksi')) {
           return navigateTo(`/${userRole}/verifikasi-laporan/kegiatan`)
         }
@@ -141,11 +151,10 @@ export default defineNuxtRouteMiddleware((to, from) => {
           '/laporan',
           '/cascading',
         ]
-      } else if (userRole === 'pimpinan' || userRole === 'unit_kerja') {
+      } else if (userRole === 'pimpinan') {
+        allowedPaths = [...PIMPINAN_ALLOWED_RELATIVE_PATHS]
+      } else if (userRole === 'unit_kerja') {
         const scope = resolveUnitKinerjaScope(authUser.value)
-        if (relativePath === '/dashboard') {
-          return navigateTo(`/${userRole}${scope.homePath}`)
-        }
         const pathOnly = relativePath.split('?')[0] ?? relativePath
         if (PEMANTAUAN_SASARAN_INDEX_PATHS.some((p) => pathOnly === p || pathOnly === `${p}/`)) {
           return
@@ -180,7 +189,7 @@ export default defineNuxtRouteMiddleware((to, from) => {
       
       if (!isAllowed) {
         const fallback =
-          userRole === 'unit_kerja' || userRole === 'pimpinan'
+          userRole === 'unit_kerja'
             ? resolveUnitKinerjaScope(authUser.value).homePath
             : getRoleHomePath(userRole as RoleSlug)
         return navigateTo(`/${userRole}${fallback}`)
