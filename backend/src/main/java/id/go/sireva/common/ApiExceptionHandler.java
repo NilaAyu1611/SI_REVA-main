@@ -26,9 +26,21 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<Map<String, Object>> handleDataAccess(DataAccessException exception) {
         LOGGER.error("Database access failed", exception);
+        String detail = fullMessageChain(exception).toLowerCase();
+        if (detail.contains("notifications") && detail.contains("does not exist")) {
+            return body(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Tabel notifikasi belum ada. Jalankan npm run db:apply-notifications lalu restart backend.");
+        }
+        if (detail.contains("baseline_link_referensi") && detail.contains("does not exist")) {
+            return body(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Kolom link baseline PK belum ada. Jalankan npm run db:apply-pk-baseline-link lalu restart backend.");
+        }
         return body(
                 HttpStatus.INTERNAL_SERVER_ERROR,
-                "Database tidak siap. Pastikan PostgreSQL jalan, jalankan npm run db:migrate dan npm run db:seed-dev, lalu restart backend.");
+                "Database tidak siap. Pastikan PostgreSQL jalan, jalankan npm run db:migrate, "
+                        + "npm run db:apply-notifications, npm run db:apply-pk-baseline-link, npm run db:seed-dev, lalu restart backend.");
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
