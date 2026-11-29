@@ -27,13 +27,15 @@ public class PkUsulanKegiatanHistoryRepository {
             BigDecimal targetUsulan,
             BigDecimal targetDisetujui,
             String linkReferensi,
+            String baselineLinkReferensi,
             String catatan) {
         jdbcTemplate.update(
                 """
                         INSERT INTO sireva.pk_usulan_kegiatan_riwayat
                             (usulan_id, indikator_kinerja_id, unit_kerja_id, tahun, event_type, actor_role,
-                             baseline_nilai, target_usulan, target_disetujui, link_referensi, catatan, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                             baseline_nilai, target_usulan, target_disetujui, link_referensi,
+                             baseline_link_referensi, catatan, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                         """,
                 usulanId,
                 indikatorKinerjaId,
@@ -45,6 +47,7 @@ public class PkUsulanKegiatanHistoryRepository {
                 targetUsulan,
                 targetDisetujui,
                 linkReferensi == null ? "" : linkReferensi,
+                baselineLinkReferensi == null ? "" : baselineLinkReferensi,
                 catatan);
     }
 
@@ -62,6 +65,7 @@ public class PkUsulanKegiatanHistoryRepository {
                                target_usulan,
                                target_disetujui,
                                link_referensi,
+                               baseline_link_referensi,
                                catatan,
                                created_at::text AS created_at
                         FROM sireva.pk_usulan_kegiatan_riwayat
@@ -86,6 +90,7 @@ public class PkUsulanKegiatanHistoryRepository {
                                target_usulan,
                                target_disetujui,
                                link_referensi,
+                               baseline_link_referensi,
                                catatan,
                                created_at::text AS created_at
                         FROM sireva.pk_usulan_kegiatan_riwayat
