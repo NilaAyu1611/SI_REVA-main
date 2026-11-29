@@ -17,7 +17,7 @@ public class PemantauanTwKalenderService {
     }
 
     public PemantauanTwKalenderResponse findByTahun(int tahun) {
-        return repository.findByTahun(tahun).orElseGet(() -> new PemantauanTwKalenderResponse(tahun, defaultWindows()));
+        return repository.findByTahun(tahun).orElseGet(() -> new PemantauanTwKalenderResponse(tahun, defaultWindows(tahun)));
     }
 
     public PemantauanTwKalenderResponse save(PemantauanTwKalenderRequest request) {
@@ -30,12 +30,16 @@ public class PemantauanTwKalenderService {
         return repository.upsert(request);
     }
 
-    private static Map<String, PemantauanTwKalenderRequest.TwWindowPayload> defaultWindows() {
+    /** Pola standar: pengisian setelah kuartal; TW IV tahun laporan berikutnya; revisi via verifikator. */
+    private static Map<String, PemantauanTwKalenderRequest.TwWindowPayload> defaultWindows(int y) {
+        int ny = y + 1;
+        int febLast = java.time.YearMonth.of(ny, 2).lengthOfMonth();
         Map<String, PemantauanTwKalenderRequest.TwWindowPayload> m = new LinkedHashMap<>();
-        m.put("I", new PemantauanTwKalenderRequest.TwWindowPayload(1, 3, 1, 1, 3, 31));
-        m.put("II", new PemantauanTwKalenderRequest.TwWindowPayload(4, 6, 4, 1, 6, 30));
-        m.put("III", new PemantauanTwKalenderRequest.TwWindowPayload(7, 9, 7, 1, 9, 30));
-        m.put("IV", new PemantauanTwKalenderRequest.TwWindowPayload(10, 12, 10, 1, 12, 31));
+        m.put("I", new PemantauanTwKalenderRequest.TwWindowPayload(1, 3, y + "-04-01", y + "-04-30", null));
+        m.put("II", new PemantauanTwKalenderRequest.TwWindowPayload(4, 6, y + "-07-01", y + "-07-31", null));
+        m.put("III", new PemantauanTwKalenderRequest.TwWindowPayload(7, 9, y + "-10-01", y + "-10-31", null));
+        m.put("IV", new PemantauanTwKalenderRequest.TwWindowPayload(10, 12,
+                ny + "-01-02", ny + "-02-" + String.format("%02d", febLast), null));
         return m;
     }
 }
