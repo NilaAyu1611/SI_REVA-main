@@ -64,6 +64,7 @@ import {
   IconReport,
   IconSettings,
   IconCalendarEvent,
+  IconCalendar,
 } from '@tabler/icons-vue';
 
 const iconMap = {
@@ -86,6 +87,7 @@ const iconMap = {
   IconReport,
   IconSettings,
   IconCalendarEvent,
+  IconCalendar,
 };
 
 
