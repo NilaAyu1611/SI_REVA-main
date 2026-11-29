@@ -113,11 +113,19 @@ function stopAutoplay() {
   }
 }
 
+function onLoginModal(ev: Event) {
+  const open = Boolean((ev as CustomEvent<{ open?: boolean }>).detail?.open)
+  if (open) stopAutoplay()
+  else startAutoplay()
+}
+
 onMounted(() => {
   startAutoplay()
+  window.addEventListener('sireva-login-modal', onLoginModal)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('sireva-login-modal', onLoginModal)
   stopAutoplay()
 })
 </script>
