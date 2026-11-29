@@ -34,10 +34,25 @@ function linkFields(linkRaw: string) {
 function applyApiRow(row: VerifikatorPreviewUnitRow, api: ProgramPkUsulanApiRow): VerifikatorPreviewUnitRow {
   const status = (api.status ?? 'draft') as PkUsulanStatus
   const link = linkFields(String(api.linkReferensi ?? '').trim())
+  const blLink = linkFields(
+    String(api.baselineReferensiUrl ?? api.baselineLinkReferensi ?? '').trim(),
+  )
   const pkId = Number(api.pkUsulanId ?? api.id ?? 0)
+  const baselineRaw = api.baselineNilai
+  const baselineNilai =
+    baselineRaw != null && baselineRaw !== '' && Number.isFinite(Number(baselineRaw))
+      ? Number(baselineRaw)
+      : null
   return {
     ...row,
     ...link,
+    baselineLinkReferensi: blLink.linkReferensi,
+    hasBaselineLink: blLink.hasLink,
+    baselineNilai,
+    baselineDisplay:
+      baselineNilai != null && Number.isFinite(baselineNilai)
+        ? String(baselineNilai)
+        : row.baselineDisplay,
     usulanDisplay: numDisplay(status, api.targetUsulan, api.targetDisetujui),
     statusLabel: statusLabelFor(status),
     pkStatus: status,
