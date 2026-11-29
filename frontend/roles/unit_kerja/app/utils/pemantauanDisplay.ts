@@ -34,24 +34,33 @@ export function parsePemantauanOptionalInput(raw: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-export const PEMANTAUAN_CAPAIAN_ISI_HINT =
-  'Isi angka capaian apa adanya, sesuai satuan indikator (contoh: 99% ditulis 99, bukan 0,99). Jangan dibagi atau dikali target PK — sistem yang menghitung persentase di kolom «Terhadap target PK».'
+export const PEMANTAUAN_CAPAIAN_ISI_HINT_LINES = [
+  'Isi angka capaian apa adanya sesuai satuan indikator.',
+  'Contoh: 99% ditulis 99, bukan 0,99.',
+  'Jangan dibagi dengan target apa pun, karena sistem yang menghitung persentase terhadap target PK dan target Renstra.',
+  'Desimal boleh memakai titik atau koma (mis. 96,5 atau 96.5).',
+] as const
 
-export const PEMANTAUAN_ANGKA_DESIMAL_HINT = 'Desimal boleh pakai titik atau koma (mis. 96,5 atau 96.5).'
+/** Petunjuk isi capaian (multi-baris; pakai `white-space: pre-line` di UI). */
+export const PEMANTAUAN_CAPAIAN_ISI_HINT = PEMANTAUAN_CAPAIAN_ISI_HINT_LINES.join('\n')
+
+export const PEMANTAUAN_ANGKA_DESIMAL_HINT =
+  'Desimal boleh memakai titik atau koma (mis. 96,5 atau 96.5).'
 
 export function pemantauanCapaianInputGuidance(options: {
   satuan?: string
   targetPk?: string | number | null
 }): string {
-  const bits: string[] = []
+  const header: string[] = []
   const satuan = String(options.satuan ?? '').trim()
-  if (satuan) bits.push(`Satuan: ${satuan}.`)
+  if (satuan) header.push(`Satuan: ${satuan}.`)
   const tp = options.targetPk
   if (tp != null && String(tp).trim() !== '' && String(tp) !== '—') {
-    bits.push(`Target PK ${String(tp)} — bandingkan capaian dengan angka dalam satuan yang sama.`)
+    header.push(`Target PK ${String(tp)}`)
   }
-  bits.push(PEMANTAUAN_CAPAIAN_ISI_HINT, PEMANTAUAN_ANGKA_DESIMAL_HINT)
-  return bits.join(' ')
+  const head = header.join(' ')
+  if (head) return `${head}\n\n${PEMANTAUAN_CAPAIAN_ISI_HINT}`
+  return PEMANTAUAN_CAPAIAN_ISI_HINT
 }
 
 export function pemantauanNum(v: unknown): number {
