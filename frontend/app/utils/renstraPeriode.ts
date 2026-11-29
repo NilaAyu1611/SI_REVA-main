@@ -12,6 +12,8 @@ export type RenstraPeriodeRow = {
   tahunMulai: number
   tahunSelesai: number
   isActive?: boolean
+  /** Tahun filter default (admin); null = kalender berjalan dalam rentang. */
+  defaultTahunFilter?: number | null
 }
 
 /** Fallback bila API periode belum siap. */
@@ -95,9 +97,19 @@ export function clampYearToPeriode(year: number, p: RenstraPeriodeRow): number {
   return year
 }
 
-/** Tahun filter default: kalender berjalan, dibatasi periode aktif. */
+/** Tahun filter default: aturan admin bila ada, else kalender berjalan (dibatasi rentang). */
 export function defaultYearForPeriode(p: RenstraPeriodeRow): string {
+  const admin = p.defaultTahunFilter
+  if (admin != null && Number.isFinite(admin)) {
+    return String(clampYearToPeriode(admin, p))
+  }
   return String(clampYearToPeriode(currentCalendarYear(), p))
+}
+
+export function defaultTahunFilterLabel(p: RenstraPeriodeRow): string {
+  const admin = p.defaultTahunFilter
+  if (admin != null && Number.isFinite(admin)) return String(admin)
+  return `Otomatis (${defaultYearForPeriode({ ...p, defaultTahunFilter: null })})`
 }
 
 export function isValidFiveYearPeriode(tahunMulai: number, tahunSelesai: number): boolean {
@@ -110,11 +122,19 @@ export function mapApiPeriodeRow(raw: Record<string, unknown>): RenstraPeriodeRo
   const tahunSelesai = Number(raw.tahunSelesai ?? raw.tahun_selesai ?? 0)
   if (!Number.isFinite(id) || id <= 0) return null
   if (!Number.isFinite(tahunMulai) || !Number.isFinite(tahunSelesai)) return null
+  const defaultRaw = raw.defaultTahunFilter ?? raw.default_tahun_filter
+  const defaultTahunFilter =
+    defaultRaw == null || defaultRaw === ''
+      ? null
+      : Number.isFinite(Number(defaultRaw))
+        ? Number(defaultRaw)
+        : null
   return {
     id,
     nama: String(raw.nama ?? `Periode ${id}`),
     tahunMulai,
     tahunSelesai,
     isActive: raw.isActive === true || raw.is_active === true,
+    defaultTahunFilter,
   }
 }
