@@ -18,6 +18,7 @@ public class PkUsulanProgramRepository {
                    u.unit_kerja_id AS unit_kerja_id,
                    u.tahun,
                    u.baseline_nilai,
+                   u.baseline_link_referensi,
                    u.target_usulan,
                    u.target_disetujui,
                    u.link_referensi,
@@ -90,6 +91,7 @@ public class PkUsulanProgramRepository {
             java.math.BigDecimal baselineNilai,
             java.math.BigDecimal targetUsulan,
             java.math.BigDecimal targetDisetujui,
+            String baselineLinkReferensi,
             String linkReferensi,
             String status) {
         var existing = findOne(indikatorProgramId, unitKerjaId, tahun);
@@ -101,6 +103,7 @@ public class PkUsulanProgramRepository {
                             SET baseline_nilai = ?,
                                 target_usulan = ?,
                                 target_disetujui = COALESCE(?, target_disetujui),
+                                baseline_link_referensi = ?,
                                 link_referensi = ?,
                                 status = ?,
                                 updated_at = CURRENT_TIMESTAMP
@@ -109,6 +112,7 @@ public class PkUsulanProgramRepository {
                     baselineNilai,
                     targetUsulan,
                     targetDisetujui,
+                    baselineLinkReferensi == null ? "" : baselineLinkReferensi,
                     linkReferensi == null ? "" : linkReferensi,
                     status,
                     id);
@@ -118,8 +122,8 @@ public class PkUsulanProgramRepository {
                 """
                         INSERT INTO sireva.pk_usulan_indikator_program
                             (indikator_program_id, sp_id, unit_kerja_id, tahun,
-                             baseline_nilai, target_usulan, target_disetujui, link_referensi, status, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                             baseline_nilai, target_usulan, target_disetujui, baseline_link_referensi, link_referensi, status, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                         """,
                 indikatorProgramId,
                 spId,
@@ -128,6 +132,7 @@ public class PkUsulanProgramRepository {
                 baselineNilai,
                 targetUsulan,
                 targetDisetujui,
+                baselineLinkReferensi == null ? "" : baselineLinkReferensi,
                 linkReferensi == null ? "" : linkReferensi,
                 status);
         return findOne(indikatorProgramId, unitKerjaId, tahun).orElseThrow();
@@ -141,6 +146,7 @@ public class PkUsulanProgramRepository {
             String satuanUsulan,
             java.math.BigDecimal baselineNilai,
             java.math.BigDecimal targetUsulan,
+            String baselineLinkReferensi,
             String linkReferensi,
             String status) {
         String nama = namaIkuUsulan == null ? "" : namaIkuUsulan.trim();
@@ -166,6 +172,7 @@ public class PkUsulanProgramRepository {
                                 satuan_usulan = ?,
                                 baseline_nilai = ?,
                                 target_usulan = ?,
+                                baseline_link_referensi = COALESCE(?, baseline_link_referensi),
                                 link_referensi = COALESCE(?, link_referensi),
                                 status = ?,
                                 updated_at = CURRENT_TIMESTAMP
@@ -175,6 +182,7 @@ public class PkUsulanProgramRepository {
                     satuanUsulan,
                     baselineNilai,
                     targetUsulan,
+                    baselineLinkReferensi == null ? "" : baselineLinkReferensi,
                     linkReferensi == null ? "" : linkReferensi,
                     status,
                     id);
@@ -185,8 +193,8 @@ public class PkUsulanProgramRepository {
                         INSERT INTO sireva.pk_usulan_indikator_program
                             (indikator_program_id, sp_id, unit_kerja_id, tahun,
                              nama_iku_usulan, satuan_usulan,
-                             baseline_nilai, target_usulan, link_referensi, status, updated_at)
-                        VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                             baseline_nilai, target_usulan, baseline_link_referensi, link_referensi, status, updated_at)
+                        VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                         """,
                 spId,
                 unitKerjaId,
@@ -195,6 +203,7 @@ public class PkUsulanProgramRepository {
                 satuanUsulan,
                 baselineNilai,
                 targetUsulan,
+                baselineLinkReferensi == null ? "" : baselineLinkReferensi,
                 linkReferensi == null ? "" : linkReferensi,
                 status);
         List<Map<String, Object>> rows = jdbcTemplate.query(
