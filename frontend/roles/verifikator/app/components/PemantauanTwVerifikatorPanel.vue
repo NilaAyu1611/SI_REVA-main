@@ -6,7 +6,9 @@
   >
     <p class="pm-tw-vk-title">Periode pelaporan · tahun {{ tahun }}</p>
     <p class="pm-tw-vk-hint">
-      Unit mengisi otomatis menurut kalender triwulan User Admin. Buka, Revisi, dan Kunci hanya pengecualian verifikator.
+      Unit mengisi menurut kalender User Admin (pengisian mulai–akhir). Setelah lewat batas, unit hanya lihat kecuali Anda
+      aktifkan <strong>Revisi</strong> (laporan ditolak) atau <strong>Buka</strong> (pengisian di luar jadwal) — tanpa batas
+      hari tetap.
     </p>
     <p v-if="activeTwLabel" class="pm-tw-vk-active">
       Menurut kalender hari ini: <strong>{{ activeTwLabel }}</strong>
@@ -34,7 +36,7 @@
           class="pm-tw-vk-btn"
           :class="{ 'is-on': access.revBuka[tw] }"
           :disabled="!!access.twPaksaKunci[tw]"
-          title="Izinkan unit revisi setelah jendela ditutup (laporan ditolak)"
+          title="Buka revisi setelah batas kalender — umumnya untuk laporan ditolak; berlaku tanpa batas hari"
           @click="toggle('revBuka', tw)"
         >
           Revisi
@@ -99,7 +101,7 @@ const twPengisianHint = computed(() => {
   const cal = getPemantauanTwCalendarCached(y)
   const map = {} as Record<LaporanTriwulan, string>
   for (const tw of twOrder) {
-    map[tw] = formatPengisianRange(cal[tw], y)
+    map[tw] = formatPengisianRange(cal[tw])
   }
   return map
 })
