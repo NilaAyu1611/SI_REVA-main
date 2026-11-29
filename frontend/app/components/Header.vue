@@ -22,14 +22,11 @@
     <!-- Right: Periode Renstra, Notif & User -->
     <div class="flex items-center gap-3 min-w-55 justify-end">
       <RenstraPeriodeSwitcher class="hidden sm:flex" />
-      <NotificationBell v-if="authUser?.id" class="mr-2" />
-      <button class="relative p-2 rounded-full hover:bg-blue-800 transition-colors mr-2">
-        <component :is="iconMap.IconMail" :size="20" :stroke="'2'" class="text-white" />
-      </button>
+      <NotificationBell v-if="authUser?.id" />
 
       <NuxtLink
         v-if="!isAuthenticated"
-        to="/login"
+        :to="publicLoginRoute()"
         class="text-sm font-semibold text-white hover:bg-blue-800/50 px-3 py-2 rounded-xl transition-colors"
       >
         Masuk
@@ -92,10 +89,10 @@ import {
   IconLogout,
   IconCalendar,
   IconCalendarStats,
-  IconMail
 } from '@tabler/icons-vue';
 import RenstraPeriodeSwitcher from '@/components/RenstraPeriodeSwitcher.vue';
 import NotificationBell from '@/components/NotificationBell.vue';
+import { publicLoginRoute } from '@/utils/authPublicLogin';
 
 const isDropdownOpen = ref(false);
 const dropdownRef = ref(null);
@@ -121,7 +118,6 @@ const iconMap = {
   IconLogout,
   IconCalendar,
   IconCalendarStats,
-  IconMail
 };
 
 function handleClickOutside(event: MouseEvent) {
