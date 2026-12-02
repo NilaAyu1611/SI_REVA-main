@@ -65,12 +65,38 @@ public class DashboardService {
     }
 
     public Map<String, Object> stats(Integer tahun, String unitKerja) {
+        return stats(tahun, unitKerja, null, true);
+    }
+
+    public Map<String, Object> stats(
+            Integer tahun,
+            String unitKerja,
+            Long kelompokUnitKerjaId,
+            boolean rollupEselon2) {
         try {
-            return compute(RenstraYears.clamp(tahun), normalizeUnitFilter(unitKerja));
+            String unit = normalizeUnitFilter(unitKerja);
+            if (kelompokUnitKerjaId != null && kelompokUnitKerjaId > 0) {
+                // Jika ada kelompok unit, resolve nama unitnya
+                if (unit == null) {
+                    unit = repository.unitKerjaNameById(kelompokUnitKerjaId).orElse(null);
+                }
+            }
+            return compute(RenstraYears.clamp(tahun), unit,
+                    rollupEselon2 ? kelompokUnitKerjaId : null);
         } catch (RuntimeException exception) {
             LOGGER.error("Dashboard stats failed", exception);
+            if (rollupEselon2 && kelompokUnitKerjaId != null) {
+                throw exception;
+            }
             return emptyStats(RenstraYears.clamp(tahun));
         }
+    }
+
+    public String resolveUnitKerjaName(Long unitKerjaId) {
+        if (unitKerjaId == null || unitKerjaId <= 0) {
+            return null;
+        }
+        return repository.unitKerjaNameById(unitKerjaId).orElse(null);
     }
 
     /**
@@ -215,18 +241,18 @@ public class DashboardService {
                     var renstraByYear = renstraYearsByLevel.getOrDefault(lvl, Map.of())
                             .getOrDefault(indId, Map.of());
                     for (int yr = RenstraYears.getMin(); yr <= RenstraYears.getMax(); yr++) {
-                        renstra.add(round2(renstraByYear.getOrDefault(yr, 0.0)));
+                        renstra.add(renstraByYear.getOrDefault(yr, 0.0));
                         var yrLap = laporanByYearLevel.getOrDefault(yr, Map.of()).get(lvl);
                         Map<String, DashboardRepository.LaporanTwPoint> twMap =
                                 laporanTwMapFiltered(meta, yrLap, catalogIdSet);
                         DashboardRepository.LaporanTwPoint twIv = twMap.get("IV");
-                        double pkY = twIv == null ? 0 : round2(twIv.targetPk());
-                        double realY = twIv == null ? 0 : round2(twIv.realisasi());
+                        double pkY = twIv == null ? 0 : twIv.targetPk();
+                        double realY = twIv == null ? 0 : twIv.realisasi();
                         pk.add(pkY);
                         realisasi.add(realY);
                     }
                 } else {
-                    double renstraTahun = round2(renstraCached);
+                    double renstraTahun = renstraCached;
                     Map<String, DashboardRepository.LaporanTwPoint> twMap =
                             laporanTwMapFiltered(meta, laporanByLevel.get(lvl), catalogIdSet);
                     for (String tw : TW_KEYS) {
@@ -240,8 +266,8 @@ public class DashboardService {
                         } else if (pkFlatDiajukan > 0) {
                             pkTw = pkFlatDiajukan;
                         }
-                        pk.add(round2(pkTw));
-                        realisasi.add(round2(realTw));
+                        pk.add(pkTw);
+                        realisasi.add(realTw);
                     }
                 }
                 if (disetujui) {
@@ -324,7 +350,7 @@ public class DashboardService {
         if (p.target <= 0 || p.realisasi <= 0) {
             return 0;
         }
-        return round2(Math.min(p.realisasi / p.target * 100, 100));
+        return capaianPct(p.target, p.realisasi);
     }
 
     private static PairValues lastPair(List<Double> targets, List<Double> realisasi) {
@@ -543,11 +569,7 @@ public class DashboardService {
         return rows.stream().filter(r -> unitMatches(r.unit(), unitFilter)).toList();
     }
 
-    private Map<String, Object> compute(int tahun) {
-        return compute(tahun, null);
-    }
-
-    private Map<String, Object> compute(int tahun, String unitFilter) {
+    private Map<String, Object> compute(int tahun, String unitFilter, Long kelompokUnitKerjaId) {
         long totalIkuStrategis = repository.countIndikatorStrategis();
         long totalIkuProgram = repository.countIndikatorProgramEselon1();
         long totalIkuKegiatan = repository.countIndikatorKegiatanEselon2();
@@ -638,7 +660,16 @@ public class DashboardService {
                         : strategis.count + program.count + kegiatan.count);
         result.put("capaianReportedSumber", "pemantauan_disetujui");
         result.put("belumTercapai", overall.count > 0 ? belumTercapai : countUnderTargetIku(tahun));
-        result.put("capaianUnit", capaianUnit(byUnit, unitFilter));
+        if (kelompokUnitKerjaId != null && kelompokUnitKerjaId > 0) {
+            DashboardRepository.KelompokUnitsInclusive kelompok = repository.kelompokUnitsForDashboard(kelompokUnitKerjaId);
+            if (kelompok.rootName() == null || kelompok.rootName().isBlank()) {
+                throw new IllegalStateException("Unit kelompok dashboard tidak ditemukan: " + kelompokUnitKerjaId);
+            }
+            result.put("capaianUnit", capaianUnitKelompok(tahun, pemantauanAktif, kelompok.unitNames()));
+            result.put("kelompokUnitKerjaNama", kelompok.rootName());
+        } else {
+            result.put("capaianUnit", capaianUnit(byUnit, unitFilter));
+        }
         int[] ikuStatus = ikuStatusCounts(tahun, unitFilter);
         result.put("ikuStatusTercapai", ikuStatus[0]);
         result.put("ikuStatusPerluPerhatian", ikuStatus[1]);
@@ -661,10 +692,14 @@ public class DashboardService {
     }
 
     private static double capaianPct(DashboardRepository.IkuRow row) {
-        if (row.target() <= 0) {
+        return capaianPct(row.target(), row.realisasi());
+    }
+
+    private static double capaianPct(double target, double realisasi) {
+        if (target <= 0) {
             return 0;
         }
-        return Math.min(row.realisasi() / row.target() * 100, 100);
+        return realisasi / target * 100;
     }
 
     /** Masukkan IKU laporan disetujui ke rerata level, rerata nasional (SP/SK), dan bar per unit. */
@@ -730,7 +765,7 @@ public class DashboardService {
         if (report.target() <= 0) {
             return 0;
         }
-        double capaian = Math.min(report.realisasi() / report.target() * 100, 100);
+        double capaian = capaianPct(report.target(), report.realisasi());
         overall.add(capaian);
         level.add(capaian);
         String unit = report.unit() == null || report.unit().isEmpty() ? "Lainnya" : report.unit();
@@ -756,6 +791,7 @@ public class DashboardService {
             rows.add(unitRow(matched, stats == null ? 0 : stats.mean()));
             return rows;
         }
+
         try {
             for (String name : repository.unitNames()) {
                 Average stats = byUnit.get(name);
@@ -768,6 +804,43 @@ public class DashboardService {
         }
         rows.sort(Comparator.comparingDouble((Map<String, Object> row) -> (double) row.get("value")).reversed());
         return rows;
+    }
+
+    private List<Map<String, Object>> capaianUnitKelompok(int tahun, boolean pemantauanAktif, List<String> names) {
+        List<DashboardRepository.Report> reports = new ArrayList<>();
+        if (pemantauanAktif) {
+            List<DashboardRepository.IkuRow> indicators = new ArrayList<>(repository.strategisIkusForDashboard(tahun));
+            indicators.addAll(repository.programIkusForDashboard(tahun));
+            indicators.addAll(repository.kegiatanIkusForDashboard(tahun));
+            for (var indicator : indicators) {
+                reports.add(new DashboardRepository.Report(indicator.unit(), indicator.realisasi(), indicator.target()));
+            }
+        } else {
+            reports.addAll(repository.programReportsForDashboard(tahun));
+            reports.addAll(repository.kegiatanReportsForDashboard(tahun));
+        }
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (String name : names) {
+            if (name == null || name.isBlank()) continue;
+            Average average = new Average();
+            for (var report : reports) {
+                if (report.target() > 0 && unitNameContainsMember(report.unit(), name)) {
+                    average.add(capaianPct(report.target(), report.realisasi()));
+                }
+            }
+            rows.add(unitRow(name, average.mean()));
+        }
+        rows.sort(Comparator.comparingDouble((Map<String, Object> row) -> (double) row.get("value")).reversed());
+        return rows;
+    }
+
+    private static boolean unitNameContainsMember(String reportUnit, String name) {
+        if (reportUnit == null) return false;
+        if (reportUnit.trim().equalsIgnoreCase(name.trim())) return true;
+        for (String segment : reportUnit.split(",")) {
+            if (segment.trim().equalsIgnoreCase(name.trim())) return true;
+        }
+        return false;
     }
 
     private Map<String, Object> unitRow(String name, double value) {
@@ -794,7 +867,7 @@ public class DashboardService {
             if (row.target() <= 0) {
                 continue;
             }
-            double capaian = Math.min(row.realisasi() / row.target() * 100, 100);
+            double capaian = capaianPct(row);
             if (capaian >= 100) {
                 tercapai++;
             } else if (capaian < 70) {
@@ -812,7 +885,7 @@ public class DashboardService {
             if (row.target() <= 0) {
                 continue;
             }
-            double capaian = Math.min(row.realisasi() / row.target() * 100, 100);
+            double capaian = capaianPct(row);
             if (capaian >= 100) {
                 continue;
             }

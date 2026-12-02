@@ -250,7 +250,8 @@ const legendRows = [
 function fmtPct(n?: number) {
   const v = Number(n)
   if (!Number.isFinite(v) || v <= 0) return '—'
-  return `${Math.round(v * 10) / 10}%`
+  const rounded = Math.round(v * 10) / 10
+  return `${rounded}%`
 }
 
 const visibleIkuIds = ref(new Set<number>())

@@ -3,6 +3,7 @@ package id.go.sireva.dashboard;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 import id.go.sireva.pemantauan.RenstraYears;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -42,11 +43,7 @@ public class DashboardRepository {
               ELSE NULLIF(record_id, '')::bigint
             END""";
 
-    /**
-     * Milik unit Eselon I: pemilik langsung di master sasaran program, atau baris pivot
-     * {@code sasaran_program_unit_kerja} (selaras master sasaran program &amp; pemantauan).
-     */
-    private static final String SASARAN_PROGRAM_OWNED_BY_UNIT = """
+       private static final String SASARAN_PROGRAM_OWNED_BY_UNIT = """
             (
               sp.unit_kerja_id = ?
               OR EXISTS (
@@ -55,7 +52,6 @@ public class DashboardRepository {
               )
             )""";
 
-    /** Filter baris {@code kinerja_level_laporan} ke satu unit (id, suffix {@code id@unit}, atau nama). */
     private static final String KINERJA_LAPORAN_UNIT_MATCH = """
             (
               unit_kerja_id = ?
@@ -170,6 +166,10 @@ public class DashboardRepository {
      * IKU operasional tahun {@code tahun}: PK disetujui dengan target &gt; 0 (bukan seluruh master Renstra).
      */
     public long countPkAktifStrategis(int tahun, String unitFilter) {
+        return countPkAktifStrategis(tahun, toScope(unitFilter));
+    }
+
+    public long countPkAktifStrategis(int tahun, DashboardUnitScope scope) {
         int y = RenstraYears.clamp(tahun);
         StringBuilder sql = new StringBuilder("""
                 SELECT COUNT(DISTINCT u.indikator_strategis_id)
@@ -184,11 +184,15 @@ public class DashboardRepository {
                 """);
         List<Object> args = new ArrayList<>();
         args.add(y);
-        appendUnitKerjaFilter(sql, args, unitFilter);
+        scope.appendSqlUkFilter(sql, args);
         return count(sql.toString(), args.toArray());
     }
 
     public long countPkAktifProgramEselon1(int tahun, String unitFilter) {
+        return countPkAktifProgramEselon1(tahun, toScope(unitFilter));
+    }
+
+    public long countPkAktifProgramEselon1(int tahun, DashboardUnitScope scope) {
         int y = RenstraYears.clamp(tahun);
         StringBuilder sql = new StringBuilder("""
                 SELECT COUNT(DISTINCT u.indikator_program_id)
@@ -204,11 +208,15 @@ public class DashboardRepository {
                 """);
         List<Object> args = new ArrayList<>();
         args.add(y);
-        appendUnitKerjaFilter(sql, args, unitFilter);
+        scope.appendSqlUkFilter(sql, args);
         return count(sql.toString(), args.toArray());
     }
 
     public long countPkAktifKegiatanEselon2(int tahun, String unitFilter) {
+        return countPkAktifKegiatanEselon2(tahun, toScope(unitFilter));
+    }
+
+    public long countPkAktifKegiatanEselon2(int tahun, DashboardUnitScope scope) {
         int y = RenstraYears.clamp(tahun);
         StringBuilder sql = new StringBuilder("""
                 SELECT COUNT(DISTINCT u.indikator_kinerja_id)
@@ -226,8 +234,15 @@ public class DashboardRepository {
                 """);
         List<Object> args = new ArrayList<>();
         args.add(y);
-        appendUnitKerjaFilter(sql, args, unitFilter);
+        scope.appendSqlUkFilter(sql, args);
         return count(sql.toString(), args.toArray());
+    }
+
+    private static DashboardUnitScope toScope(String unitFilter) {
+        if (unitFilter == null || unitFilter.isBlank()) {
+            return DashboardUnitScope.all();
+        }
+        return DashboardUnitScope.single(unitFilter.trim());
     }
 
     public List<Double> strategisCapaian() {
@@ -265,7 +280,7 @@ public class DashboardRepository {
             if (target <= 0) {
                 return realisasi > 0 ? 100.0 : 0.0;
             }
-            return Math.min(realisasi / target * 100, 100);
+            return CapaianPct.pctAgainstTarget(target, realisasi);
         }, tahun);
     }
 
@@ -388,9 +403,168 @@ public class DashboardRepository {
     public List<String> unitNames() {
         return jdbcTemplate.query("""
                 SELECT DISTINCT nama FROM sireva.unit_kerja
-                WHERE nama IS NOT NULL AND nama != 'Kepala LAN'
+                WHERE nama IS NOT NULL AND TRIM(nama) <> ''
                 ORDER BY nama
                 """, (result, rowNumber) -> result.getString("nama"));
+    }
+
+    /** Semua unit di bawah induk (tidak termasuk baris induk). */
+    public List<Long> descendantUnitKerjaIds(long rootUnitId) {
+        if (rootUnitId <= 0) {
+            return List.of();
+        }
+        return jdbcTemplate.query("""
+                WITH RECURSIVE subtree AS (
+                  SELECT id FROM sireva.unit_kerja WHERE id = ?
+                  UNION ALL
+                  SELECT u.id
+                  FROM sireva.unit_kerja u
+                  INNER JOIN subtree s ON u.parent_id = s.id
+                )
+                SELECT id FROM subtree WHERE id <> ?
+                ORDER BY id
+                """, (result, rowNumber) -> result.getLong("id"), rootUnitId, rootUnitId);
+    }
+
+    public List<String> descendantUnitKerjaNames(long rootUnitId) {
+        if (rootUnitId <= 0) {
+            return List.of();
+        }
+        return jdbcTemplate.query("""
+                WITH RECURSIVE subtree AS (
+                  SELECT id, nama FROM sireva.unit_kerja WHERE id = ?
+                  UNION ALL
+                  SELECT u.id, u.nama
+                  FROM sireva.unit_kerja u
+                  INNER JOIN subtree s ON u.parent_id = s.id
+                )
+                SELECT nama FROM subtree
+                WHERE id <> ?
+                  AND nama IS NOT NULL
+                  AND TRIM(nama) <> ''
+                ORDER BY nama
+                """, (result, rowNumber) -> result.getString("nama"), rootUnitId, rootUnitId);
+    }
+
+    public Optional<String> unitKerjaNameById(long id) {
+        List<String> names = jdbcTemplate.query(
+                "SELECT nama FROM sireva.unit_kerja WHERE id = ?",
+                (result, rowNumber) -> result.getString("nama"),
+                id);
+        return names.isEmpty() ? Optional.empty() : Optional.ofNullable(names.get(0));
+    }
+
+    /**
+     * Induk kelompok dashboard: Eselon II (level 2) memakai induk Eselon I agar satu kelas
+     * (mis. semua biro Setama), bukan hanya unit penugasan user.
+     */
+    public long resolveKelompokRootId(long assignedUnitId) {
+        if (assignedUnitId <= 0) {
+            return assignedUnitId;
+        }
+        record UnitAnchor(Integer level, Integer parentId, Integer parentLevel) {
+        }
+        List<UnitAnchor> rows = jdbcTemplate.query("""
+                SELECT u.level, u.parent_id, parent.level AS parent_level
+                FROM sireva.unit_kerja u
+                LEFT JOIN sireva.unit_kerja parent ON parent.id = u.parent_id
+                WHERE u.id = ?
+                """, (result, rowNumber) -> {
+            int levelRaw = result.getInt("level");
+            Integer level = result.wasNull() ? null : levelRaw;
+            int parentRaw = result.getInt("parent_id");
+            Integer parentId = result.wasNull() ? null : parentRaw;
+            int parentLevelRaw = result.getInt("parent_level");
+            Integer parentLevel = result.wasNull() ? null : parentLevelRaw;
+            return new UnitAnchor(level, parentId, parentLevel);
+        }, assignedUnitId);
+        if (rows.isEmpty()) {
+            return assignedUnitId;
+        }
+        UnitAnchor unit = rows.get(0);
+        if (unit.level() != null && unit.level() == 2 && unit.parentLevel() != null
+                && unit.parentLevel() == 1 && unit.parentId() != null && unit.parentId() > 0) {
+            return unit.parentId();
+        }
+        return assignedUnitId;
+    }
+
+    /** Induk kelompok + seluruh anak (satu rumah, mis. Setama + biro-biro). */
+    public KelompokUnitsInclusive kelompokUnitsInclusive(long rootUnitId) {
+        String rootName = unitKerjaNameById(rootUnitId).orElse("");
+        List<Long> childIds = descendantUnitKerjaIds(rootUnitId);
+        List<String> childNames = descendantUnitKerjaNames(rootUnitId);
+        List<Long> ids = new ArrayList<>(childIds.size() + 1);
+        List<String> names = new ArrayList<>(childNames.size() + 1);
+        if (!rootName.isBlank()) {
+            ids.add(rootUnitId);
+            names.add(rootName);
+        }
+        ids.addAll(childIds);
+        names.addAll(childNames);
+        if (names.isEmpty()) {
+            return new KelompokUnitsInclusive(rootUnitId, rootName, List.of(rootUnitId), List.of(rootName));
+        }
+        return new KelompokUnitsInclusive(rootUnitId, rootName, ids, names);
+    }
+
+    public KelompokUnitsInclusive kelompokUnitsForDashboard(long assignedUnitId) {
+        record Assignment(String kode, Integer parentId, Integer parentLevel) {}
+        List<Assignment> assignments = jdbcTemplate.query("""
+                SELECT u.kode, u.parent_id, parent.level AS parent_level
+                FROM sireva.unit_kerja u
+                LEFT JOIN sireva.unit_kerja parent ON parent.id = u.parent_id
+                WHERE u.id = ?
+                """, (result, rowNumber) -> {
+            String kode = result.getString("kode");
+            int parentId = result.getInt("parent_id");
+            Integer id = result.wasNull() ? null : parentId;
+            int parentLevel = result.getInt("parent_level");
+            Integer level = result.wasNull() ? null : parentLevel;
+            return new Assignment(kode, id, level);
+        }, assignedUnitId);
+        if (assignments.isEmpty()) {
+            throw new IllegalStateException("Unit penugasan dashboard tidak ditemukan: " + assignedUnitId);
+        }
+        Assignment assignment = assignments.get(0);
+        String kode = assignment.kode() == null ? "" : assignment.kode().trim().toUpperCase(Locale.ROOT);
+        String prefix = kode.startsWith("PUSPEM_") ? "PUSPEM_"
+                : kode.startsWith("POLTEK_STIA_") ? "POLTEK_STIA_" : null;
+        if (assignment.parentLevel() != null && assignment.parentLevel() == 0
+                && assignment.parentId() != null && prefix != null) {
+            record Member(long id, String name) {}
+            List<Member> members = jdbcTemplate.query("""
+                    SELECT id, nama FROM sireva.unit_kerja
+                    WHERE parent_id = ? AND level = 2 AND nama IS NOT NULL AND TRIM(nama) <> ''
+                      AND LEFT(UPPER(TRIM(kode)), LENGTH(?)) = ?
+                    ORDER BY nama
+                    """, (result, rowNumber) -> new Member(result.getLong("id"), result.getString("nama")),
+                    assignment.parentId(), prefix, prefix);
+            if (members.stream().noneMatch(member -> member.id() == assignedUnitId)) {
+                throw new IllegalStateException("Unit penugasan tidak ditemukan dalam kelompok dashboard: " + assignedUnitId);
+            }
+            String label = prefix.equals("PUSPEM_") ? "Pusat Pembelajaran" : "Politeknik STIA LAN";
+            return new KelompokUnitsInclusive(assignedUnitId, label,
+                    members.stream().map(Member::id).toList(), members.stream().map(Member::name).toList());
+        }
+        return kelompokUnitsInclusive(resolveKelompokRootId(assignedUnitId));
+    }
+
+    public record KelompokUnitsInclusive(
+            long rootId,
+            String rootName,
+            List<Long> unitIds,
+            List<String> unitNames) {
+    }
+
+    public List<String> unitNamesForCapaian(DashboardUnitScope scope) {
+        if (scope.isAll()) {
+            return unitNames();
+        }
+        if (scope.isSingle()) {
+            return List.of(scope.singleName());
+        }
+        return scope.unitKerjaNames();
     }
 
     /** Cocokkan nama unit (fuzzy, sama logika dashboard) ke baris master `unit_kerja`. */
@@ -401,7 +575,7 @@ public class DashboardRepository {
         String f = unitFilter.trim().toLowerCase(Locale.ROOT);
         var rows = jdbcTemplate.queryForList("""
                 SELECT id, nama FROM sireva.unit_kerja
-                WHERE nama IS NOT NULL AND nama != 'Kepala LAN'
+                WHERE nama IS NOT NULL AND TRIM(nama) <> ''
                 """);
         Long exact = null;
         Long partial = null;
@@ -1683,6 +1857,21 @@ public class DashboardRepository {
             return Long.parseLong(base);
         } catch (NumberFormatException e) {
             return null;
+        }
+    }
+
+    public String resolveUnitKerjaNameById(Long unitKerjaId) {
+        if (unitKerjaId == null || unitKerjaId <= 0) {
+            return "";
+        }
+        try {
+            List<String> result = jdbcTemplate.queryForList(
+                    "SELECT nama FROM sireva.unit_kerja WHERE id = ?",
+                    new Object[]{unitKerjaId},
+                    String.class);
+            return result.isEmpty() ? "" : result.get(0);
+        } catch (Exception e) {
+            return "";
         }
     }
 }

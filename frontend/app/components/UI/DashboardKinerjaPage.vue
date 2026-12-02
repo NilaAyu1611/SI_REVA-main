@@ -1,11 +1,17 @@
 <template>
-  <div class="dashboard-page space-y-4" :class="{ 'dashboard-page--unit': isScopedUnitRole }">
+  <div class="dashboard-page space-y-4" :class="{ 'dashboard-page--unit': isScopedDashboardRole }">
     <header class="dash-top">
       <div class="dash-top__brand">
         <p class="dash-top__kicker">SI-REVA · LAN RI</p>
         <h1 class="dash-top__title">Dashboard Kinerja</h1>
-        <p v-if="isScopedUnitRole && authUser?.unit_kerja" class="dash-top__subtitle">
-          Unit {{ authUser.unit_kerja }} · Tahun capaian {{ selectedYear }}
+        <p v-if="isScopedDashboardRole && authUser?.unit_kerja" class="dash-top__subtitle">
+          {{ authUser.unit_kerja }}
+        </p>
+        <p v-else-if="dashboardKelompokLabel" class="dash-top__subtitle">
+          {{ dashboardKelompokLabel }}
+        </p>
+        <p v-else-if="isKelompokDashboardView" class="dash-top__subtitle">
+          Dashboard per kelompok
         </p>
         <p v-else class="dash-top__subtitle">
           Sistem Perencanaan dan Evaluasi Kinerja
@@ -44,8 +50,8 @@
       </div>
     </header>
 
-    <div v-if="isScopedUnitRole" class="dash-unit-deadline-below">
-      <UnitDashboardBerandaRow :tahun="selectedYear" :slug-base="slugBase" />
+    <div v-if="isScopedDashboardRole" class="dash-unit-deadline-below">
+      <UnitDashboardBerandaRow :tahun="selectedYear" :slug-base="slugBase" :read-only="isPimpinanRole" />
     </div>
 
     <div
@@ -54,7 +60,10 @@
       role="alert"
     >
       <p class="dash-alert__title">Data dashboard tidak dapat dimuat</p>
-      <p class="dash-alert__text">
+      <p v-if="isPimpinanRole" class="dash-alert__text">
+        Periksa koneksi dan unit penugasan pimpinan, lalu coba lagi.
+      </p>
+      <p v-else class="dash-alert__text">
         Backend API tidak merespons (pastikan layanan backend berjalan di port
         8081). Nomor di bawah menampilkan “—” sampai koneksi berhasil.
       </p>
@@ -77,53 +86,32 @@
   <section class="dash-block dash-block--capaian" aria-labelledby="dash-sec-capaian">
       <header class="dash-capaian-head">
         <h2 id="dash-sec-capaian" class="dash-capaian-head__title">Capaian {{ selectedYear }}</h2>
-        <p class="dash-capaian-head__lead">
-          Laporan pemantauan tahun {{ selectedYear }}, status Disetujui.
-        </p>
       </header>
 
       <div
         class="dash-kpi-board"
-        :class="{ 'dash-stat-grid--dim': statsUiBusy }"
+        :class="{ 'dash-stat-grid--dim': initialStatsLoad }"
       >
-        <article class="dash-kpi-card dash-kpi-card--blue" aria-labelledby="dash-kpi-capaian">
-          <div class="dash-kpi-card__decor" aria-hidden="true" />
-          <h3 id="dash-kpi-capaian" class="dash-kpi-card__title">Indeks capaian Perjanjian Kinerja</h3>
-          <div class="dash-kpi-card__rule" aria-hidden="true" />
-          <div class="dash-kpi-card__main">
-            <p class="dash-kpi-card__pct">{{ capaianHeroPercent }}</p>
-            <dl class="dash-kpi-card__facts">
-              <div class="dash-kpi-card__row">
-                <dt>Rata-rata capaian terlapor</dt>
-                <dd>{{ statPercent(yearStats?.capaian) }}</dd>
-              </div>
-            </dl>
-          </div>
-        </article>
-
         <article
           class="dash-kpi-card dash-kpi-card--orange"
           aria-labelledby="dash-kpi-iku"
         >
           <div class="dash-kpi-card__decor" aria-hidden="true" />
-          <h3 id="dash-kpi-iku" class="dash-kpi-card__title">IKU operasional {{ selectedYear }}</h3>
+          <h3 id="dash-kpi-iku" class="dash-kpi-card__title">Jumlah Indikator Kinerja</h3>
           <div class="dash-kpi-card__rule" aria-hidden="true" />
-          <div class="dash-kpi-card__main">
-            <p class="dash-kpi-card__pct dash-kpi-card__pct--num">{{ statNum(yearStats?.ikuPkAktifTotal) }}</p>
-            <dl class="dash-kpi-card__facts">
-              <div class="dash-kpi-card__row">
-                <dt>Total IKU Renstra</dt>
-                <dd>{{ statNum(effectiveStats?.totalIku) }}</dd>
-              </div>
-              <div class="dash-kpi-card__row">
-                <dt>Proporsi PK disetujui</dt>
-                <dd>{{ capaianPkCoveragePct }}</dd>
-              </div>
-              <div v-if="ikuTidakDilaksanakanShow" class="dash-kpi-card__row">
-                <dt>Tidak dilaksanakan</dt>
-                <dd>{{ statNum(yearStats?.ikuTidakDilaksanakanTotal) }}</dd>
-              </div>
-            </dl>
+          <div class="dash-kpi-card__main dash-kpi-card__main--stack">
+            <p class="dash-kpi-card__pct dash-kpi-card__pct--num">{{ ikuScopeTotalDisplay }}</p>
+            <p class="dash-kpi-card__hint">{{ ikuTotalCaption }}</p>
+          </div>
+        </article>
+
+        <article class="dash-kpi-card dash-kpi-card--blue" aria-labelledby="dash-kpi-capaian">
+          <div class="dash-kpi-card__decor" aria-hidden="true" />
+          <h3 id="dash-kpi-capaian" class="dash-kpi-card__title">Rata-rata capaian PK</h3>
+          <div class="dash-kpi-card__rule" aria-hidden="true" />
+          <div class="dash-kpi-card__main dash-kpi-card__main--stack">
+            <p class="dash-kpi-card__pct">{{ capaianHeroPercent }}</p>
+            <p class="dash-kpi-card__hint">Berdasarkan data tervalidasi.</p>
           </div>
         </article>
 
@@ -132,18 +120,29 @@
           aria-labelledby="dash-kpi-laporan"
         >
           <div class="dash-kpi-card__decor" aria-hidden="true" />
-          <h3 id="dash-kpi-laporan" class="dash-kpi-card__title">Kelengkapan pelaporan</h3>
+          <h3 id="dash-kpi-laporan" class="dash-kpi-card__title">Kelengkapan pengisian</h3>
           <div class="dash-kpi-card__rule" aria-hidden="true" />
-          <div class="dash-kpi-card__main">
-            <p class="dash-kpi-card__pct dash-kpi-card__pct--frac">{{ capaianLaporanFraction }}</p>
-            <dl class="dash-kpi-card__facts">
-              <div class="dash-kpi-card__row">
-                <dt>Laporan disetujui</dt>
-                <dd>{{ statNum(ikuDilaporkanDisplay) }}</dd>
+          <div class="dash-kpi-card__main dash-kpi-card__main--kelengkapan">
+            <p v-if="ikuKelengkapanSummary" class="dash-kpi-card__kelengkapan-lead">
+              {{ ikuKelengkapanSummary }}
+            </p>
+            <p v-else class="dash-kpi-card__kelengkapan-lead dash-kpi-card__kelengkapan-lead--muted">—</p>
+            <dl v-if="ikuKelengkapan" class="dash-kpi-card__facts dash-kpi-card__facts--status">
+              <div class="dash-kpi-card__row dash-kpi-card__row--status">
+                <dt>Disetujui</dt>
+                <dd>{{ statNum(ikuKelengkapan.disetujui) }}</dd>
               </div>
-              <div class="dash-kpi-card__row">
-                <dt>Belum terlapor</dt>
-                <dd>{{ statNum(capaianBelumTerlapor) }}</dd>
+              <div class="dash-kpi-card__row dash-kpi-card__row--status">
+                <dt>Menunggu validasi</dt>
+                <dd>{{ statNum(ikuKelengkapan.menunggu) }}</dd>
+              </div>
+              <div class="dash-kpi-card__row dash-kpi-card__row--status">
+                <dt>Draft</dt>
+                <dd>{{ statNum(ikuKelengkapan.draft) }}</dd>
+              </div>
+              <div class="dash-kpi-card__row dash-kpi-card__row--status">
+                <dt>Belum terisi</dt>
+                <dd>{{ statNum(ikuKelengkapan.belum) }}</dd>
               </div>
             </dl>
           </div>
@@ -159,7 +158,7 @@
           <h3 class="dash-kpi-card__title">IKU prioritas</h3>
           <div class="dash-kpi-card__rule" aria-hidden="true" />
           <div class="dash-kpi-card__main dash-kpi-card__main--stack">
-            <p class="dash-kpi-card__lead">Indikator di bawah target capaian.</p>
+            <p class="dash-kpi-card__lead">Indikator belum mencapai 100%.</p>
             <p class="dash-kpi-card__cta dash-kpi-card__link">Buka daftar</p>
           </div>
         </button>
@@ -177,11 +176,13 @@
           v-model:unit-sort="sortOrder"
           :stats="effectiveStats"
           :tahun="selectedYear"
-          :loading="statsUiBusy || (masterIkuPending && !masterIkuTotals.total)"
           :show-ss="dashShowSs"
           :show-sp="dashShowSp"
           :show-sk="dashShowSk"
+          :show-all-units="role === 'verifikator'"
+          :unit-preview-limit="role === 'super_admin' ? 5 : 3"
           @open-unit-series="openUnitSeriesModal"
+          @scroll-to-iku-prioritas="scrollToIkuPrioritasFromChart"
         />
       </ClientOnly>
       <DashboardUnitCapaianLineModal
@@ -190,29 +191,32 @@
         :tahun="selectedYear"
         @close="showUnitSeriesModal = false"
       />
-      <div class="dash-unit-cta">
-        <p class="dash-unit-cta__text">
-          {{ totalUnitsCount }} unit kerja · detail peringkat &amp; pencarian
-        </p>
+      <div class="dash-unit-cta dash-unit-cta--link-only">
         <button
           type="button"
           class="dash-link-btn"
           @click="showUnitModal = true"
         >
-          Lihat semua unit <span class="ml-0.5">&gt;</span>
+          Lihat daftar unit <span class="ml-0.5">&gt;</span>
         </button>
       </div>
     </section>
 
     <!-- Blok 4: IKU prioritas -->
-    <section class="dash-block" aria-labelledby="dash-sec-iku">
+    <section
+      id="dash-sec-iku"
+      class="dash-block dash-block--iku-prioritas"
+      :class="{ 'dash-block--iku-prioritas-pulse': ikuPrioritasScrollPulse }"
+      aria-labelledby="dash-sec-iku-title"
+    >
       <div class="dash-block__head dash-block__head--row">
         <div>
-          <h2 id="dash-sec-iku" class="dash-block__title">
+          <h2 id="dash-sec-iku-title" class="dash-block__title">
             Daftar IKU prioritas di bawah target
           </h2>
           <p class="dash-block__desc">
-           Indikator berstatus laporan disetujui dengan capaian di bawah target Perjanjian Kinerja.
+            Indikator yang belum mencapai 100%, termasuk status
+            <strong>Perlu Akselerasi</strong> dan <strong>Belum Tercapai</strong>.
           </p>
         </div>
       </div>
@@ -235,9 +239,9 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-if="!(yearStats?.ikuPrioritas?.length)">
+            <tr v-if="!prioritasPreviewRows.length">
               <td colspan="7" class="dash-prioritas__empty">
-                Belum ada IKU prioritas untuk ditampilkan.
+                Belum ada indikator di bawah 100% untuk ditampilkan.
               </td>
             </tr>
             <tr
@@ -265,7 +269,7 @@
                   <div class="dash-prioritas__bar-wrap" role="presentation">
                     <div
                       class="dash-prioritas__bar"
-                      :style="{ width: `${prioritasCapPct(row)}%`, background: capaianPctStatusColor(prioritasCapPct(row)) }"
+                      :style="prioritasBarStyle(row)"
                     />
                   </div>
                   <span class="dash-prioritas__pct">{{ row.capaian }}</span>
@@ -296,10 +300,12 @@
     <!-- Modal: Semua Capaian per Unit Kerja -->
     <div
       v-if="showUnitModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm transition-all duration-300"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 transition-opacity duration-200"
+      @click.self="showUnitModal = false"
     >
       <div
         class="bg-white rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden border border-slate-100 m-4 flex flex-col max-h-[85vh]"
+        @click.stop
       >
         <!-- Header -->
         <div
@@ -307,10 +313,10 @@
         >
           <div class="space-y-0.5">
             <h2 class="text-base font-extrabold text-slate-800">
-              Capaian Seluruh Unit Kerja
+              {{ unitModalTitle }}
             </h2>
             <p class="text-xs text-slate-500 font-medium">
-              Daftar lengkap capaian per unit — klik baris untuk grafik tren (Renstra · PK · realisasi)
+              {{ unitModalSubtitle }}
             </p>
           </div>
           <button
@@ -374,10 +380,6 @@
                 :title="unit.name"
               >
                 <span class="truncate">{{ unit.name }}</span>
-                <span
-                  class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[9px] font-extrabold shrink-0"
-                  >Rank #{{ unit.rank }}</span
-                >
               </div>
               <div class="flex items-center gap-3">
                 <div
@@ -385,10 +387,7 @@
                 >
                   <div
                     class="h-full rounded-full transition-all duration-500"
-                    :style="{
-                      width: `${Math.min(100, unit.value)}%`,
-                      backgroundColor: capaianPctStatusColor(unit.value),
-                    }"
+                    :style="unitModalBarStyle(unit.value)"
                   ></div>
                 </div>
                 <span
@@ -402,7 +401,15 @@
             v-if="filteredModalUnits.length === 0"
             class="text-center py-8 text-sm text-slate-400 font-medium"
           >
-            Tidak ditemukan unit kerja yang cocok dengan kata kunci.
+            <template v-if="searchQuery.trim()">
+              Tidak ditemukan unit kerja yang cocok dengan kata kunci.
+            </template>
+            <template v-else-if="modalCapaianUnits.length === 0">
+              Belum ada unit kerja dalam daftar capaian kelompok ini.
+            </template>
+            <template v-else>
+              Tidak ada baris yang ditampilkan.
+            </template>
           </div>
         </div>
 
@@ -419,13 +426,15 @@
       </div>
     </div>
 
-    <!-- Modal: Detail IKU Belum Tercapai / Perlu Perhatian -->
+    <!-- Modal: Detail IKU Belum Tercapai / Perlu Akselerasi -->
     <div
       v-if="showIkuModal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm transition-all duration-300"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 transition-opacity duration-200"
+      @click.self="showIkuModal = false"
     >
       <div
         class="bg-white rounded-2xl shadow-xl w-full max-w-5xl overflow-hidden border border-slate-100 m-4 flex flex-col max-h-[90vh]"
+        @click.stop
       >
         <!-- Header -->
         <div
@@ -433,7 +442,7 @@
         >
           <div class="space-y-0.5">
             <h2 class="text-base font-extrabold text-slate-800">
-              Detail IKU Belum Tercapai / Perlu Perhatian
+              Detail IKU Belum Tercapai / Perlu Akselerasi
             </h2>
             <p class="text-xs text-slate-500 font-medium">
               Seluruh Indikator Kinerja yang pencapaiannya belum memenuhi target
@@ -507,16 +516,16 @@
           </span>
           <span
             v-if="
-              filteredIkuPrioritas.filter((r) => r.status === 'Perlu Perhatian')
+              filteredIkuPrioritas.filter((r) => isPerluAkselerasiStatus(r.status))
                 .length > 0
             "
             class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-extrabold border border-amber-200"
           >
             {{
-              filteredIkuPrioritas.filter((r) => r.status === "Perlu Perhatian")
+              filteredIkuPrioritas.filter((r) => isPerluAkselerasiStatus(r.status))
                 .length
             }}
-            Perlu Perhatian
+            Perlu Akselerasi
           </span>
         </div>
 
@@ -596,11 +605,7 @@
                 </td>
                 <td
                   class="py-3 px-4 text-sm font-extrabold text-center"
-                  :class="
-                    parseFloat(row.capaian) >= 70
-                      ? 'text-amber-600'
-                      : 'text-red-600'
-                  "
+                  :class="ikuCapaianCellClass(row.capaian)"
                 >
                   {{ row.capaian }}
                 </td>
@@ -617,11 +622,7 @@
                 <td class="py-3 px-4 text-center">
                   <span
                     class="inline-block px-2 py-1 rounded-md text-[10px] font-extrabold uppercase tracking-wide border"
-                    :class="
-                      row.status === 'Belum Tercapai'
-                        ? 'bg-red-50 text-red-600 border-red-100'
-                        : 'bg-amber-50 text-amber-700 border-amber-100'
-                    "
+                    :class="ikuStatusBadgeClass(row.status)"
                     >{{ row.status }}</span
                   >
                 </td>
@@ -682,29 +683,93 @@ import {
   IconSearch,
   IconRefresh,
 } from "@tabler/icons-vue";
-import { isUnitKerjaDashboardRole } from "@/utils/kinerjaOrgAudience";
+import {
+  isKelompokDashboardRole,
+  isUnitKerjaDashboardRole,
+} from "@/utils/kinerjaOrgAudience";
+import { isGlobalDashboardRole, resolveDashboardKelompokScope } from "@/utils/dashboardKelompokScope";
 
 const route = useRoute();
-const { role, authUser } = useAuthUser();
+const { role, authUser, refreshAuthProfile } = useAuthUser();
 
 const unitKinerjaScope = computed(() => resolveUnitKinerjaScope(authUser.value))
 /** Panel deadline + filter API per nama unit — hanya role `unit_kerja`. */
 const isScopedUnitRole = computed(() => isUnitKerjaDashboardRole(role.value))
+const isPimpinanRole = computed(() => role.value === "pimpinan")
+const isScopedDashboardRole = computed(() => isScopedUnitRole.value || isPimpinanRole.value)
+
+/** Pimpinan dan user admin memakai tampilan kelompok. */
+const isKelompokDashboardView = computed(
+  () => isKelompokDashboardRole(role.value) && !isGlobalDashboardRole(role.value),
+)
+
+const dashboardKelompokScope = computed(() =>
+  resolveDashboardKelompokScope(authUser.value, role.value),
+);
+
+const dashboardKelompokId = computed(() => dashboardKelompokScope.value.unitKerjaId);
+
+const dashboardKelompokLabel = computed(() => {
+  if (isGlobalDashboardRole(role.value)) return "";
+  const groupName = String(yearStats.value?.kelompokUnitKerjaNama ?? "").trim();
+  if (groupName) return groupName;
+  const fromUser = String(authUser.value?.unit_kerja ?? "").trim();
+  if (fromUser) return fromUser;
+  const fromPenugasan = String(
+    yearStats.value?.kelompokPenugasanUnitNama ?? "",
+  ).trim();
+  if (fromPenugasan) return fromPenugasan;
+  const fromScope = dashboardKelompokScope.value.unitLabel;
+  if (fromScope) return fromScope;
+  return "";
+});
 
 const chartsBlockDesc =
-  'Capaian per sasaran, status indikator, dan peringkat unit kerja.'
+  "Distribusi capaian indikator kinerja dan unit kerja.";
+
+function isPerluAkselerasiStatus(status?: string) {
+  return status === "Perlu Akselerasi" || status === "Perlu Perhatian";
+}
+
+function ikuCapaianCellClass(capaian: string | number | undefined) {
+  const key = capaianPctStatusKey(parseFloat(String(capaian ?? "")));
+  if (key === "tercapai") return "text-emerald-600";
+  if (key === "perlu") return "text-amber-600";
+  return "text-red-600";
+}
+
+function unitModalBarStyle(value: number) {
+  const n = Math.min(100, Math.max(0, Number(value) || 0));
+  return {
+    width: n <= 0 ? "4%" : `${n}%`,
+    backgroundColor: capaianPctStatusColor(value),
+  };
+}
+
+function ikuStatusBadgeClass(status?: string) {
+  if (status === "Tercapai") {
+    return "bg-emerald-50 text-emerald-700 border-emerald-100";
+  }
+  if (status === "Belum Tercapai") {
+    return "bg-red-50 text-red-600 border-red-100";
+  }
+  if (isPerluAkselerasiStatus(status)) {
+    return "bg-amber-50 text-amber-700 border-amber-100";
+  }
+  return "bg-slate-50 text-slate-600 border-slate-100";
+}
 const dashShowSs = computed(() =>
-  !isScopedUnitRole.value ||
+  !isScopedDashboardRole.value ||
   unitKinerjaScope.value.perencanaanKeys.includes("strategis") ||
   unitKinerjaScope.value.pemantauanKeys.includes("strategis"),
 )
 const dashShowSp = computed(() =>
-  !isScopedUnitRole.value ||
+  !isScopedDashboardRole.value ||
   unitKinerjaScope.value.perencanaanKeys.includes("program") ||
   unitKinerjaScope.value.pemantauanKeys.includes("program"),
 )
 const dashShowSk = computed(() =>
-  !isScopedUnitRole.value ||
+  !isScopedDashboardRole.value ||
   unitKinerjaScope.value.perencanaanKeys.includes("kegiatan") ||
   unitKinerjaScope.value.pemantauanKeys.includes("kegiatan"),
 )
@@ -746,7 +811,9 @@ function statNum(v: unknown): number | string {
 function statPercent(v: unknown): string {
   if (v === null || v === undefined) return "—";
   const n = Number(v);
-  return Number.isFinite(n) ? `${n}%` : "—";
+  if (!Number.isFinite(n)) return "—";
+  const rounded = Math.round(n * 10) / 10;
+  return `${rounded}%`;
 }
 
 const { totals: masterIkuTotals, pending: masterIkuPending, refresh: refreshMasterIku } =
@@ -763,11 +830,18 @@ function isStatsForYear(
   return t === year
 }
 
-/** Total IKU + breakdown: pakai hitungan halaman master (bukan distinct ID backend). */
+const dashboardScopedStats = computed(
+  () =>
+    isScopedUnitRole.value ||
+    !!unitKerjaQueryName.value ||
+    (isKelompokDashboardView.value && !!dashboardKelompokId.value),
+)
+
+/** Total IKU Renstra global (152) hanya bila tidak ada filter unit/kelompok. */
 const effectiveStats = computed(() => {
   const s = stats.value
   if (!s || !isStatsForYear(s, selectedYear.value)) return undefined
-  if (isScopedUnitRole.value || unitKerjaQueryName.value) return s
+  if (dashboardScopedStats.value) return s
   if (String(s.totalIkuSumber ?? '') === 'master_level_scope' && Number(s.totalIku) > 0) {
     return s
   }
@@ -786,16 +860,93 @@ const effectiveStats = computed(() => {
 const capaianHeroPercent = computed(() => {
   const s = effectiveStats.value
   if (!s) return "—"
-  const w = capaianOverallRadialValue(s)
-  return statPercent(w ?? s.capaian)
+  return statPercent(capaianOverallRadialValue(s) ?? s.capaian)
 })
 
-const capaianLaporanFraction = computed(() => {
-  const reported = capaianReportedTotal(effectiveStats.value ?? null)
-  const op = ikuPkAktifTotal(effectiveStats.value ?? null)
-  if (reported === null || op <= 0) return "—"
-  return `${reported}/${op} IKU`
+function kelengkapanCoerce(v: unknown): number | null {
+  if (v === null || v === undefined) return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+/** Status laporan per indikator katalog unit (sinkron dengan drill-down modal). */
+const ikuKelengkapan = computed(() => {
+  const s = yearStats.value as Record<string, unknown> | null | undefined
+  if (!s) return null
+  const total = kelengkapanCoerce(s.ikuScopeIndikatorTotal ?? s.ikuPkAktifTotal)
+  if (total == null || total <= 0) return null
+
+  const hasScopeBreakdown =
+    kelengkapanCoerce(s.ikuScopeLaporanDisetujui) != null ||
+    kelengkapanCoerce(s.ikuScopeMenungguValidasi) != null ||
+    kelengkapanCoerce(s.ikuScopeDraft) != null ||
+    kelengkapanCoerce(s.ikuScopeBelumTerisi) != null
+
+  let disetujui = kelengkapanCoerce(s.ikuScopeLaporanDisetujui)
+  let menunggu = kelengkapanCoerce(s.ikuScopeMenungguValidasi)
+  let draft = kelengkapanCoerce(s.ikuScopeDraft)
+  let belum = kelengkapanCoerce(s.ikuScopeBelumTerisi)
+
+  if (!hasScopeBreakdown) {
+    disetujui = kelengkapanCoerce(s.capaianReportedTotal) ?? 0
+    menunggu = 0
+    draft = 0
+    belum = Math.max(0, total - disetujui)
+  } else {
+    disetujui = disetujui ?? 0
+    menunggu = menunggu ?? 0
+    draft = draft ?? 0
+    belum = belum ?? Math.max(0, total - disetujui - menunggu - draft)
+  }
+
+  const tercapai =
+    kelengkapanCoerce(s.ikuScopeTercapai) ??
+    kelengkapanCoerce(s.ikuStatusTercapai) ??
+    0
+
+  return {
+    total,
+    disetujui,
+    menunggu,
+    draft,
+    belum,
+    tercapai,
+    fraction: `${disetujui}/${total}`,
+  }
 })
+
+const ikuScopeTotalDisplay = computed(() => {
+  const k = ikuKelengkapan.value
+  if (k?.total != null) return k.total
+  const s = yearStats.value
+  const n = Number(s?.ikuScopeIndikatorTotal ?? s?.ikuPkAktifTotal)
+  return Number.isFinite(n) && n >= 0 ? n : "—"
+})
+
+const ikuTotalCaption = computed(() => {
+  const k = ikuKelengkapan.value
+  const n =
+    k?.total ??
+    kelengkapanCoerce(
+      typeof ikuScopeTotalDisplay.value === "number"
+        ? ikuScopeTotalDisplay.value
+        : null,
+    )
+  if (n == null || n < 0) return `Total IKU · tahun ${selectedYear.value}`
+  return `Total ${n} IKU · tahun ${selectedYear.value}`
+})
+
+const ikuKelengkapanSummary = computed(() => {
+  const k = ikuKelengkapan.value
+  if (!k) return ""
+  return `${k.disetujui} dari ${k.total} indikator · laporan disetujui`
+})
+
+const capaianLaporanFractionScoped = computed(
+  () => ikuKelengkapan.value?.fraction ?? "—",
+)
+
+const capaianLaporanFraction = computed(() => capaianLaporanFractionScoped.value)
 
 const capaianBelumTerlapor = computed(() => {
   const reported = capaianReportedTotal(effectiveStats.value ?? null)
@@ -832,9 +983,18 @@ const prioritasPreviewRows = computed(() => {
 
 function prioritasCapPct(row: IkuPrioritasRow): number {
   const n = Number(row.capNum)
-  if (Number.isFinite(n)) return Math.min(100, Math.max(0, n))
+  if (Number.isFinite(n)) return Math.max(0, n)
   const parsed = parseFloat(String(row.capaian ?? '').replace('%', ''))
-  return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 0
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0
+}
+
+function prioritasBarStyle(row: IkuPrioritasRow) {
+  const pct = prioritasCapPct(row)
+  const width = pct <= 0 ? 4 : Math.min(100, pct)
+  return {
+    width: `${width}%`,
+    background: capaianPctStatusColor(pct),
+  }
 }
 
 function prioritasStatusLabel(row: IkuPrioritasRow): string {
@@ -851,8 +1011,8 @@ function prioritasStatusBadgeClass(row: IkuPrioritasRow): string {
 const ikuPrioritasFooterLine = computed(() => {
   const n = effectiveStats.value?.ikuPrioritas?.length ?? 0
   const shown = Math.min(PRIORITAS_PREVIEW, n)
-  if (n <= 0) return 'Tidak ada IKU di bawah target capaian.'
-  return `Menampilkan ${shown} dari ${n} IKU di bawah target capaian`
+  if (n <= 0) return 'Tidak ada indikator di bawah 100%.'
+  return `Menampilkan ${shown} dari ${n} indikator belum tercapai penuh`
 })
 
 const ikuDilaporkanDisplay = computed(() => {
@@ -865,9 +1025,43 @@ const ikuTidakDilaksanakanShow = computed(() => {
   return Number.isFinite(n) && n > 0
 })
 
+function findVerticalScrollParent(el: HTMLElement): HTMLElement | null {
+  let node: HTMLElement | null = el.parentElement
+  while (node) {
+    const oy = window.getComputedStyle(node).overflowY
+    if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 4) {
+      return node
+    }
+    node = node.parentElement
+  }
+  const main = document.querySelector('.custom-content-scroll')
+  return main instanceof HTMLElement ? main : null
+}
+
 function scrollToIkuPrioritas() {
   if (!import.meta.client) return
-  document.getElementById('dash-sec-iku')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const target = document.getElementById('dash-sec-iku')
+  if (!target) return
+
+  const scroller = findVerticalScrollParent(target)
+  if (scroller) {
+    const scTop = scroller.getBoundingClientRect().top
+    const tTop = target.getBoundingClientRect().top
+    const top = scroller.scrollTop + (tTop - scTop) - 20
+    scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+    return
+  }
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+const ikuPrioritasScrollPulse = ref(false)
+
+function scrollToIkuPrioritasFromChart() {
+  scrollToIkuPrioritas()
+  ikuPrioritasScrollPulse.value = true
+  window.setTimeout(() => {
+    ikuPrioritasScrollPulse.value = false
+  }, 2200)
 }
 
 const {
@@ -877,11 +1071,20 @@ const {
   refresh: refreshStats,
 } = useFetch<any>("/api/dashboard/stats", {
   lazy: true,
+  server: false,
+  credentials: "include",
+  key: computed(
+    () =>
+      `dashboard-stats-${selectedYear.value}-${unitKerjaQueryName.value ?? ""}-${dashboardKelompokId.value ?? "all"}`,
+  ),
   query: computed(() => ({
     tahun: selectedYear.value,
     ...(unitKerjaQueryName.value ? { unitKerja: unitKerjaQueryName.value } : {}),
+    ...(dashboardKelompokId.value
+      ? { unitKelompokId: dashboardKelompokId.value }
+      : {}),
   })),
-  watch: [selectedYear, unitKerjaQueryName],
+  watch: [selectedYear, unitKerjaQueryName, dashboardKelompokId],
   onResponse({ response }) {
     if (response.ok) touchLastUpdate();
   },
@@ -894,6 +1097,9 @@ const yearStats = computed(() =>
 const statsUiBusy = computed(
   () => statsPending.value || !isStatsForYear(stats.value, selectedYear.value),
 );
+
+/** Hanya saat muat pertama — jangan kunci interaksi saat refresh data di belakang layar. */
+const initialStatsLoad = computed(() => !yearStats.value && statsPending.value);
 
 function doRefreshStats() {
   void refreshStats();
@@ -914,6 +1120,9 @@ let dashboardPollTimer: ReturnType<typeof setInterval> | undefined;
 
 onMounted(() => {
   if (!import.meta.client) return;
+  if (!isScopedUnitRole.value) {
+    void refreshAuthProfile().then(() => refreshStats());
+  }
   void refreshMasterIku();
   window.addEventListener("focus", onDashboardResync);
   document.addEventListener("visibilitychange", onVisibilityChange);
@@ -931,15 +1140,6 @@ onUnmounted(() => {
 
 const sortOrder = ref("tertinggi");
 
-const sortedCapaianUnit = computed(() => {
-  const units = unitsWithRank.value;
-  return [...units].sort((a, b) => {
-    return sortOrder.value === "tertinggi"
-      ? b.value - a.value
-      : a.value - b.value;
-  });
-});
-
 // Modal & Filter States for Unit Kerja Capaian
 const showUnitModal = ref(false);
 const showUnitSeriesModal = ref(false);
@@ -947,16 +1147,34 @@ const unitSeriesName = ref("");
 const searchQuery = ref("");
 const modalSortOrder = ref("tertinggi");
 
-type UnitCapaianRow = { name: string; value: number; rank?: number };
+type UnitCapaianRow = { name: string; value: number };
+
+const unitModalTitle = computed(() => {
+  if (dashboardKelompokId.value && dashboardKelompokLabel.value) {
+    return `Capaian Unit Kerja — ${dashboardKelompokLabel.value}`;
+  }
+  return "Capaian Unit Kerja";
+});
+
+const unitModalSubtitle = computed(() => {
+  if (dashboardKelompokId.value) {
+    return "klik baris untuk melihat grafik (Renstra · PK · realisasi)";
+  }
+  return "Daftar capaian per unit — klik baris untuk melihat grafik (Renstra · PK · realisasi)";
+});
 
 function openUnitSeriesModal(unit: UnitCapaianRow) {
   unitSeriesName.value = unit.name;
   showUnitSeriesModal.value = true;
 }
 
+const modalCapaianUnits = computed(() => {
+  const units = (yearStats.value?.capaianUnit as UnitCapaianRow[] | undefined) ?? [];
+  return units.filter((u) => String(u?.name ?? "").trim().length > 0);
+});
+
 const filteredModalUnits = computed(() => {
-  const units = unitsWithRank.value;
-  let result = [...units];
+  let result = [...modalCapaianUnits.value];
   if (searchQuery.value.trim()) {
     const q = searchQuery.value.toLowerCase();
     result = result.filter((u) => u.name.toLowerCase().includes(q));
@@ -974,16 +1192,6 @@ const filteredModalUnits = computed(() => {
 });
 
 const totalUnitsCount = computed(() => yearStats.value?.capaianUnit?.length || 0);
-
-// Pre-calculate absolute rank for each unit kerja based on achievement value
-const unitsWithRank = computed(() => {
-  const units = yearStats.value?.capaianUnit || [];
-  const sorted = [...units].sort((a, b) => b.value - a.value);
-  return units.map((u) => {
-    const rank = sorted.findIndex((s) => s.name === u.name) + 1;
-    return { ...u, rank };
-  });
-});
 
 // Path to view all IKUs (Indikator Kinerja Utama) by user role
 const ikuLihatSemuaPath = computed(() => {
@@ -1008,7 +1216,7 @@ const ikuLihatSemuaPath = computed(() => {
   return `/${slug}/pemantauan-kinerja/sasaran-kegiatan`;
 });
 
-// Modal & Filter States for IKU Prioritas / Perlu Perhatian
+// Modal & Filter States for IKU Prioritas / Perlu Akselerasi
 const showIkuModal = ref(false);
 const ikuSearchQuery = ref("");
 const ikuSortOrder = ref("terendah");
@@ -1154,10 +1362,8 @@ const filteredIkuPrioritas = computed(() => {
   border-top: 1px solid #e2e8f0;
 }
 
-.dash-unit-cta__text {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #64748b;
+.dash-unit-cta--link-only {
+  justify-content: flex-end;
 }
 
 .dash-top__tools {
@@ -1233,6 +1439,15 @@ const filteredIkuPrioritas = computed(() => {
 }
 
 /* —— Section blocks —— */
+.dash-block--iku-prioritas {
+  scroll-margin-top: 1.25rem;
+}
+
+.dash-block--iku-prioritas-pulse .dash-prioritas {
+  box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.45);
+  transition: box-shadow 0.35s ease;
+}
+
 .dash-block__head {
   margin-bottom: 1rem;
 }
@@ -1297,19 +1512,12 @@ const filteredIkuPrioritas = computed(() => {
 }
 
 .dash-capaian-head__title {
+  margin: 0;
   font-size: 0.9375rem;
   font-weight: 700;
   color: #1e293b;
   letter-spacing: 0.01em;
   text-transform: uppercase;
-}
-
-.dash-capaian-head__lead {
-  margin: 0.35rem 0 0;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #64748b;
-  line-height: 1.5;
 }
 
 .dash-kpi-board {
@@ -1453,6 +1661,63 @@ const filteredIkuPrioritas = computed(() => {
   flex-direction: column;
   align-items: stretch;
   gap: 0.5rem;
+}
+
+.dash-kpi-card__hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.45;
+  opacity: 0.92;
+}
+
+.dash-kpi-card__main--kelengkapan {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+
+.dash-kpi-card__kelengkapan-lead {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  opacity: 0.96;
+}
+
+.dash-kpi-card__kelengkapan-lead--muted {
+  opacity: 0.75;
+}
+
+.dash-kpi-card__facts--status {
+  margin: 0;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.dash-kpi-card__row--status {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+}
+
+.dash-kpi-card__row--status dt {
+  font-weight: 600;
+  opacity: 0.92;
+}
+
+.dash-kpi-card__row--status dd {
+  margin: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
 }
 
 .dash-kpi-card__lead {
@@ -1639,8 +1904,7 @@ const filteredIkuPrioritas = computed(() => {
 }
 
 .dash-stat-grid--dim {
-  opacity: 0.55;
-  pointer-events: none;
+  opacity: 0.7;
 }
 
 .dash-stat {

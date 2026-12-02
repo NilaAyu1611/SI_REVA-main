@@ -95,14 +95,14 @@ export function capaianLevelRadialValue(
   stats: Record<string, unknown> | null | undefined,
   level: SasaranLevel,
 ): number {
-  const pct = Math.min(100, Math.round(numCapaian(stats?.[LEVEL_CAPAIAN_KEY[level]])))
+  const pct = Math.round(numCapaian(stats?.[LEVEL_CAPAIAN_KEY[level]]) * 10) / 10
   const reported = capaianLevelReported(stats, level)
   const operasional = capaianLevelPkAktif(stats, level)
   if (reported === null || operasional <= 0 || reported >= operasional) return pct
-  return Math.min(100, Math.round((pct * reported) / operasional))
+  return Math.round(((pct * reported) / operasional) * 10) / 10
 }
 
-/** Kartu ringkasan dashboard: rata capaian × proporsi laporan (6/7 tidak ≈ 100%). */
+/** Kartu ringkasan dashboard: rata-rata capaian IKU yang sudah dilaporkan. */
 export function capaianOverallRadialValue(
   stats: Record<string, unknown> | null | undefined,
 ): number | null {
@@ -110,10 +110,7 @@ export function capaianOverallRadialValue(
   if (raw === null || raw === undefined) return null
   const cap = numCapaian(raw)
   if (!Number.isFinite(cap)) return null
-  const reported = capaianReportedTotal(stats)
-  const operasional = ikuPkAktifTotal(stats)
-  if (reported === null || operasional <= 0 || reported >= operasional) return cap
-  return Math.round((cap * reported) / operasional * 100) / 100
+  return cap
 }
 
 /** Legenda ringkas cincin sasaran — hanya tingkat SS/SP/SK, tanpa mengulang ringkasan global. */

@@ -10,6 +10,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import id.go.sireva.dashboard.DashboardUnitScope;
+
 @Repository
 public class IkuPelaksanaanTahunanRepository {
     private static final String SELECT_BASE = """
@@ -132,32 +134,55 @@ public class IkuPelaksanaanTahunanRepository {
     }
 
     public long countDistinctTidakDilaksanakanStrategis(int tahun, String unitFilter) {
-        return countPelaksanaan("strategis", tahun, "tidak_dilaksanakan", unitFilter, false);
+        return countDistinctTidakDilaksanakanStrategis(tahun, toScope(unitFilter));
+    }
+
+    public long countDistinctTidakDilaksanakanStrategis(int tahun, DashboardUnitScope scope) {
+        return countPelaksanaan("strategis", tahun, "tidak_dilaksanakan", scope, false);
     }
 
     public long countDistinctTidakDilaksanakanProgramEselon1(int tahun, String unitFilter) {
-        return countPelaksanaan("program", tahun, "tidak_dilaksanakan", unitFilter, true);
+        return countDistinctTidakDilaksanakanProgramEselon1(tahun, toScope(unitFilter));
+    }
+
+    public long countDistinctTidakDilaksanakanProgramEselon1(int tahun, DashboardUnitScope scope) {
+        return countPelaksanaan("program", tahun, "tidak_dilaksanakan", scope, true);
     }
 
     public long countDistinctTidakDilaksanakanKegiatanEselon2(int tahun, String unitFilter) {
-        return countPelaksanaan("kegiatan", tahun, "tidak_dilaksanakan", unitFilter, true);
+        return countDistinctTidakDilaksanakanKegiatanEselon2(tahun, toScope(unitFilter));
+    }
+
+    public long countDistinctTidakDilaksanakanKegiatanEselon2(int tahun, DashboardUnitScope scope) {
+        return countPelaksanaan("kegiatan", tahun, "tidak_dilaksanakan", scope, true);
     }
 
     public long countDistinctDitundaTotal(int tahun, String unitFilter) {
+        return countDistinctDitundaTotal(tahun, toScope(unitFilter));
+    }
+
+    public long countDistinctDitundaTotal(int tahun, DashboardUnitScope scope) {
         if (!tableExists()) {
             return 0;
         }
-        long ss = countPelaksanaan("strategis", tahun, "ditunda", unitFilter, false);
-        long sp = countPelaksanaan("program", tahun, "ditunda", unitFilter, true);
-        long sk = countPelaksanaan("kegiatan", tahun, "ditunda", unitFilter, true);
+        long ss = countPelaksanaan("strategis", tahun, "ditunda", scope, false);
+        long sp = countPelaksanaan("program", tahun, "ditunda", scope, true);
+        long sk = countPelaksanaan("kegiatan", tahun, "ditunda", scope, true);
         return ss + sp + sk;
+    }
+
+    private static DashboardUnitScope toScope(String unitFilter) {
+        if (unitFilter == null || unitFilter.isBlank()) {
+            return DashboardUnitScope.all();
+        }
+        return DashboardUnitScope.single(unitFilter.trim());
     }
 
     private long countPelaksanaan(
             String level,
             int tahun,
             String pelaksanaan,
-            String unitFilter,
+            DashboardUnitScope scope,
             boolean eselonScoped) {
         if (!tableExists()) {
             return 0;
@@ -180,7 +205,7 @@ public class IkuPelaksanaanTahunanRepository {
         if (eselonScoped && "kegiatan".equals(level)) {
             sql.append(" AND uk.level = 2");
         }
-        appendUnitKerjaFilter(sql, args, unitFilter);
+        scope.appendSqlUkFilter(sql, args);
         try {
             Long value = jdbcTemplate.queryForObject(sql.toString(), Long.class, args.toArray());
             return value == null ? 0 : value;

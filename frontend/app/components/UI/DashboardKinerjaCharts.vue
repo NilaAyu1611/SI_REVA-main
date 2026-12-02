@@ -1,67 +1,80 @@
 <template>
-  <div
-    class="dash-charts"
-    :class="{ 'dash-charts--dim': loading }"
-    aria-live="polite"
-  >
+  <div class="dash-charts" aria-live="polite">
     <div class="dash-charts__grid">
-      <div class="dash-charts__pair">
-        <!-- Capaian 3 sasaran — cincin radial -->
-        <article class="dash-charts__card dash-charts__card--inset">
-          <header class="dash-charts__head dash-charts__head--tight">
-            <h3 class="dash-charts__title">Capaian sasaran</h3>
-            <p class="dash-charts__sub">Capaian per tingkat sasaran SS · SP · SK.</p>
-          </header>
-          <div class="dash-charts__split dash-charts__split--radial">
-            <div class="dash-charts__viz">
-              <apexchart
-                v-if="sasaranChartReady"
-                type="radialBar"
-                height="260"
-                :series="sasaranRadialSeries"
-                :options="sasaranRadialOptions"
-              />
-              <div v-else class="dash-charts__placeholder dash-charts__placeholder--sm">Memuat…</div>
-            </div>
-            <ul v-if="sasaranChartReady" class="dash-sasaran-legend" aria-hidden="true">
-              <li v-for="item in sasaranLegendItems" :key="item.key">
-                <span class="dash-sasaran-legend__dot" :style="{ background: item.color }" />
-                <span class="dash-sasaran-legend__text">{{ item.label }}</span>
-                <strong class="dash-sasaran-legend__val">{{ item.pctLabel }}</strong>
-              </li>
-            </ul>
+      <article class="dash-charts__card dash-charts__card--full dash-charts__card--distribution">
+        <header class="dash-charts__head dash-charts__head--tight">
+          <h3 class="dash-charts__title">Distribusi Capaian Indikator Kinerja</h3>
+          <p class="dash-charts__sub dash-charts__sub--meta">
+            {{ ikuChartSubtitle }}
+          </p>
+        </header>
+        <div class="dash-charts__split dash-charts__split--donut">
+          <div class="dash-charts__viz dash-charts__viz--donut">
+            <apexchart
+              v-if="ikuChartReady"
+              type="donut"
+              height="240"
+              :series="ikuDonutSeries"
+              :options="ikuDonutOptions"
+              @click="onIkuDonutChartClick"
+            />
+            <div v-else class="dash-charts__placeholder dash-charts__placeholder--sm">Memuat…</div>
           </div>
-        </article>
-
-        <!-- Status IKU -->
-        <article class="dash-charts__card dash-charts__card--inset">
-          <header class="dash-charts__head dash-charts__head--tight">
-            <h3 class="dash-charts__title">Status indikator (SS · SP · SK)</h3>
-            <p class="dash-charts__sub">{{ ikuStatusSubline }}</p>
-          </header>
-          <div class="dash-charts__split dash-charts__split--donut">
-            <div class="dash-charts__viz dash-charts__viz--donut">
-              <apexchart
-                v-if="ikuChartReady"
-                type="donut"
-                height="228"
-                :series="ikuDonutSeries"
-                :options="ikuDonutOptions"
-              />
-              <div v-else class="dash-charts__placeholder dash-charts__placeholder--sm">Memuat…</div>
-            </div>
-            <ul v-if="ikuChartReady" class="dash-iku-legend">
+          <div v-if="ikuChartReady" class="dash-charts__donut-side">
+            <ul class="dash-iku-legend" aria-label="Legenda distribusi capaian">
               <li v-for="row in ikuLegendRows" :key="row.key">
-                <span class="dash-iku-legend__dot" :style="{ background: row.color }" />
-                <span class="dash-iku-legend__label">
-                  <span class="dash-iku-legend__label-main">{{ row.label }}</span>
-                </span>
-                <span class="dash-iku-legend__nums">{{ row.count }} · {{ row.pct }}</span>
+                <button
+                  type="button"
+                  class="dash-iku-legend__btn"
+                  :class="{
+                    'dash-iku-legend__btn--active': row.key === 'ok' && tercapaiPanelOpen,
+                  }"
+                  :aria-expanded="row.key === 'ok' ? tercapaiPanelOpen : undefined"
+                  :disabled="row.key === 'ok' && row.count <= 0"
+                  @click="onIkuLegendClick(row.key)"
+                >
+                  <span class="dash-iku-legend__dot" :style="{ background: row.color }" />
+                  <span class="dash-iku-legend__text">{{ row.label }}</span>
+                  <span class="dash-iku-legend__nums">{{ row.count }} · {{ row.pct }}</span>
+                </button>
               </li>
             </ul>
+            <div
+              v-if="tercapaiPanelOpen && ikuTercapaiLegendCount > 0"
+              class="dash-iku-tercapai-src"
+              aria-label="Daftar indikator tercapai"
+            >
+              <div class="dash-iku-tercapai-src__head">
+                <p class="dash-iku-tercapai-src__title">
+                  Indikator tercapai ({{ ikuTercapaiList.length }})
+                </p>
+                <button type="button" class="dash-iku-tercapai-src__close" @click="tercapaiPanelOpen = false">
+                  Tutup
+                </button>
+              </div>
+              <ul
+                v-if="ikuTercapaiList.length"
+                class="dash-iku-tercapai-src__list"
+                :class="{ 'dash-iku-tercapai-src__list--scroll': ikuTercapaiList.length > TERCAPAI_SCROLL_THRESHOLD }"
+              >
+                <li v-for="(row, idx) in ikuTercapaiList" :key="`${row.iku}-${idx}`">
+                  <span class="dash-iku-tercapai-src__name">{{ row.iku }}</span>
+                  <span class="dash-iku-tercapai-src__meta">
+                    <span
+                      class="dash-iku-tercapai-src__pct"
+                      :style="{ color: IKU_STATUS_COLORS.tercapai }"
+                    >{{ row.capaian }}</span>
+                    · {{ row.unitLabel }}
+                  </span>
+                </li>
+              </ul>
+              <p v-else class="dash-iku-tercapai-src__empty">
+                Rincian indikator belum tersedia. Gunakan tabel di bawah untuk daftar lengkap.
+              </p>
+            </div>
           </div>
-        </article>
-      </div>
+        </div>
+      </article>
 
       <div class="dash-charts__unit-toolbar">
         <span class="dash-charts__unit-toolbar-label">Urutan unit kerja</span>
@@ -83,19 +96,14 @@
       <article class="dash-charts__card dash-charts__card--full dash-charts__card--bar">
         <header class="dash-charts__head dash-charts__head--tight">
           <h3 class="dash-charts__title">Capaian per unit kerja</h3>
-          <p class="dash-charts__sub">
-            {{ unitCount }} unit dengan capaian terisi dari {{ unitTotalRegistered }} terdaftar
-            <template v-if="unitCount > unitPreview.length">
-              · pratinjau {{ unitPreview.length }} unit
-            </template>
-          </p>
-          <p class="dash-charts__sub dash-charts__sub--meta">           
+          <p class="dash-charts__sub dash-charts__sub--meta">
             <span class="dash-charts__click-hint">Klik progres pada setiap unit untuk melihat detailnya.</span>
+            <span v-if="showAllUnits && unitPreview.length > 6"> Geser ke bawah untuk melihat semua unit.</span>
           </p>
         </header>
-        <div class="dash-charts__canvas dash-charts__canvas--bar">
+        <div class="dash-charts__canvas dash-charts__canvas--bar" :class="{ 'dash-charts__canvas--scroll': showAllUnits }">
           <template v-if="unitChartReady && unitPreview.length">
-            <ul class="dash-unit-bars dash-unit-bars--mobile" aria-label="Pratinjau capaian unit kerja">
+            <ul class="dash-unit-bars dash-unit-bars--mobile" aria-label="Capaian unit kerja">
               <li
                 v-for="u in unitPreview"
                 :key="u.name"
@@ -122,6 +130,7 @@
                 :height="unitChartHeight"
                 :series="unitSeries"
                 :options="unitOptions"
+                @click="onUnitBarChartClick"
               />
             </div>
           </template>
@@ -138,17 +147,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { IconChevronDown } from '@tabler/icons-vue'
-import {
-  capaianLevelRadialValue,
-  formatLevelCapaianLegendBrief,
-  type SasaranLevel,
-} from '@/utils/dashboardCapaianTransparency'
 import {
   capaianPctStatusColor,
   capaianPctStatusLabel,
-  formatIkuStatusChartSub,
   IKU_STATUS_COLORS,
   ikuStatusBreakdown,
 } from '@/utils/dashboardIkuStatus'
@@ -156,24 +159,32 @@ import {
 const emit = defineEmits<{
   openUnitSeries: [UnitRow]
   'update:unitSort': ['tertinggi' | 'terendah']
+  /** Gulir ke tabel IKU prioritas di halaman yang sama (tanpa filter duplikat). */
+  scrollToIkuPrioritas: []
 }>()
+
+const TERCAPAI_SCROLL_THRESHOLD = 6
+const tercapaiPanelOpen = ref(false)
+
+type IkuLegendKey = 'ok' | 'warn' | 'bad'
 
 type UnitRow = { name: string; value: number }
 const props = withDefaults(
   defineProps<{
     stats: Record<string, unknown> | null | undefined
     tahun: number
-    loading?: boolean
     showSs?: boolean
     showSp?: boolean
     showSk?: boolean
+    showAllUnits?: boolean
+    unitPreviewLimit?: number
     unitSort?: 'tertinggi' | 'terendah'
   }>(),
   {
-    loading: false,
     showSs: true,
     showSp: true,
     showSk: true,
+    unitPreviewLimit: 3,
     unitSort: 'tertinggi',
   },
 )
@@ -189,137 +200,101 @@ function onUnitSortChange(e: Event) {
   if (v === 'tertinggi' || v === 'terendah') emit('update:unitSort', v)
 }
 
-const sasaranChartReady = computed(() => apexReady.value && !!props.stats)
-const ikuChartReady = sasaranChartReady
-const unitChartReady = sasaranChartReady
-
-const SASARAN_COLORS = ['#1F4F85', '#137333', '#c2410c'] as const
+const ikuChartReady = computed(() => apexReady.value && !!props.stats)
+const unitChartReady = ikuChartReady
 
 const num = (v: unknown) => {
   const n = Number(v)
   return Number.isFinite(n) ? n : 0
 }
 
-type SasaranKey = SasaranLevel
-
-const sasaranRadialSeries = computed(() => {
-  const s = props.stats ?? null
-  const values: number[] = []
-  if (props.showSs) values.push(capaianLevelRadialValue(s, 'ss'))
-  if (props.showSp) values.push(capaianLevelRadialValue(s, 'sp'))
-  if (props.showSk) values.push(capaianLevelRadialValue(s, 'sk'))
-  return values.length ? values : [0]
-})
-
-const sasaranRadialLabels = computed(() => {
-  const labels: string[] = []
-  if (props.showSs) labels.push('SS')
-  if (props.showSp) labels.push('SP')
-  if (props.showSk) labels.push('SK')
-  return labels.length ? labels : ['—']
-})
-
-const sasaranLegendItems = computed(() => {
-  const items: {
-    key: SasaranKey
-    label: string
-    value: number
-    pctLabel: string
-    color: string
-  }[] = []
-  let ci = 0
-  if (props.showSs) {
-    const value = capaianLevelRadialValue(props.stats ?? null, 'ss')
-    items.push({
-      key: 'ss',
-      label: 'Strategis',
-      value,
-      pctLabel: formatLevelCapaianLegendBrief(props.stats ?? null, 'ss'),
-      color: SASARAN_COLORS[ci++] ?? SASARAN_COLORS[0],
-    })
-  }
-  if (props.showSp) {
-    const value = capaianLevelRadialValue(props.stats ?? null, 'sp')
-    items.push({
-      key: 'sp',
-      label: 'Program',
-      value,
-      pctLabel: formatLevelCapaianLegendBrief(props.stats ?? null, 'sp'),
-      color: SASARAN_COLORS[ci++] ?? SASARAN_COLORS[1],
-    })
-  }
-  if (props.showSk) {
-    const value = capaianLevelRadialValue(props.stats ?? null, 'sk')
-    items.push({
-      key: 'sk',
-      label: 'Kegiatan',
-      value,
-      pctLabel: formatLevelCapaianLegendBrief(props.stats ?? null, 'sk'),
-      color: SASARAN_COLORS[ci++] ?? SASARAN_COLORS[2],
-    })
-  }
-  return items
-})
-
-const sasaranRadialOptions = computed(() => ({
-  chart: {
-    type: 'radialBar',
-    toolbar: { show: false },
-    fontFamily: 'inherit, system-ui, sans-serif',
-    parentHeightOffset: 0,
-    offsetX: 0,
-  },
-  labels: sasaranRadialLabels.value,
-  colors: SASARAN_COLORS.slice(0, sasaranRadialLabels.value.length),
-  legend: { show: false },
-  states: {
-    hover: { filter: { type: 'none' } },
-    active: { filter: { type: 'none' } },
-  },
-  plotOptions: {
-    radialBar: {
-      offsetY: -4,
-      startAngle: 0,
-      endAngle: 360,
-      hollow: {
-        margin: 0,
-        size: '52%',
-        background: '#f8fafc',
-      },
-      track: {
-        background: '#eef2f6',
-        strokeWidth: '100%',
-        margin: 3,
-      },
-      dataLabels: {
-        show: false,
-      },
-    },
-  },
-  fill: {
-    type: 'solid',
-    opacity: 1,
-  },
-  stroke: {
-    lineCap: 'round' as const,
-  },
-  tooltip: {
-    enabled: true,
-    y: {
-      formatter: (v: number, opts: { dataPointIndex: number }) => {
-        const item = sasaranLegendItems.value[opts.dataPointIndex]
-        return item ? `${item.label}: ${Math.round(v)}%` : `${Math.round(v)}%`
-      },
-    },
-  },
-}))
-
-/** Donat kanan: status IKU program/kegiatan (sumber sama tabel IKU prioritas). */
+/** Donat distribusi capaian IKU (sumber sama tabel IKU prioritas). */
 const ikuBreakdown = computed(() => ikuStatusBreakdown(props.stats ?? null))
 
-const ikuStatusSubline = computed(() =>
-  formatIkuStatusChartSub(props.stats ?? null, props.tahun),
-)
+const ikuChartSubtitle = computed(() => {
+  const th = props.tahun
+  const { total } = ikuBreakdown.value
+  if (total <= 0) {
+    return `Tahun ${th} — belum ada indikator terlapor.`
+  }
+  return `Tahun ${th} — ${total} indikator kinerja`
+})
+
+type IkuTercapaiApiRow = {
+  iku?: string
+  unit?: string
+  level?: string
+  capaian?: string
+}
+
+const ikuTercapaiList = computed(() => {
+  const list = (props.stats?.ikuTercapai as IkuTercapaiApiRow[] | undefined) ?? []
+  return list.map((r) => ({
+    iku: String(r.iku ?? '—').trim(),
+    unitLabel: String(r.unit ?? '—').trim(),
+    capaian: String(r.capaian ?? '').trim() || '—',
+  }))
+})
+
+const ikuTercapaiLegendCount = computed(() => ikuBreakdown.value.tercapai)
+
+let lastChartNavAt = 0
+function chartNavGuard(): boolean {
+  const now = Date.now()
+  if (now - lastChartNavAt < 380) return false
+  lastChartNavAt = now
+  return true
+}
+
+function onIkuLegendClick(key: IkuLegendKey) {
+  if (key === 'ok') {
+    if (ikuTercapaiLegendCount.value <= 0) return
+    tercapaiPanelOpen.value = !tercapaiPanelOpen.value
+    return
+  }
+  if (key === 'warn' || key === 'bad') {
+    tercapaiPanelOpen.value = false
+    emit('scrollToIkuPrioritas')
+  }
+}
+
+function resolvePieSliceIndex(config: {
+  dataPointIndex?: number
+  seriesIndex?: number
+}): number | null {
+  const direct = config?.dataPointIndex
+  if (direct != null && direct >= 0 && direct <= 2) return direct
+  const series = config?.seriesIndex
+  if (series != null && series >= 0 && series <= 2) return series
+  return null
+}
+
+function handleDonutSliceNavigation(idx: number | null) {
+  if (idx == null || idx < 0 || idx > 2) return
+  if (!chartNavGuard()) return
+  const keys: IkuLegendKey[] = ['ok', 'warn', 'bad']
+  onIkuLegendClick(keys[idx])
+}
+
+function onIkuDonutChartClick(
+  _e: unknown,
+  _ctx: unknown,
+  config: { dataPointIndex?: number; seriesIndex?: number },
+) {
+  handleDonutSliceNavigation(resolvePieSliceIndex(config))
+}
+
+function onUnitBarChartClick(
+  _e: unknown,
+  _ctx: unknown,
+  config: { dataPointIndex?: number },
+) {
+  if (!chartNavGuard()) return
+  const idx = config?.dataPointIndex
+  if (idx == null || idx < 0) return
+  const row = unitPreview.value[idx]
+  if (row) emit('openUnitSeries', row)
+}
 
 function donutSlicePercent(slice: number, sum: number): string {
   if (sum <= 0) return '0%'
@@ -338,20 +313,23 @@ const ikuLegendRows = computed(() => {
     {
       key: 'ok',
       label: 'Tercapai',
+      range: '≥100%',
       count: tercapai,
       pct: donutSlicePercent(tercapai, sum),
       color: IKU_STATUS_COLORS.tercapai,
     },
     {
       key: 'warn',
-      label: 'Perlu perhatian',
+      label: 'Perlu Akselerasi',
+      range: '80,1–99,99%',
       count: perlu,
       pct: donutSlicePercent(perlu, sum),
       color: IKU_STATUS_COLORS.perlu,
     },
     {
       key: 'bad',
-      label: 'Belum tercapai',
+      label: 'Belum Tercapai',
+      range: '≤80%',
       count: belum,
       pct: donutSlicePercent(belum, sum),
       color: IKU_STATUS_COLORS.belum,
@@ -361,19 +339,34 @@ const ikuLegendRows = computed(() => {
 
 const ikuDonutCenterCount = computed(() => ikuBreakdown.value.total)
 
-const ikuDonutOptions = computed(() => {
-  const center = ikuDonutCenterCount.value
+function buildIkuDonutOptions(center: number) {
   return {
     chart: {
       fontFamily: 'inherit, system-ui, sans-serif',
       animations: { speed: 400 },
+      selection: { enabled: false },
+      toolbar: { show: false },
+      events: {
+        click: (
+          _e: unknown,
+          _ctx: unknown,
+          config: { dataPointIndex?: number; seriesIndex?: number },
+        ) => {
+          handleDonutSliceNavigation(resolvePieSliceIndex(config))
+        },
+      },
     },
-    labels: ['Tercapai', 'Perlu perhatian', 'Belum tercapai'],
+    labels: ['Tercapai', 'Perlu Akselerasi', 'Belum Tercapai'],
     colors: [IKU_STATUS_COLORS.tercapai, IKU_STATUS_COLORS.perlu, IKU_STATUS_COLORS.belum],
     stroke: { show: true, width: 2, colors: ['#fff'] },
+    states: {
+      active: { filter: { type: 'none' } },
+      hover: { filter: { type: 'lighten', value: 0.06 } },
+    },
     plotOptions: {
       pie: {
         expandOnClick: false,
+        customScale: 1,
         donut: {
           size: '72%',
           labels: {
@@ -396,44 +389,74 @@ const ikuDonutOptions = computed(() => {
     dataLabels: { enabled: false },
     legend: { show: false },
     tooltip: {
+      enabled: true,
+      intersect: false,
+      shared: false,
+      followCursor: false,
+      hideEmptySeries: true,
       y: {
+        title: {
+          formatter: () => '',
+        },
         formatter: (_v: number, opts: { seriesIndex: number }) => {
           const row = ikuLegendRows.value[opts.seriesIndex]
           if (!row) return ''
-          return `${row.count} IKU (${row.pct})`
+          return `${row.label}: ${row.count} IKU · ${row.pct}`
         },
       },
     },
   }
-})
+}
+
+const ikuDonutOptions = shallowRef(buildIkuDonutOptions(0))
+
+watch(
+  ikuDonutCenterCount,
+  (center) => {
+    ikuDonutOptions.value = buildIkuDonutOptions(center)
+  },
+  { immediate: true },
+)
 
 const allUnitsRaw = computed(() => (props.stats?.capaianUnit as UnitRow[] | undefined) ?? [])
 
-const UNIT_PREVIEW_LIMIT = 5
-
+/** Semua unit dalam kelompok (termasuk induk & baris 0%), urutan dari API. */
 const sortedUnitsAll = computed(() => {
-  const copy = allUnitsRaw.value.filter((u) => Number(u.value) > 0)
+  const copy = [...allUnitsRaw.value]
   copy.sort((a, b) =>
     props.unitSort === 'tertinggi' ? b.value - a.value : a.value - b.value,
   )
   return copy
 })
 
-const unitPreview = computed(() => sortedUnitsAll.value.slice(0, UNIT_PREVIEW_LIMIT))
+const unitPreview = computed(() =>
+  props.showAllUnits ? sortedUnitsAll.value : sortedUnitsAll.value.slice(0, props.unitPreviewLimit),
+)
 
-const unitCount = computed(() => sortedUnitsAll.value.length)
+const unitChartMax = computed(() => {
+  const max = unitPreview.value.reduce((highest, unit) => {
+    const value = Number(unit.value)
+    return Number.isFinite(value) ? Math.max(highest, value) : highest
+  }, 100)
+  return Math.ceil(max / 20) * 20
+})
 
-const unitTotalRegistered = computed(() => allUnitsRaw.value.length)
 function formatUnitPct(v: number): string {
   const n = Number(v)
   if (!Number.isFinite(n)) return '—'
   return `${Math.round(n * 100) / 100}%`
 }
 
+function unitBarWidth(v: number) {
+  const value = Number(v)
+  const n = Number.isFinite(value) ? Math.max(0, value) / unitChartMax.value * 100 : 0
+  if (n <= 0) return '4%'
+  return `${n}%`
+}
+
 function unitBarFillStyle(v: number) {
-  const pct = Math.min(100, Math.max(0, Number(v) || 0))
   return {
-    width: `${pct}%`,
+    width: unitBarWidth(v),
     backgroundColor: capaianPctStatusColor(v),
   }
 }
@@ -443,11 +466,14 @@ const unitChartHeight = computed(() => Math.max(152, unitPreview.value.length * 
 const unitSeries = computed(() => [
   {
     name: 'Capaian',
-    data: unitPreview.value.map((u) => Math.min(100, Math.max(0, Number(u.value) || 0))),
+    data: unitPreview.value.map((u) => {
+      const value = Number(u.value)
+      return Number.isFinite(value) ? Math.max(0, value) : 0
+    }),
   },
 ])
 
-const unitOptions = computed(() => {
+function buildUnitOptions() {
   const labels = unitPreview.value.map((u) => u.name)
   return {
     chart: {
@@ -456,28 +482,20 @@ const unitOptions = computed(() => {
       fontFamily: 'inherit, system-ui, sans-serif',
       animations: { speed: 350 },
       parentHeightOffset: 0,
+      selection: { enabled: false },
       events: {
-        dataPointSelection: (
-          _e: unknown,
-          _ctx: unknown,
-          config: { dataPointIndex?: number },
-        ) => {
-          const idx = config?.dataPointIndex
-          if (idx == null || idx < 0) return
-          const row = unitPreview.value[idx]
-          if (row) emit('openUnitSeries', row)
-        },
         click: (
           _e: unknown,
           _ctx: unknown,
           config: { dataPointIndex?: number },
         ) => {
-          const idx = config?.dataPointIndex
-          if (idx == null || idx < 0) return
-          const row = unitPreview.value[idx]
-          if (row) emit('openUnitSeries', row)
+          onUnitBarChartClick(_e, _ctx, config)
         },
       },
+    },
+    states: {
+      active: { filter: { type: 'none' } },
+      hover: { filter: { type: 'lighten', value: 0.05 } },
     },
     plotOptions: {
       bar: {
@@ -503,7 +521,7 @@ const unitOptions = computed(() => {
     xaxis: {
       categories: labels,
       min: 0,
-      max: 100,
+      max: unitChartMax.value,
       tickAmount: 10,
       labels: {
         style: { fontSize: '10px', fontWeight: 600, colors: '#64748b' },
@@ -571,16 +589,21 @@ const unitOptions = computed(() => {
     },
     legend: { show: false },
   }
-})
+}
+
+const unitOptions = shallowRef(buildUnitOptions())
+
+watch(
+  unitPreview,
+  () => {
+    unitOptions.value = buildUnitOptions()
+  },
+  { deep: true },
+)
 
 </script>
 
 <style scoped>
-.dash-charts--dim {
-  opacity: 0.55;
-  pointer-events: none;
-}
-
 .dash-charts__grid {
   display: grid;
   gap: 1rem;
@@ -643,6 +666,160 @@ const unitOptions = computed(() => {
 
 .dash-charts__card--bar {
   padding: 0.9rem 0.95rem 0.85rem;
+}
+
+.dash-charts__card--distribution {
+  padding: 0.95rem 1rem 0.9rem;
+}
+
+.dash-charts__sub--ambang {
+  margin-top: 0.35rem;
+  max-width: 42rem;
+  line-height: 1.5;
+}
+
+.dash-charts__donut-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex: 1 1 14rem;
+  width: min(100%, 22rem);
+}
+
+.dash-iku-legend__btn {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  width: 100%;
+  padding: 0.35rem 0.4rem;
+  margin: -0.15rem 0;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.dash-iku-legend__btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.dash-iku-legend__btn--active {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.dash-iku-legend__btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dash-iku-tercapai-src {
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.45rem;
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+}
+
+.dash-iku-tercapai-src__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.dash-iku-tercapai-src__title {
+  margin: 0;
+  flex: 1;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #166534;
+}
+
+.dash-iku-tercapai-src__close {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  font-size: 0.625rem;
+  font-weight: 700;
+  color: #15803d;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+}
+
+.dash-iku-tercapai-src__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.dash-iku-tercapai-src__list--scroll {
+  max-height: 11.5rem;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+  scrollbar-width: thin;
+}
+
+.dash-iku-tercapai-src__pct {
+  font-weight: 700;
+}
+
+.dash-iku-tercapai-src__empty {
+  margin: 0;
+  font-size: 0.625rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #166534;
+}
+
+.dash-charts__viz--donut :deep(.apexcharts-pie-series path),
+.dash-charts__canvas--bar :deep(.apexcharts-bar-area) {
+  cursor: pointer;
+}
+
+.dash-iku-tercapai-src__list li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.dash-iku-tercapai-src__name {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #14532d;
+}
+
+.dash-iku-tercapai-src__meta {
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: #15803d;
+}
+
+
+.dash-charts__split--donut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem 2rem;
+}
+
+@media (min-width: 720px) {
+  .dash-charts__split--donut {
+    justify-content: flex-start;
+    padding-left: 0.25rem;
+  }
 }
 
 .dash-charts__unit-toolbar {
@@ -825,6 +1002,11 @@ const unitOptions = computed(() => {
   min-height: 7.5rem;
 }
 
+.dash-charts__canvas--scroll {
+  max-height: 26rem;
+  overflow-y: auto;
+}
+
 .dash-charts__canvas--bar :deep(.dash-unit-y-label) {
   text-anchor: end;
 }
@@ -935,12 +1117,17 @@ const unitOptions = computed(() => {
   }
 }
 
-.dash-sasaran-legend li,
-.dash-iku-legend li {
+.dash-sasaran-legend li {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 0.35rem 0.5rem;
+  font-size: 0.75rem;
+  color: #334155;
+}
+
+.dash-iku-legend li {
+  display: block;
   font-size: 0.75rem;
   color: #334155;
 }
@@ -959,24 +1146,11 @@ const unitOptions = computed(() => {
   color: #475569;
 }
 
-.dash-iku-legend__label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.dash-iku-legend__label-main {
+.dash-iku-legend__text {
   font-weight: 600;
   font-size: 0.6875rem;
   color: #475569;
-}
-
-.dash-iku-legend__hint {
-  font-size: 0.6875rem;
-  font-weight: 500;
-  line-height: 1.35;
-  color: #94a3b8;
+  min-width: 0;
 }
 
 .dash-iku-footnote {
@@ -1005,7 +1179,7 @@ const unitOptions = computed(() => {
 
 .dash-iku-legend {
   flex: 0 0 auto;
-  width: min(100%, 12.5rem);
+  width: min(100%, 100%);
 }
 
 @media (max-width: 479px) {
@@ -1023,6 +1197,10 @@ const unitOptions = computed(() => {
   color: #64748b;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+.dash-charts__viz--donut :deep(.apexcharts-tooltip) {
+  pointer-events: none;
 }
 
 .dash-charts__canvas--donut :deep(.apexcharts-datalabel-label) {

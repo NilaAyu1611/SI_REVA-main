@@ -3,11 +3,13 @@
     <UnitDashboardTwRiwayaPanel
       :tahun="tahun"
       :slug-base="slugBase"
+      :read-only="readOnly"
       class="unit-beranda__riwaya"
     />
     <UnitDashboardPemantauanDeadlines
       :tahun="tahun"
       :slug-base="slugBase"
+      :read-only="readOnly"
       compact
       solo-focus
       class="unit-beranda__deadline"
@@ -24,6 +26,7 @@ import { provideUnitTwDashboardContext } from '@/composables/useUnitTwDashboardC
 const props = defineProps<{
   tahun: number
   slugBase: string
+  readOnly?: boolean
 }>()
 
 provideUnitTwDashboardContext(toRef(props, 'tahun'), toRef(props, 'slugBase'))

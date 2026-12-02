@@ -69,7 +69,7 @@
             <p class="uk-deadline-focus__laporan-sub">{{ focusCard.statusLine }}</p>
           </div>
           <NuxtLink
-            v-if="focusCard.canAct"
+            v-if="focusCard.canAct && !readOnly"
             :to="focusCard.actionTo"
             class="uk-deadline-focus__cta"
           >
@@ -94,7 +94,7 @@
             >{{ rowBadgeLabel(card) }}</span>
           </div>
           <p class="uk-deadline-row__laporan">{{ card.laporanRingkas }}</p>
-          <NuxtLink v-if="card.canAct" :to="card.actionTo" class="uk-deadline-row__link">
+          <NuxtLink v-if="card.canAct && !readOnly" :to="card.actionTo" class="uk-deadline-row__link">
             {{ card.actionLabel }}
           </NuxtLink>
         </article>
@@ -149,7 +149,7 @@
 
         <div class="uk-deadline-panel__foot">
           <NuxtLink
-            v-if="card.canAct"
+            v-if="card.canAct && !readOnly"
             :to="card.actionTo"
             class="uk-deadline-panel__cta"
             :class="ctaClass(card)"
@@ -158,7 +158,7 @@
             <IconEye v-else :size="17" stroke-width="2.2" />
             {{ card.actionLabel }}
           </NuxtLink>
-          <span v-else class="uk-deadline-panel__muted">{{ card.actionLabel }}</span>
+          <span v-else-if="!readOnly" class="uk-deadline-panel__muted">{{ card.actionLabel }}</span>
         </div>
       </article>
     </div>
@@ -192,6 +192,7 @@ const props = withDefaults(
     compact?: boolean
     /** Hanya TW berjalan (tanpa daftar TW lain di kotak deadline). */
     soloFocus?: boolean
+    readOnly?: boolean
   }>(),
   { compact: false, soloFocus: false },
 )
