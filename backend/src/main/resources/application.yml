@@ -18,3 +18,10 @@ spring:
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      # Supabase pooler session mode (port 5432) membatasi ~15 klien; jangan habiskan dengan pool besar.
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 25000
+      max-lifetime: 540000
+      keepalive-time: 120000

@@ -95,7 +95,12 @@ if (-not ($queryParameters | Where-Object { $_ -match '^currentSchema=' })) {
     $queryParameters += 'currentSchema=sireva'
 }
 if (-not ($queryParameters | Where-Object { $_ -match '^sslmode=' })) {
-    $queryParameters += 'sslmode=require'
+    $isLocalHost = $parsedUrl.Host -in @('localhost', '127.0.0.1', '::1')
+    $queryParameters += if ($isLocalHost) { 'sslmode=disable' } else { 'sslmode=require' }
+}
+if ($parsedUrl.Host -match 'pooler\.supabase\.com' -and
+    -not ($queryParameters | Where-Object { $_ -match '^prepareThreshold=' })) {
+    $queryParameters += 'prepareThreshold=0'
 }
 
 $env:DB_URL = "jdbc:postgresql://$($parsedUrl.Host):$($parsedUrl.Port)/$databaseName`?$($queryParameters -join '&')"

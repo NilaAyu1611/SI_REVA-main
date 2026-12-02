@@ -37,6 +37,12 @@ public class ApiExceptionHandler {
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Kolom link baseline PK belum ada. Jalankan npm run db:apply-pk-baseline-link lalu restart backend.");
         }
+        if (detail.contains("max clients reached") || detail.contains("emaxconnsession")) {
+            return body(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Koneksi database Supabase penuh (batas pooler session). Tutup koneksi lain, pastikan hanya satu backend "
+                            + "(npm run backend:stop lalu npm run backend), atau gunakan DATABASE_URL port 6543 (transaction pooler).");
+        }
         return body(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Database tidak siap. Pastikan PostgreSQL jalan, jalankan npm run db:migrate, "

@@ -144,6 +144,13 @@
                     </div>
                   </div>
 
+                  <UiAlert
+                    v-if="serverError"
+                    variant="critical"
+                    :title="serverError"
+                    class="text-left"
+                  />
+
                   <div class="flex flex-col gap-2.5 md:gap-4 w-full pt-1">
                     <Button
                       hierarchy="primary"
@@ -168,7 +175,34 @@
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { Button } from "@idds/vue";
+import UiAlert from "@/components/UI/UiAlert.vue";
 import { completeLoginSession } from "@/utils/authPostLogin";
+
+function loginErrorMessage(error: unknown): string {
+  if (error && typeof error === "object") {
+    const fetchError = error as {
+      data?: { message?: string; statusMessage?: string };
+      statusMessage?: string;
+      message?: string;
+    };
+    const api =
+      fetchError.data?.message ||
+      fetchError.data?.statusMessage ||
+      fetchError.statusMessage;
+    if (api) return api;
+    if (fetchError.message) return fetchError.message;
+  }
+  const msg = String(
+    (error as { message?: string })?.message ?? "",
+  ).toLowerCase();
+  if (msg.includes("timeout") || msg.includes("aborted")) {
+    return "Backend tidak merespons (timeout). Jalankan npm run backend dan pastikan database online.";
+  }
+  if (msg.includes("fetch") || msg.includes("network")) {
+    return "Tidak dapat menghubungi server. Pastikan backend berjalan di port 8081.";
+  }
+  return "Login gagal. Coba lagi.";
+}
 
 const illustrasiImage = "/LANRI-ORG.png";
 
@@ -279,6 +313,8 @@ const handleLogin = async () => {
   try {
     const data = await $fetch<any>("/api/auth/login", {
       method: "POST",
+      timeout: 25_000,
+      credentials: "include",
       headers: { "X-Requested-With": "XMLHttpRequest" },
       body: {
         usernameOrEmail: usernameOrEmail.value.trim(),
@@ -297,9 +333,9 @@ const handleLogin = async () => {
     } else {
       serverError.value = data.message || "Login gagal";
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Login error:", error);
-    serverError.value = error.message || "Login gagal. Coba lagi.";
+    serverError.value = loginErrorMessage(error);
   } finally {
     if (!redirecting.value) loading.value = false;
   }
