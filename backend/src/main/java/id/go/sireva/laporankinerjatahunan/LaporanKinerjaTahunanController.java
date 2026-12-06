@@ -2,7 +2,8 @@ package id.go.sireva.laporankinerjatahunan;
 
 import java.util.Map;
 
-import id.go.sireva.auth.AuthSessionService;
+import id.go.sireva.auth.AuthUserResponse;
+import id.go.sireva.auth.KinerjaAuthorizationService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -18,11 +19,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/laporan-kinerja-tahunan")
 public class LaporanKinerjaTahunanController {
     private final LaporanKinerjaTahunanService service;
-    private final AuthSessionService sessions;
+    private final KinerjaAuthorizationService kinerjaAuth;
 
-    public LaporanKinerjaTahunanController(LaporanKinerjaTahunanService service, AuthSessionService sessions) {
+    public LaporanKinerjaTahunanController(
+            LaporanKinerjaTahunanService service,
+            KinerjaAuthorizationService kinerjaAuth) {
         this.service = service;
-        this.sessions = sessions;
+        this.kinerjaAuth = kinerjaAuth;
     }
 
     @GetMapping
@@ -31,31 +34,43 @@ public class LaporanKinerjaTahunanController {
             @RequestParam(required = false) Integer tahun,
             @RequestParam(required = false) String unitKerja,
             HttpServletRequest request) {
-        sessions.requireUserId(request);
-        return service.find(id, tahun, unitKerja);
+        AuthUserResponse user = kinerjaAuth.requireUser(request);
+        if (id != null) {
+            LaporanKinerjaTahunan report = service.requireReport(id);
+            kinerjaAuth.requireUnitKerjaNameAccess(user, report.unitKerja());
+            return report;
+        }
+        String unit = kinerjaAuth.effectiveUnitNameFilter(user, unitKerja);
+        return service.findSummaries(tahun, unit);
     }
 
     @PostMapping
     public ResponseEntity<Map<String, Object>> save(@RequestBody LaporanKinerjaTahunan report,
             HttpServletRequest request) {
-        sessions.requireUserId(request);
+        AuthUserResponse user = kinerjaAuth.requireUser(request);
+        kinerjaAuth.assertLaporanUnitWritable(user, report.unitKerja());
         return ResponseEntity.ok(service.save(report));
     }
 
     @DeleteMapping
     public ResponseEntity<Map<String, Object>> delete(@RequestParam(required = false) Long id,
             @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
-        sessions.requireUserId(request);
+        AuthUserResponse user = kinerjaAuth.requireUser(request);
         Long reportId = id;
         if (reportId == null && body != null && body.get("id") != null) {
             reportId = Long.valueOf(body.get("id").toString());
         }
+        LaporanKinerjaTahunan report = service.requireReport(reportId);
+        kinerjaAuth.assertLaporanUnitWritable(user, report.unitKerja());
         return ResponseEntity.ok(service.delete(reportId));
     }
 
     @PostMapping("/{id}/approve")
     public ResponseEntity<Map<String, Object>> approve(@PathVariable Long id, HttpServletRequest request) {
-        sessions.requireUserId(request);
+        AuthUserResponse user = kinerjaAuth.requireUser(request);
+        kinerjaAuth.requireApproveLaporan(user);
+        LaporanKinerjaTahunan report = service.requireReport(id);
+        kinerjaAuth.requireUnitKerjaNameAccess(user, report.unitKerja());
         return ResponseEntity.ok(service.approve(id));
     }
 }

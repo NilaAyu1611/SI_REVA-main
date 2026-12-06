@@ -8,6 +8,7 @@ server:
       cookie:
         http-only: true
         same-site: lax
+        # Lokal: false. Produksi: set SESSION_COOKIE_SECURE=true atau aktifkan profil Spring "prod" (lihat application-prod.yml).
         secure: ${SESSION_COOKIE_SECURE:false}
 
 spring:

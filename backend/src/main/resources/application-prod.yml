@@ -1,0 +1,7 @@
+# Aktifkan dengan SPRING_PROFILES_ACTIVE=prod atau setara di lingkungan produksi.
+# Cookie sesi hanya dikirim lewat HTTPS.
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true

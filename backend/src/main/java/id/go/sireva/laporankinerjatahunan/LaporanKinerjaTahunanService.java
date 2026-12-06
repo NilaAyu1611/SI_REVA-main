@@ -26,7 +26,19 @@ public class LaporanKinerjaTahunanService {
         if (id != null) {
             return repository.findById(id).stream().findFirst().orElse(null);
         }
+        return findSummaries(year, unit);
+    }
+
+    public java.util.List<LaporanKinerjaTahunan> findSummaries(Integer year, String unit) {
         return repository.findSummaries(year, unit);
+    }
+
+    public LaporanKinerjaTahunan requireReport(Long id) {
+        if (id == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID laporan wajib disertakan.");
+        }
+        return repository.findById(id).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Laporan tidak ditemukan."));
     }
 
     @Transactional

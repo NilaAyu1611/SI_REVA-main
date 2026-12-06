@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 import id.go.sireva.auth.AuthService;
 import id.go.sireva.auth.AuthSessionService;
 import id.go.sireva.auth.AuthUserResponse;
+import id.go.sireva.auth.KinerjaAuthorizationService;
 import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
@@ -21,14 +22,17 @@ public class DashboardController {
     private final DashboardService service;
     private final AuthService authService;
     private final AuthSessionService sessions;
+    private final KinerjaAuthorizationService kinerjaAuth;
 
     public DashboardController(
             DashboardService service,
             AuthService authService,
-            AuthSessionService sessions) {
+            AuthSessionService sessions,
+            KinerjaAuthorizationService kinerjaAuth) {
         this.service = service;
         this.authService = authService;
         this.sessions = sessions;
+        this.kinerjaAuth = kinerjaAuth;
     }
 
     @GetMapping("/stats")
@@ -55,6 +59,12 @@ public class DashboardController {
             if (unitFilter == null || unitFilter.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unit penugasan pimpinan tidak ditemukan");
             }
+        } else if ("unit_kerja".equals(kinerjaAuth.roleKode(user))) {
+            unitFilter = kinerjaAuth.effectiveUnitNameFilter(user, unitKerja);
+            penugasanId = null;
+        } else if (unitKerja != null && !unitKerja.isBlank() && !kinerjaAuth.hasLanWideReadAccess(user)) {
+            kinerjaAuth.requireUnitKerjaNameAccess(user, unitKerja);
+            unitFilter = unitKerja.trim();
         }
 
         return service.stats(tahun, unitFilter, penugasanId, isPimpinan(user));
@@ -91,7 +101,8 @@ public class DashboardController {
             @RequestParam(name = "mode", defaultValue = "tahun") String mode,
             @RequestParam(name = "tahun", required = false) Integer tahun,
             HttpServletRequest request) {
-        sessions.requireUserId(request);
+        AuthUserResponse user = kinerjaAuth.requireUser(request);
+        kinerjaAuth.requireUnitKerjaNameAccess(user, unitKerja);
         return service.unitCapaianSeries(unitKerja, mode, tahun);
     }
 
@@ -101,7 +112,8 @@ public class DashboardController {
             @RequestParam(name = "mode", defaultValue = "triwulan") String mode,
             @RequestParam(name = "tahun", required = false) Integer tahun,
             HttpServletRequest request) {
-        sessions.requireUserId(request);
+        AuthUserResponse user = kinerjaAuth.requireUser(request);
+        kinerjaAuth.requireUnitKerjaNameAccess(user, unitKerja);
         return service.unitIndicatorDrilldown(unitKerja, mode, tahun);
     }
 }

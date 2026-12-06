@@ -7,6 +7,8 @@ import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import id.go.sireva.auth.AuthUserResponse;
+import id.go.sireva.auth.KinerjaAuthorizationService;
 import id.go.sireva.laporankinerjatriwulan.LaporanKinerjaTriwulan;
 import id.go.sireva.notification.NotificationRepository;
 import id.go.sireva.notification.NotificationService;
@@ -25,18 +27,21 @@ public class KinerjaLevelLaporanService {
     private final NotificationRepository notificationRepository;
     private final ActiveRenstraPolicy activeRenstraPolicy;
     private final PemantauanLaporanVersiService pemantauanLaporanVersiService;
+    private final KinerjaAuthorizationService kinerjaAuth;
 
     public KinerjaLevelLaporanService(
             KinerjaLevelLaporanRepository repository,
             NotificationService notificationService,
             NotificationRepository notificationRepository,
             ActiveRenstraPolicy activeRenstraPolicy,
-            @Lazy PemantauanLaporanVersiService pemantauanLaporanVersiService) {
+            @Lazy PemantauanLaporanVersiService pemantauanLaporanVersiService,
+            KinerjaAuthorizationService kinerjaAuth) {
         this.repository = repository;
         this.notificationService = notificationService;
         this.notificationRepository = notificationRepository;
         this.activeRenstraPolicy = activeRenstraPolicy;
         this.pemantauanLaporanVersiService = pemantauanLaporanVersiService;
+        this.kinerjaAuth = kinerjaAuth;
     }
 
     public List<Map<String, Object>> list(
@@ -92,7 +97,7 @@ public class KinerjaLevelLaporanService {
     }
 
     @Transactional
-    public Map<String, Object> syncBatch(List<LaporanKinerjaTriwulan.LevelLaporanSync> rows) {
+    public Map<String, Object> syncBatch(List<LaporanKinerjaTriwulan.LevelLaporanSync> rows, AuthUserResponse user) {
         if (rows == null || rows.isEmpty()) {
             return Map.of("success", false, "message", "Data laporan kosong");
         }
@@ -100,6 +105,18 @@ public class KinerjaLevelLaporanService {
         var transitions = new ArrayList<PemantauanLaporanVersiService.SyncTransition>();
         for (var lap : rows) {
             try {
+                String nextStatus = lap.status() == null ? "draft" : lap.status().trim().toLowerCase();
+                kinerjaAuth.assertVerifikatorSyncStatus(user, nextStatus);
+                if (kinerjaAuth.isVerifikator(user)
+                        && !"approved".equals(nextStatus)
+                        && !"rejected".equals(nextStatus)) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.FORBIDDEN,
+                            "Verifikator hanya dapat menyetujui atau mengembalikan laporan.");
+                }
+                if (!"approved".equals(nextStatus) && !"rejected".equals(nextStatus)) {
+                    kinerjaAuth.requireUnitKerjaNameAccess(user, lap.unitKerja());
+                }
                 if (lap.level() == null || lap.level().isBlank()
                         || lap.recordId() == null || lap.recordId().isBlank()
                         || lap.tahun() == null || lap.tahun().isBlank()
@@ -113,9 +130,10 @@ public class KinerjaLevelLaporanService {
                 String tw = lap.triwulan().trim();
                 String prevStatus = repository.findStatus(level, recordId, tahun, tw);
                 synced += repository.upsertFromSync(lap);
-                String nextStatus = lap.status() == null ? "draft" : lap.status().trim().toLowerCase();
                 transitions.add(new PemantauanLaporanVersiService.SyncTransition(lap, prevStatus, nextStatus));
                 notifyLaporanStatusChange(lap, prevStatus);
+            } catch (org.springframework.web.server.ResponseStatusException forbidden) {
+                throw forbidden;
             } catch (Exception e) {
                 System.err.println("KinerjaLevelLaporan sync error: " + lap.level() + ":" + lap.recordId() + " — " + e.getMessage());
             }

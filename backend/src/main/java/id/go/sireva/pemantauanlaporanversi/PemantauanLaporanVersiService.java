@@ -14,6 +14,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import id.go.sireva.auth.AuthUserResponse;
+import id.go.sireva.auth.KinerjaAuthorizationService;
 import id.go.sireva.kinerjalevellaporan.KinerjaLevelLaporanService;
 import id.go.sireva.laporankinerjatriwulan.LaporanKinerjaTriwulan;
 import id.go.sireva.notification.NotificationRepository;
@@ -27,14 +29,17 @@ public class PemantauanLaporanVersiService {
     private final PemantauanLaporanVersiRepository repository;
     private final NotificationRepository notificationRepository;
     private final KinerjaLevelLaporanService levelLaporanService;
+    private final KinerjaAuthorizationService kinerjaAuth;
 
     public PemantauanLaporanVersiService(
             PemantauanLaporanVersiRepository repository,
             NotificationRepository notificationRepository,
-            KinerjaLevelLaporanService levelLaporanService) {
+            KinerjaLevelLaporanService levelLaporanService,
+            KinerjaAuthorizationService kinerjaAuth) {
         this.repository = repository;
         this.notificationRepository = notificationRepository;
         this.levelLaporanService = levelLaporanService;
+        this.kinerjaAuth = kinerjaAuth;
     }
 
     public record SyncTransition(
@@ -149,11 +154,12 @@ public class PemantauanLaporanVersiService {
         return repository.listVersi(tahun != null ? tahun : 0, unitKerjaId, triwulan);
     }
 
-    public Map<String, Object> getVersi(long id) {
+    public Map<String, Object> getVersi(long id, AuthUserResponse user) {
         Map<String, Object> row = repository.getVersiById(id);
         if (row == null) {
             return Map.of("found", false);
         }
+        assertVersiRowAccess(user, row);
         Map<String, Object> out = new LinkedHashMap<>(row);
         out.put("found", true);
         return out;
@@ -163,7 +169,7 @@ public class PemantauanLaporanVersiService {
         return repository.listRiwayat(tahun != null ? tahun : 0, unitKerjaId, triwulan);
     }
 
-    public Map<String, Object> compare(long leftId, long rightId) {
+    public Map<String, Object> compare(long leftId, long rightId, AuthUserResponse user) {
         Map<String, Object> leftRow = repository.getVersiById(leftId);
         Map<String, Object> rightRow = repository.getVersiById(rightId);
         if (leftRow == null || rightRow == null) {
@@ -171,6 +177,8 @@ public class PemantauanLaporanVersiService {
                     "success", false,
                     "message", "Salah satu versi tidak ditemukan");
         }
+        assertVersiRowAccess(user, leftRow);
+        assertVersiRowAccess(user, rightRow);
         try {
             JsonNode leftSnap = JSON.readTree(String.valueOf(leftRow.get("snapshot")));
             JsonNode rightSnap = JSON.readTree(String.valueOf(rightRow.get("snapshot")));
@@ -272,5 +280,15 @@ public class PemantauanLaporanVersiService {
             return "";
         }
         return status.trim().toLowerCase();
+    }
+
+    private void assertVersiRowAccess(AuthUserResponse user, Map<String, Object> row) {
+        Object raw = row.get("unit_kerja_id");
+        if (raw == null) {
+            raw = row.get("unitKerjaId");
+        }
+        if (raw instanceof Number number) {
+            kinerjaAuth.requireUnitKerjaIdAccess(user, number.longValue());
+        }
     }
 }

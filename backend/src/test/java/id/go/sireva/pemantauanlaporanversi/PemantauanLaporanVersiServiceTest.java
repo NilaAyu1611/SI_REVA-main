@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import id.go.sireva.auth.KinerjaAuthorizationService;
 import id.go.sireva.kinerjalevellaporan.KinerjaLevelLaporanService;
 import id.go.sireva.laporankinerjatriwulan.LaporanKinerjaTriwulan;
 import id.go.sireva.notification.NotificationRepository;
@@ -33,12 +34,15 @@ class PemantauanLaporanVersiServiceTest {
     @Mock
     private KinerjaLevelLaporanService levelLaporanService;
 
+    @Mock
+    private KinerjaAuthorizationService kinerjaAuth;
+
     private PemantauanLaporanVersiService service;
 
     @BeforeEach
     void setUp() {
         service = new PemantauanLaporanVersiService(
-                repository, notificationRepository, levelLaporanService);
+                repository, notificationRepository, levelLaporanService, kinerjaAuth);
     }
 
     @Test

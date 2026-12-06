@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import id.go.sireva.auth.AuthUserResponse;
 import id.go.sireva.kinerjalevellaporan.KinerjaLevelLaporanService;
 import id.go.sireva.periode.ActiveRenstraPolicy;
 import org.springframework.http.HttpStatus;
@@ -27,8 +28,22 @@ public class LaporanKinerjaTriwulanService {
     }
 
     public Object find(Long id, Integer year, String quarter, String unit) {
-        if (id != null) return repository.findById(id).stream().findFirst().orElse(null);
+        if (id != null) {
+            return repository.findById(id).stream().findFirst().orElse(null);
+        }
+        return findSummaries(year, quarter, unit);
+    }
+
+    public List<LaporanKinerjaTriwulan> findSummaries(Integer year, String quarter, String unit) {
         return repository.findSummaries(year, quarter, unit);
+    }
+
+    public LaporanKinerjaTriwulan requireReport(Long id) {
+        if (id == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID laporan wajib disertakan.");
+        }
+        return repository.findById(id).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Laporan tidak ditemukan."));
     }
 
     @Transactional
@@ -69,8 +84,9 @@ public class LaporanKinerjaTriwulanService {
 
 
     @Transactional
-    public Map<String, Object> syncLevelLaporan(List<LaporanKinerjaTriwulan.LevelLaporanSync> levelLaporans) {
-        return levelLaporanService.syncBatch(levelLaporans);
+    public Map<String, Object> syncLevelLaporan(
+            List<LaporanKinerjaTriwulan.LevelLaporanSync> levelLaporans, AuthUserResponse user) {
+        return levelLaporanService.syncBatch(levelLaporans, user);
     }
 
     private void validateRequired(LaporanKinerjaTriwulan report) {
@@ -136,15 +152,12 @@ public class LaporanKinerjaTriwulanService {
      * UPDATE laporan dengan audit trail (hanya Super Admin).
      */
     @Transactional
-    public Map<String, Object> updateWithAudit(Long id, Map<String, Object> updateData) {
+    public Map<String, Object> updateWithAudit(AuthUserResponse user, Long id, Map<String, Object> updateData) {
         if (id == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID laporan wajib disertakan.");
         }
         try {
-            String currentUser = getCurrentUserId();
-            if (!isSuperAdmin(currentUser)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Hanya Super Admin yang bisa mengedit laporan.");
-            }
+            String currentUser = String.valueOf(user.id());
             var existing = repository.findById(id).stream().findFirst();
             if (existing.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Laporan tidak ditemukan.");
@@ -193,16 +206,13 @@ public class LaporanKinerjaTriwulanService {
      * Data tidak benar-benar dihapus, hanya ditandai sebagai deleted.
      */
     @Transactional
-    public Map<String, Object> deleteWithAudit(Long id, Map<String, Object> deleteData) {
+    public Map<String, Object> deleteWithAudit(AuthUserResponse user, Long id, Map<String, Object> deleteData) {
         if (id == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID laporan wajib disertakan.");
         }
 
         try {
-            String currentUser = getCurrentUserId();
-            if (!isSuperAdmin(currentUser)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Hanya Super Admin yang bisa menghapus laporan.");
-            }
+            String currentUser = String.valueOf(user.id());
             var existing = repository.findById(id).stream().findFirst();
             if (existing.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Laporan tidak ditemukan.");
@@ -266,14 +276,4 @@ public class LaporanKinerjaTriwulanService {
         return entry;
     }
 
-    /**
-     * Helper: Get current user ID from security context.
-     */
-    private String getCurrentUserId() {
-        return "current_user_id";
-    }
-
-    private boolean isSuperAdmin(String userId) {
-        return true;
-    }
 }
