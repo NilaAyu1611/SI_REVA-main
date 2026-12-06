@@ -18,7 +18,7 @@ public class EselonPasswordSettingsService {
 
     public EselonPasswordSettingsResponse getSettings() {
         ensureSeedRows();
-        return toResponse(repository.findAllAsMap());
+        return toPublicResponse(repository.findAllAsMap());
     }
 
     public EselonPasswordSettingsResponse update(UpdateEselonPasswordSettingsRequest request) {
@@ -27,7 +27,7 @@ public class EselonPasswordSettingsService {
         String eselonIi = normalizePassword(request.eselonIi());
         repository.upsert(EselonPasswordSettingsRepository.KEY_ESELON_I, eselonI);
         repository.upsert(EselonPasswordSettingsRepository.KEY_ESELON_II, eselonIi);
-        return toResponse(repository.findAllAsMap());
+        return toPublicResponse(repository.findAllAsMap());
     }
 
     public String passwordForUnitLevel(Integer unitLevel) {
@@ -55,20 +55,19 @@ public class EselonPasswordSettingsService {
         }
     }
 
-    private static EselonPasswordSettingsResponse toResponse(Map<String, String> map) {
-        String eselonI = map.getOrDefault(EselonPasswordSettingsRepository.KEY_ESELON_I,
-                EselonDefaultPassword.ESELON_I);
-        String eselonIi = map.getOrDefault(EselonPasswordSettingsRepository.KEY_ESELON_II,
-                EselonDefaultPassword.ESELON_II);
+    private static EselonPasswordSettingsResponse toPublicResponse(Map<String, String> map) {
         return new EselonPasswordSettingsResponse(
-                tier("Eselon I", eselonI,
+                publicTier("Eselon I", EselonPasswordSettingsRepository.KEY_ESELON_I, map,
                         "Unit level 0–1 (LAN, Sekretariat Utama, Deputi, dan setara)."),
-                tier("Eselon II", eselonIi,
+                publicTier("Eselon II", EselonPasswordSettingsRepository.KEY_ESELON_II, map,
                         "Unit level 2 (Biro, Direktorat, Pusat, Politeknik, dan setara)."));
     }
 
-    private static EselonPasswordTierResponse tier(String label, String password, String description) {
-        return new EselonPasswordTierResponse(label, password, description);
+    private static EselonPasswordTierResponse publicTier(
+            String label, String key, Map<String, String> map, String description) {
+        String stored = map.get(key);
+        boolean configured = stored != null && !stored.isBlank();
+        return EselonPasswordTierResponse.forPublicView(label, configured, description);
     }
 
     private static String normalizePassword(String raw) {

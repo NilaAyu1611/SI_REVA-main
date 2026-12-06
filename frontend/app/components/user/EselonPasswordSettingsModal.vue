@@ -100,10 +100,8 @@ watch(settings, () => {
 });
 
 function syncFormFromSettings() {
-  const value = settings.value;
-  if (!value) return;
-  form.eselon_i = value.eselon_i?.password ?? "";
-  form.eselon_ii = value.eselon_ii?.password ?? "";
+  form.eselon_i = "";
+  form.eselon_ii = "";
 }
 
 const loadError = computed(() => {

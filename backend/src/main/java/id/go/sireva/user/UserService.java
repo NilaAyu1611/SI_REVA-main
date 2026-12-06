@@ -76,7 +76,7 @@ public class UserService {
         }
 
         userRepository.replaceUserRoleAssignment(storedUser.id(), request.roleId(), request.unitKerjaId());
-        return new UserMutationResponse(UserResponse.from(storedUser), assignedPassword);
+        return new UserMutationResponse(UserResponse.from(storedUser), exposeGeneratedPassword(request.password(), assignedPassword));
     }
 
     public UserMutationResponse resetPassword(ResetPasswordRequest request) {
@@ -87,7 +87,7 @@ public class UserService {
         String passwordHash = passwordEncoder.encode(plain);
         StoredUser storedUser = userRepository.applyPasswordReset(request.id(), passwordHash, false)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User tidak ditemukan"));
-        return new UserMutationResponse(UserResponse.from(storedUser), plain);
+        return new UserMutationResponse(UserResponse.from(storedUser), exposeGeneratedPassword(request.password(), plain));
     }
 
     public UserResponse delete(Long id) {
@@ -106,5 +106,18 @@ public class UserService {
             return requestedPassword.trim();
         }
         return eselonPasswordSettings.passwordForUnitLevel(unitLevel);
+    }
+
+    /**
+     * Hanya kembalikan sandi sekali pakai ke klien jika server yang menghasilkan (bukan diketik admin di form).
+     */
+    private static String exposeGeneratedPassword(String requestedPassword, String assignedPlain) {
+        if (assignedPlain == null) {
+            return null;
+        }
+        if (requestedPassword != null && !requestedPassword.isBlank()) {
+            return null;
+        }
+        return assignedPlain;
     }
 }

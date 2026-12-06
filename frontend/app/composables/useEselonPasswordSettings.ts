@@ -6,7 +6,8 @@ import {
 
 export type EselonPasswordTier = {
   label: string
-  password: string
+  password?: string
+  password_configured?: boolean
   description: string
 }
 
@@ -22,10 +23,11 @@ export function useEselonPasswordSettings() {
   )
 
   function defaultPasswordForUnitLevel(level: number | null | undefined): string {
+    // Password operasional tidak lagi dikirim dari API; reset/kosongkan field memakai nilai server saat simpan.
     if (level === 2) {
-      return data.value?.eselon_ii?.password?.trim() || ESELON_II_FALLBACK
+      return ESELON_II_FALLBACK
     }
-    return data.value?.eselon_i?.password?.trim() || ESELON_I_FALLBACK
+    return ESELON_I_FALLBACK
   }
 
   return {

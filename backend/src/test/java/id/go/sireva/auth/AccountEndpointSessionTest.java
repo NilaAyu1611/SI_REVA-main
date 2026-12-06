@@ -170,7 +170,7 @@ class AccountEndpointSessionTest {
         UserResponse user = new UserResponse(1L, "user", "User", "Unit", 3, 5,
                 "unit_kerja", true, false, null);
         UserMutationResponse mutation = new UserMutationResponse(user, "test-password");
-        EselonPasswordTierResponse tier = new EselonPasswordTierResponse("Tier", "test-password", "Description");
+        EselonPasswordTierResponse tier = EselonPasswordTierResponse.forPublicView("Tier", true, "Description");
         EselonPasswordSettingsResponse setting = new EselonPasswordSettingsResponse(tier, tier);
         when(users.findAll()).thenReturn(List.of(user));
         when(users.save(any())).thenReturn(mutation);
@@ -190,7 +190,7 @@ class AccountEndpointSessionTest {
             } else if (i >= 1 && i <= 3) {
                 result.andExpect(jsonPath("$.one_time_password").value("test-password"));
             } else if (i >= 6) {
-                result.andExpect(jsonPath("$.eselon_i.password").value("test-password"));
+                result.andExpect(jsonPath("$.eselon_i.password_configured").value(true));
             }
         }
         verify(users).findAll();

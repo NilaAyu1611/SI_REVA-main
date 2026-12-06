@@ -59,7 +59,7 @@ class UserServiceTest {
 
         UserMutationResponse response = userService.save(request);
 
-        assertEquals("secret", response.oneTimePassword());
+        assertNull(response.oneTimePassword());
         assertEquals("alice", response.user().username());
         assertEquals(false, response.user().mustChangePassword());
         verify(passwordEncoder).encode("secret");

@@ -52,8 +52,9 @@ class EselonPasswordSettingsServiceTest {
 
         verify(repository).upsert(eq(EselonPasswordSettingsRepository.KEY_ESELON_I), eq("new-i"));
         verify(repository).upsert(eq(EselonPasswordSettingsRepository.KEY_ESELON_II), eq("new-ii"));
-        assertEquals("new-i", response.eselonI().password());
-        assertEquals("new-ii", response.eselonIi().password());
+        assertEquals(Boolean.TRUE, response.eselonI().passwordConfigured());
+        assertEquals(Boolean.TRUE, response.eselonIi().passwordConfigured());
+        org.junit.jupiter.api.Assertions.assertNull(response.eselonI().password());
     }
 
     @Test
