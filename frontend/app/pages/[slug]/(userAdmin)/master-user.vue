@@ -1289,7 +1289,7 @@ async function confirmResetPasswordFromEdit() {
   try {
     const response = await fetch("/api/users/reset-password", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
       body: JSON.stringify({ id: formData.id, password: pwd || undefined }),
     });
     const result = await response.json().catch(() => ({}));
@@ -1328,7 +1328,7 @@ async function patchUserActive(row: UserRow, next: boolean) {
   try {
     const response = await fetch("/api/users/status", {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
       body: JSON.stringify({ id: row.id, is_active: next }),
     });
     const result = await response.json().catch(() => ({}));
@@ -1474,6 +1474,7 @@ async function saveUser() {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
       },
       body: JSON.stringify({
         id: formData.id,
@@ -1537,7 +1538,7 @@ async function confirmDeleteUser() {
   try {
     const response = await fetch("/api/users", {
       method: "DELETE",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
       body: JSON.stringify({ id: deleteModal.id }),
     });
 

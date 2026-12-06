@@ -38,33 +38,26 @@ public class DashboardController {
             @RequestParam(name = "unitKelompokId", required = false) Long unitKelompokId,
             HttpServletRequest request) {
         Long penugasanId = unitKelompokId;
-        AuthUserResponse user = profileFromSession(request).orElse(null);
-        if (user != null && isPimpinan(user)) {
+        long userId = sessions.requireUserId(request);
+        AuthUserResponse user = authService.profile(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesi berakhir."));
+        if (isPimpinan(user)) {
             penugasanId = inferKelompokPenugasan(user);
         } else if ((unitKerja == null || unitKerja.isBlank()) && penugasanId == null) {
             penugasanId = inferKelompokPenugasan(user);
         }
-        if (user != null && isPimpinan(user) && penugasanId == null) {
+        if (isPimpinan(user) && penugasanId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unit penugasan pimpinan belum tersedia");
         }
         String unitFilter = unitKerja;
-        if (user != null && isPimpinan(user)) {
+        if (isPimpinan(user)) {
             unitFilter = service.resolveUnitKerjaName(penugasanId);
             if (unitFilter == null || unitFilter.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unit penugasan pimpinan tidak ditemukan");
             }
         }
 
-        return service.stats(tahun, unitFilter, penugasanId, user != null && isPimpinan(user));
-    }
-
-    private java.util.Optional<AuthUserResponse> profileFromSession(HttpServletRequest request) {
-        try {
-            long userId = sessions.requireUserId(request);
-            return authService.profile(userId);
-        } catch (ResponseStatusException exception) {
-            return java.util.Optional.empty();
-        }
+        return service.stats(tahun, unitFilter, penugasanId, isPimpinan(user));
     }
 
     private Long inferKelompokPenugasan(AuthUserResponse user) {
@@ -96,7 +89,9 @@ public class DashboardController {
     public Map<String, Object> unitSeries(
             @RequestParam(name = "unitKerja") String unitKerja,
             @RequestParam(name = "mode", defaultValue = "tahun") String mode,
-            @RequestParam(name = "tahun", required = false) Integer tahun) {
+            @RequestParam(name = "tahun", required = false) Integer tahun,
+            HttpServletRequest request) {
+        sessions.requireUserId(request);
         return service.unitCapaianSeries(unitKerja, mode, tahun);
     }
 
@@ -104,7 +99,9 @@ public class DashboardController {
     public Map<String, Object> unitIndicators(
             @RequestParam(name = "unitKerja") String unitKerja,
             @RequestParam(name = "mode", defaultValue = "triwulan") String mode,
-            @RequestParam(name = "tahun", required = false) Integer tahun) {
+            @RequestParam(name = "tahun", required = false) Integer tahun,
+            HttpServletRequest request) {
+        sessions.requireUserId(request);
         return service.unitIndicatorDrilldown(unitKerja, mode, tahun);
     }
 }

@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 import id.go.sireva.user.StoredUser;
 import id.go.sireva.user.UserRepository;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
@@ -100,6 +104,25 @@ class AuthServiceTest {
 
         assertFalse(response.success());
         verify(passwordEncoder, never()).matches("secret", "password-hash");
+    }
+
+    @Test
+    void bcryptLoginAndSelfPasswordChangeRemainSupported() {
+        var bcrypt = new BCryptPasswordEncoder();
+        String oldHash = bcrypt.encode("old-test-password");
+        StoredUser existing = new StoredUser(1L, "alice", oldHash, null, "Alice", "Unit A", 10, 4,
+                "user_admin", true, false, LocalDateTime.of(2026, 1, 1, 0, 0));
+        when(userRepository.findAllByUsernameKey("alice")).thenReturn(List.of(existing));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(userRepository.updatePasswordAfterUserChange(eq(1L), anyString())).thenReturn(true);
+        var service = new AuthService(userRepository, userAccessRepository, bcrypt);
+
+        assertTrue(service.login(new LoginRequest("alice", "old-test-password")).success());
+        service.changePassword(new ChangePasswordRequest(1L, "old-test-password", "new-test-password"));
+        var hash = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(userRepository).updatePasswordAfterUserChange(eq(1L), hash.capture());
+        assertTrue(bcrypt.matches("new-test-password", hash.getValue()));
+        assertFalse(bcrypt.matches("old-test-password", hash.getValue()));
     }
 
     private StoredUser user() {

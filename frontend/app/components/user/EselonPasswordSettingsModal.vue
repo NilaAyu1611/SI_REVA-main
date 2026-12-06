@@ -129,6 +129,7 @@ async function save() {
   try {
     await $fetch<EselonPasswordSettingsDto>("/api/settings/eselon-passwords", {
       method: "PUT",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
       body: { eselon_i: eselonI, eselon_ii: eselonIi },
     });
     await refresh();

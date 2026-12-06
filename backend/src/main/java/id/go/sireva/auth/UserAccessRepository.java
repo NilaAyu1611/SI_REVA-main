@@ -83,6 +83,22 @@ public class UserAccessRepository {
         }
     }
 
+    private boolean hasUserRolesTableStrict() {
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT pg_catalog.to_regclass('sireva.user_roles') IS NOT NULL", Boolean.class);
+        if (exists == null) {
+            throw new IllegalStateException("Unable to determine whether user roles are available.");
+        }
+        return exists;
+    }
+
+    public List<UserRoleAssignment> findRoleAssignmentsForAuthorization(long userId) {
+        if (!hasUserRolesTableStrict()) {
+            return List.of();
+        }
+        return jdbcTemplate.query(FIND_ROLE_ASSIGNMENTS, ROLE_ROW_MAPPER, userId);
+    }
+
     public List<UserRoleAssignment> findRoleAssignmentsByUserId(long userId) {
         if (!hasUserRolesTable()) {
             return List.of();
