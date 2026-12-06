@@ -113,7 +113,9 @@ public class NotificationRepository {
                         SELECT DISTINCT u.id
                         FROM sireva.users u
                         INNER JOIN sireva.user_roles ur ON ur.user_id = u.id
+                        INNER JOIN sireva.roles r ON r.id = ur.role_id
                         WHERE ur.unit_kerja_id = ?
+                          AND LOWER(r.kode) = 'unit_kerja'
                           AND COALESCE(u.is_active, TRUE) = TRUE
                         """,
                 Long.class,
