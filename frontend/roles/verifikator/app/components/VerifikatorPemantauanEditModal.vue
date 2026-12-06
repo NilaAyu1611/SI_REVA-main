@@ -139,6 +139,7 @@ import { PEMANTAUAN_ANALISIS_TW4_LABELS } from '@/utils/pemantauanAnalisisTw4'
 import {
   getLevelLaporan,
   saveLevelLaporan,
+  syncLevelLaporanToBackendAsync,
   type KinerjaIntegrationLevel,
   type LaporanTriwulan,
   type LevelLaporanRecord,
@@ -209,11 +210,14 @@ function close() {
 async function save() {
   isSaving.value = true
   try {
-    saveLevelLaporan(form.value)
-    
-    // Emit save event so parent can update
+    if (!await syncLevelLaporanToBackendAsync(form.value)) {
+      toast.error('Gagal', 'Server belum mengonfirmasi penyimpanan laporan. Silakan coba lagi.')
+      return
+    }
+    saveLevelLaporan(form.value, { sync: false })
+
     emit('save', form.value)
-    
+
     toast.success('Berhasil', 'Laporan telah diperbarui dan tersinkron')
     close()
   } catch (error) {

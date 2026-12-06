@@ -13,5 +13,6 @@ export const laporanKinerjaTriwulan = appSchema.table("laporan_kinerja_triwulan"
   informasiTambahan: text("informasi_tambahan"),
   lampiranUrl: text("lampiran_url"),
   status: varchar("status", { length: 50 }).default('Draft'),
+  snapshotCapaian: text("snapshot_capaian"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`),
 });

@@ -27,9 +27,15 @@ public class KinerjaLevelLaporanController {
             @RequestParam(required = false) String level,
             @RequestParam(required = false) String triwulan,
             @RequestParam(name = "unit_kerja_id", required = false) Long unitKerjaIdSnake,
-            @RequestParam(name = "unitKerjaId", required = false) Long unitKerjaIdCamel) {
+            @RequestParam(name = "unitKerjaId", required = false) Long unitKerjaIdCamel,
+            @RequestParam(required = false) String status,
+            @RequestParam(name = "unit_kerja", required = false) String unitKerjaSnake,
+            @RequestParam(name = "unitKerja", required = false) String unitKerjaCamel) {
         Long unitId = unitKerjaIdSnake != null ? unitKerjaIdSnake : unitKerjaIdCamel;
-        return service.list(tahun, level, triwulan, unitId);
+        String unitNama = unitKerjaSnake != null && !unitKerjaSnake.isBlank()
+                ? unitKerjaSnake
+                : unitKerjaCamel;
+        return service.list(tahun, level, triwulan, unitId, status, unitNama);
     }
 
     @PostMapping("/sync")

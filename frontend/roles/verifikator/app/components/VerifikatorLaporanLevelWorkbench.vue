@@ -416,8 +416,8 @@ import { useToast } from '#imports'
 import {
   getLevelLaporan,
   patchLevelLaporanStatus,
-  removeLevelLaporan,
   saveLevelLaporan,
+  syncLevelLaporanToBackendAsync,
 } from '@/utils/kinerjaIntegrationStore'
 import { hydrateKegiatanPkFromApi } from '@/utils/kegiatanPkUsulanApi'
 import { hydrateProgramPkFromApi } from '@/utils/programPkUsulanApi'
@@ -434,9 +434,7 @@ import { hydrateLevelLaporanFromPemantauanApi } from '@/utils/pemantauanLaporanI
 import {
   hydrateAllSasaranLevelLaporanFromServer,
   hydrateLevelLaporanFromServer,
-  pushAllSasaranLevelLaporanToServer,
-  pushLevelLaporanCacheToServer,
-  apiDeleteLevelLaporan,
+  deleteLevelLaporanAndCache,
 } from '@/utils/levelLaporanApi'
 
 const props = withDefaults(defineProps<{ variant: PemantauanVariant; readOnly?: boolean }>(), { readOnly: false })
@@ -613,19 +611,8 @@ async function syncVerifierPemantauanCaches() {
     const level = integrationLevel.value
     if (level) {
       try {
-        if (props.readOnly) {
-          const pulled = await hydrateAllSasaranLevelLaporanFromServer(y)
-          serverLaporanRowCount.value = pulled.apiMissing ? -2 : (pulled.byLevel[level] ?? 0)
-        } else {
-          await pushAllSasaranLevelLaporanToServer(y)
-          if (gen !== syncGeneration) return
-          const pulled = await hydrateAllSasaranLevelLaporanFromServer(y)
-          serverLaporanRowCount.value = pulled.apiMissing ? -2 : (pulled.byLevel[level] ?? 0)
-          toast.info(
-            'Sinkron server',
-            'Laporan lengkap',
-          )
-        }
+        const pulled = await hydrateAllSasaranLevelLaporanFromServer(y)
+        serverLaporanRowCount.value = pulled.apiMissing ? -2 : (pulled.byLevel[level] ?? 0)
         integrationRev.value++
       } catch {
         serverLaporanRowCount.value = -2
@@ -797,13 +784,11 @@ async function bulkApproveKeys(keys: string[], successLabel: string) {
       if (!r || r.status !== 'menunggu') continue
       selectedRow.value = r
       catatan.value = ''
-      await approve()
-      done++
+      if (await approve()) done++
     }
     bulkSelected.value = new Set()
     if (done) {
-      if (VERIFIKATOR_LAPORAN_APPROVE_API) toast.success('Disetujui', `${successLabel} (${done} laporan)`)
-      else toast.info('Keputusan tersimpan di browser', `${successLabel} (${done} laporan). Belum tersinkron ke server.`)
+      toast.success('Disetujui', `${successLabel} (${done} laporan)`)
     }
   } finally {
     acting.value = false
@@ -1005,8 +990,7 @@ function queueNav(delta: number) {
 }
 
 async function approveThenQueue() {
-  await approve()
-  if (isPemantauanSasaranVariant(props.variant)) afterKegiatanDecision(true)
+  if (await approve() && isPemantauanSasaranVariant(props.variant)) afterKegiatanDecision(true)
 }
 
 async function rejectThenQueue() {
@@ -1019,8 +1003,7 @@ async function onLaporanUpdatedBySuperAdmin() {
   const level = integrationLevel.value
   if (level && Number.isFinite(y)) {
     try {
-      await pushLevelLaporanCacheToServer({ tahun: y, level })
-      await hydrateLevelLaporanFromServer({ tahun: y, level })
+      await hydrateLevelLaporanFromServer({ tahun: y, level }, { force: true })
     } catch {
       /* cache lokal sudah diperbarui */
     }
@@ -1046,17 +1029,24 @@ async function onDeleteLaporan() {
   if (!ok) return
   acting.value = true
   try {
-    removeLevelLaporan(level, r.recordId, y, r.triwulan)
-    await apiDeleteLevelLaporan({
+    const deleted = await deleteLevelLaporanAndCache({
       level,
       recordId: r.recordId,
       tahun: y,
       triwulan: r.triwulan,
+      unitKerja: r.unitLabel,
     })
+    if (!deleted) {
+      toast.error('Laporan tidak dihapus', 'Server tidak menemukan atau tidak mengonfirmasi penghapusan laporan ini.')
+      return
+    }
     integrationRev.value++
     toast.success('Laporan dihapus', `${r.kodeIk} · TW ${r.triwulan}`)
     backToList()
     void syncVerifierPemantauanCaches()
+  } catch (error) {
+    console.error('Gagal menghapus laporan:', error)
+    toast.error('Gagal menghapus laporan', 'Penghapusan di server gagal. Silakan coba lagi.')
   } finally {
     acting.value = false
   }
@@ -1082,29 +1072,24 @@ async function approve() {
           toast.error('Gagal', 'Laporan tidak ditemukan.')
           return
         }
-        saveLevelLaporan({
+        const updated = {
           ...existing,
           status: 'approved',
           catatanVerifikator: catatan.value.trim() || undefined,
           updatedAt: new Date().toISOString(),
-        })
-        if (integrationLevel.value) {
-          try {
-            await pushLevelLaporanCacheToServer({
-              tahun: y,
-              level: integrationLevel.value,
-            })
-          } catch {
-            /* push server */
-          }
+        } as const
+        if (!await syncLevelLaporanToBackendAsync(updated)) {
+          toast.error('Gagal menyetujui laporan', 'Server belum mengonfirmasi penyimpanan. Silakan coba lagi.')
+          return
         }
+        saveLevelLaporan(updated, { sync: false, riwayatActor: 'verifikator' })
         integrationRev.value++
         toast.success(
           'Laporan disetujui',
           'Tersimpan untuk unit & role lain setelah server backend terbaru aktif.',
         )
         if (!isPemantauanSasaranVariant(props.variant) || kegiatanScreen.value !== 'tinjau') selectedRow.value = null
-        return
+        return true
       }
       toast.info('Setuju', `Laporan ID ${r.recordId} — hubungkan VERIFIKATOR_LAPORAN_APPROVE_API.`)
       return
@@ -1116,6 +1101,7 @@ async function approve() {
     toast.success('Laporan disetujui', `ID ${r.recordId}`)
     selectedRow.value = null
     await refresh()
+    return true
   } finally {
     acting.value = false
   }

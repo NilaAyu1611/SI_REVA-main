@@ -17,6 +17,7 @@ export type VerifikatorLaporanStatusBucket =
 export type VerifikatorLaporanRow = {
   rowKey: string
   recordId: number | string
+  unitKerjaId?: number | null
   unitLabel: string
   sasaranKode: string
   sasaranTitle: string

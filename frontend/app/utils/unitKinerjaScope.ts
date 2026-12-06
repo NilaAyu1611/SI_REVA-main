@@ -141,6 +141,9 @@ export function allowedRelativePathsForUnitScope(scope: UnitKinerjaScope): strin
     '/laporan/rencana-aksi',
     '/laporan/perjanjian-kinerja',
     '/perjanjian-kinerja',
+    '/pemantauan-kinerja/riwayat-laporan',
+    '/pemantauan-kinerja/riwayat-laporan/versi',
+    '/pemantauan-kinerja/riwayat-laporan/bandingkan',
     '/ubah-password',
     '/ganti-password',
   ]

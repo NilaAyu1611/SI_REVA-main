@@ -180,6 +180,7 @@ function buildLevelLaporanVerifikatorGroups(opts: LevelBuildOpts): VerifikatorLa
       group.rows.push({
         rowKey: `${baseKey}:${tw}`,
         recordId,
+        unitKerjaId: ukId,
         unitLabel,
         sasaranKode,
         sasaranTitle,

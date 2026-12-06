@@ -14,6 +14,7 @@ public record LaporanKinerjaTriwulan(
         String informasiTambahan,
         String lampiranUrl,
         String status,
+        String snapshotCapaian,
         LocalDateTime createdAt
 ) {
     public record CapaianLine(String id, String uraian, String capaian) {}
@@ -37,6 +38,9 @@ public record LaporanKinerjaTriwulan(
             List<CapaianLine> capaianAksi,
             String status,
             String catatanVerifikator,
-            String updatedAt
+            String updatedAt,
+            Number targetRenstra,
+            String kodeIndikator,
+            String namaIndikator
     ) {}
 }

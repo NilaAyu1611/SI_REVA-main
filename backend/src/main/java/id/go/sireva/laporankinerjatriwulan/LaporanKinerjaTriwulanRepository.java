@@ -11,7 +11,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class LaporanKinerjaTriwulanRepository {
     private static final String COLUMNS = "id, tahun, triwulan, unit_kerja, ringkasan_eksekutif, kata_pengantar, "
-            + "rencana_tindak_lanjut, informasi_tambahan, lampiran_url, status, created_at";
+            + "rencana_tindak_lanjut, informasi_tambahan, lampiran_url, status, snapshot_capaian::text AS snapshot_capaian, created_at";
     private static final RowMapper<LaporanKinerjaTriwulan> ROW_MAPPER = (result, rowNumber) -> {
         Timestamp createdAt = result.getTimestamp("created_at");
         return new LaporanKinerjaTriwulan(result.getLong("id"), result.getInt("tahun"),
@@ -19,6 +19,7 @@ public class LaporanKinerjaTriwulanRepository {
                 result.getString("ringkasan_eksekutif"), result.getString("kata_pengantar"),
                 result.getString("rencana_tindak_lanjut"), result.getString("informasi_tambahan"),
                 result.getString("lampiran_url"), result.getString("status"),
+                result.getString("snapshot_capaian"),
                 createdAt == null ? null : createdAt.toLocalDateTime());
     };
 
@@ -52,7 +53,7 @@ public class LaporanKinerjaTriwulanRepository {
         query.append(" ORDER BY tahun DESC, triwulan, unit_kerja");
         return jdbcTemplate.query(query.toString(), (result, rowNumber) -> new LaporanKinerjaTriwulan(
                 result.getLong("id"), result.getInt("tahun"), result.getString("triwulan"),
-                result.getString("unit_kerja"), null, null, null, null, null, result.getString("status"), null),
+                result.getString("unit_kerja"), null, null, null, null, null, result.getString("status"), null, null),
                 parameters.toArray());
     }
 
@@ -68,26 +69,36 @@ public class LaporanKinerjaTriwulanRepository {
         return jdbcTemplate.query("""
                 INSERT INTO sireva.laporan_kinerja_triwulan
                     (tahun, triwulan, unit_kerja, ringkasan_eksekutif, kata_pengantar,
-                     rencana_tindak_lanjut, informasi_tambahan, lampiran_url, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     rencana_tindak_lanjut, informasi_tambahan, lampiran_url, status, snapshot_capaian)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
                 RETURNING %s
                 """.formatted(COLUMNS), ROW_MAPPER, report.tahun(), report.triwulan(), report.unitKerja(),
                 report.ringkasanEksekutif(), report.kataPengantar(), report.rencanaTindakLanjut(),
-                report.informasiTambahan(), report.lampiranUrl(), report.status());
+                report.informasiTambahan(), report.lampiranUrl(), report.status(),
+                blankJson(report.snapshotCapaian()));
     }
 
     public List<LaporanKinerjaTriwulan> update(Long id, LaporanKinerjaTriwulan report) {
         return jdbcTemplate.query("""
                 UPDATE sireva.laporan_kinerja_triwulan
                 SET ringkasan_eksekutif = ?, kata_pengantar = ?, rencana_tindak_lanjut = ?,
-                    informasi_tambahan = ?, lampiran_url = ?, status = ?
+                    informasi_tambahan = ?, lampiran_url = ?, status = ?,
+                    snapshot_capaian = COALESCE(?::jsonb, snapshot_capaian)
                 WHERE id = ?
                 RETURNING %s
                 """.formatted(COLUMNS), ROW_MAPPER, report.ringkasanEksekutif(), report.kataPengantar(),
-                report.rencanaTindakLanjut(), report.informasiTambahan(), report.lampiranUrl(), report.status(), id);
+                report.rencanaTindakLanjut(), report.informasiTambahan(), report.lampiranUrl(), report.status(),
+                blankJson(report.snapshotCapaian()), id);
     }
 
     public int delete(Long id) {
         return jdbcTemplate.update("DELETE FROM sireva.laporan_kinerja_triwulan WHERE id = ?", id);
+    }
+
+    private static String blankJson(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return raw.trim();
     }
 }

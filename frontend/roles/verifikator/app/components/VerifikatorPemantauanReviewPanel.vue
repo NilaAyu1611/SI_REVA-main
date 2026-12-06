@@ -206,6 +206,18 @@
             </table>
             <p v-else class="vr-muted">Belum ada entri realisasi aktivitas.</p>
           </section>
+          <PemantauanLaporanRiwayatPanel
+            :tahun="Number(tahun)"
+            :triwulan="row.triwulan"
+            :tw-label="row.triwulanLabel"
+            :unit-kerja-id="row.unitKerjaId ?? unitKerjaIdFromRecordId(row.recordId)"
+            :unit-label="row.unitLabel"
+            :level="level"
+            :record-id="row.recordId"
+            :indikator-label="`${row.kodeIk} · ${row.indikatorLabel}`"
+            :local-entries="laporan.riwayat ?? []"
+            :refresh-token="historyRefresh"
+          />
         </div>
 
         <aside class="vr-aside">
@@ -294,7 +306,7 @@
           </section>
 
           <section v-if="laporan.updatedAt" class="vr-sec vr-card">
-            <h3 class="vr-sec-title">Riwayat</h3>
+            <h3 class="vr-sec-title">Status saat ini</h3>
             <ul class="vr-history">
               <li>
                 <span>Terakhir diperbarui unit</span>
@@ -322,6 +334,7 @@ import { computed, ref, watch } from "vue";
 import { fetchLevelLaporanRowForReview } from "@/utils/levelLaporanApi";
 import Alert from "@/components/UI/UiAlert.vue";
 import VerifikatorPemantauanEditModal from "./VerifikatorPemantauanEditModal.vue";
+import PemantauanLaporanRiwayatPanel from "@/components/pemantauan/PemantauanLaporanRiwayatPanel.vue";
 import type {
   KinerjaIntegrationLevel,
   LaporanTriwulan,
@@ -379,6 +392,11 @@ const tw4Labels = PEMANTAUAN_ANALISIS_TW4_LABELS;
 const usulanLabel = PEMANTAUAN_USULAN_TARGET_LABEL;
 const showEditModal = ref(false);
 const serverDetailRev = ref(0);
+const historyRefresh = ref(0);
+
+watch(() => props.acting, (acting, wasActing) => {
+  if (wasActing && !acting) historyRefresh.value++;
+});
 
 watch(
   () => [props.row.rowKey, props.tahun, props.readOnly] as const,

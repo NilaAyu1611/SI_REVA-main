@@ -37,6 +37,11 @@ final class KinerjaLevelLaporanPayloadMerge {
         if (prev == null) {
             return next;
         }
+        if ("proposed".equalsIgnoreCase(next.status())
+                && !"proposed".equalsIgnoreCase(prev.status())
+                && completeSubmission(next)) {
+            return next;
+        }
         if (richness(next) >= richness(prev)) {
             return enrichFromPrev(next, prev);
         }
@@ -65,8 +70,27 @@ final class KinerjaLevelLaporanPayloadMerge {
             mergeCapaianAksi(base.capaianAksi(), filler.capaianAksi()),
             coalesceStr(base.status(), filler.status()),
             coalesceStr(base.catatanVerifikator(), filler.catatanVerifikator()),
-            coalesceStr(base.updatedAt(), filler.updatedAt()));
+            coalesceStr(base.updatedAt(), filler.updatedAt()),
+            coalesceNum(base.targetRenstra(), filler.targetRenstra()),
+            coalesceStr(base.kodeIndikator(), filler.kodeIndikator()),
+            coalesceStr(base.namaIndikator(), filler.namaIndikator()));
   }
+
+    private static boolean completeSubmission(LaporanKinerjaTriwulan.LevelLaporanSync lap) {
+        if (lap.realisasi() == null || !nonBlank(lap.linkReferensi())) {
+            return false;
+        }
+        if ("IV".equalsIgnoreCase(lap.triwulan()) || "4".equals(lap.triwulan())) {
+            return lap.analisisCapaianKinerja() != null
+                    && lap.analisisCapaianKinerja().size() == 7
+                    && lap.analisisCapaianKinerja().stream().allMatch(KinerjaLevelLaporanPayloadMerge::nonBlank)
+                    && lap.usulanTargetTahunDepan() != null
+                    && nonBlank(lap.usulanTargetAlasan());
+        }
+        return nonBlank(lap.analisaPencapaian())
+                && nonBlank(lap.analisaPermasalahan())
+                && nonBlank(lap.rencanaTindakLanjut());
+    }
 
     private static int richness(LaporanKinerjaTriwulan.LevelLaporanSync lap) {
         int s = 0;

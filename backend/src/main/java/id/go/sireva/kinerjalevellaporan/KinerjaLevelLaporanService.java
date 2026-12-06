@@ -10,7 +10,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import id.go.sireva.laporankinerjatriwulan.LaporanKinerjaTriwulan;
 import id.go.sireva.notification.NotificationRepository;
 import id.go.sireva.notification.NotificationService;
+import id.go.sireva.pemantauanlaporanversi.PemantauanLaporanVersiService;
 import id.go.sireva.periode.ActiveRenstraPolicy;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,20 +24,29 @@ public class KinerjaLevelLaporanService {
     private final NotificationService notificationService;
     private final NotificationRepository notificationRepository;
     private final ActiveRenstraPolicy activeRenstraPolicy;
+    private final PemantauanLaporanVersiService pemantauanLaporanVersiService;
 
     public KinerjaLevelLaporanService(
             KinerjaLevelLaporanRepository repository,
             NotificationService notificationService,
             NotificationRepository notificationRepository,
-            ActiveRenstraPolicy activeRenstraPolicy) {
+            ActiveRenstraPolicy activeRenstraPolicy,
+            @Lazy PemantauanLaporanVersiService pemantauanLaporanVersiService) {
         this.repository = repository;
         this.notificationService = notificationService;
         this.notificationRepository = notificationRepository;
         this.activeRenstraPolicy = activeRenstraPolicy;
+        this.pemantauanLaporanVersiService = pemantauanLaporanVersiService;
     }
 
-    public List<Map<String, Object>> list(Integer tahun, String level, String triwulan, Long unitKerjaId) {
-        List<Map<String, Object>> rows = repository.list(tahun, level, triwulan, unitKerjaId);
+    public List<Map<String, Object>> list(
+            Integer tahun,
+            String level,
+            String triwulan,
+            Long unitKerjaId,
+            String status,
+            String unitKerjaNama) {
+        List<Map<String, Object>> rows = repository.list(tahun, level, triwulan, unitKerjaId, status, unitKerjaNama);
         List<Map<String, Object>> out = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
             out.add(enrichWithPayload(row));
@@ -86,6 +97,7 @@ public class KinerjaLevelLaporanService {
             return Map.of("success", false, "message", "Data laporan kosong");
         }
         int synced = 0;
+        var transitions = new ArrayList<PemantauanLaporanVersiService.SyncTransition>();
         for (var lap : rows) {
             try {
                 if (lap.level() == null || lap.level().isBlank()
@@ -101,11 +113,14 @@ public class KinerjaLevelLaporanService {
                 String tw = lap.triwulan().trim();
                 String prevStatus = repository.findStatus(level, recordId, tahun, tw);
                 synced += repository.upsertFromSync(lap);
+                String nextStatus = lap.status() == null ? "draft" : lap.status().trim().toLowerCase();
+                transitions.add(new PemantauanLaporanVersiService.SyncTransition(lap, prevStatus, nextStatus));
                 notifyLaporanStatusChange(lap, prevStatus);
             } catch (Exception e) {
                 System.err.println("KinerjaLevelLaporan sync error: " + lap.level() + ":" + lap.recordId() + " — " + e.getMessage());
             }
         }
+        pemantauanLaporanVersiService.handleSyncTransitions(transitions);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("success", true);
         out.put("synced", synced);

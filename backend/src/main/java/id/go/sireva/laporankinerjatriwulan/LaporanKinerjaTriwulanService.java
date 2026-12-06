@@ -36,9 +36,17 @@ public class LaporanKinerjaTriwulanService {
         validateRequired(report);
         activeRenstraPolicy.assertYearWritable(report.tahun());
         List<LaporanKinerjaTriwulan> existing = repository.findUnique(report.tahun(), report.triwulan(), report.unitKerja());
+        LaporanKinerjaTriwulan payload = withDefaults(report);
+        if (!existing.isEmpty() && blank(payload.snapshotCapaian())) {
+            payload = new LaporanKinerjaTriwulan(
+                    payload.id(), payload.tahun(), payload.triwulan(), payload.unitKerja(),
+                    payload.ringkasanEksekutif(), payload.kataPengantar(), payload.rencanaTindakLanjut(),
+                    payload.informasiTambahan(), payload.lampiranUrl(), payload.status(),
+                    existing.get(0).snapshotCapaian(), payload.createdAt());
+        }
         List<LaporanKinerjaTriwulan> saved = existing.isEmpty()
-                ? repository.create(withDefaults(report))
-                : repository.update(existing.get(0).id(), withDefaults(report));
+                ? repository.create(payload)
+                : repository.update(existing.get(0).id(), payload);
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("success", true);
         response.put("action", existing.isEmpty() ? "insert" : "update");
@@ -84,7 +92,40 @@ public class LaporanKinerjaTriwulanService {
                 report.kataPengantar() == null ? "" : report.kataPengantar(),
                 report.rencanaTindakLanjut() == null ? "" : report.rencanaTindakLanjut(),
                 report.informasiTambahan() == null ? "" : report.informasiTambahan(), report.lampiranUrl(),
-                report.status() == null ? "Draft" : report.status(), report.createdAt());
+                report.status() == null ? "Draft" : report.status(),
+                report.snapshotCapaian(),
+                report.createdAt());
+    }
+
+    @Transactional
+    public Map<String, Object> approve(Long id) {
+        if (id == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID laporan wajib disertakan.");
+        }
+        var existing = repository.findById(id).stream().findFirst().orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Laporan tidak ditemukan."));
+        if (blank(existing.snapshotCapaian())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Laporan belum memiliki snapshot capaian. Ajukan ulang dari unit.");
+        }
+        var approved = new LaporanKinerjaTriwulan(
+                existing.id(),
+                existing.tahun(),
+                existing.triwulan(),
+                existing.unitKerja(),
+                existing.ringkasanEksekutif(),
+                existing.kataPengantar(),
+                existing.rencanaTindakLanjut(),
+                existing.informasiTambahan(),
+                existing.lampiranUrl(),
+                "Disetujui",
+                existing.snapshotCapaian(),
+                existing.createdAt());
+        var updated = repository.update(id, approved);
+        return Map.of(
+                "success", true,
+                "message", "Laporan disetujui. Isi capaian dikunci pada snapshot.",
+                "data", updated.isEmpty() ? Map.of() : updated.get(0));
     }
 
     private boolean blank(String value) {
@@ -130,6 +171,7 @@ public class LaporanKinerjaTriwulanService {
                             laporan.informasiTambahan(),
                             laporan.lampiranUrl(),
                             laporan.status(),
+                            laporan.snapshotCapaian(),
                             laporan.createdAt()
                     )
             );

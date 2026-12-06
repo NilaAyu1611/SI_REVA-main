@@ -489,32 +489,31 @@
                   />
                 </div>
               </div>
-              <p v-for="(w, i) in usulanPeringatan" :key="i" class="uk-ref-warn">{{ w }}</p>
             </div>
           </li>
         </ol>
       </div>
 
-      <details v-if="formRiwayat.length" class="uk-riwayat" open>
-        <summary>Riwayat laporan · {{ pemantauanTwLabel[selectedTw] }}</summary>
-        <ul class="uk-riwayat-list">
-          <li v-for="(ev, idx) in formRiwayat" :key="idx" class="uk-riwayat-item">
-            <time class="uk-riwayat-waktu">{{ formatRiwayatWaktu(ev.at) }}</time>
-            <span class="uk-riwayat-label">{{ ev.label }}</span>
-            <span class="uk-riwayat-actor">{{
-              ev.actor === 'verifikator' ? 'Verifikator' : ev.actor === 'sistem' ? 'Super Admin' : 'Unit'
-            }}</span>
-            <p v-if="ev.catatan" class="uk-riwayat-catatan">{{ ev.catatan }}</p>
-          </li>
-        </ul>
-      </details>
+      <PemantauanLaporanRiwayatPanel
+        v-if="selectedTw"
+        :tahun="Number(tahun)"
+        :triwulan="selectedTw"
+        :tw-label="pemantauanTwLabel[selectedTw]"
+        :unit-kerja-id="unitKerjaId"
+        :unit-label="unitName"
+        :level="integrationLevel"
+        :record-id="activeInd.recordId"
+        :indikator-label="`${activeInd.kodeIk} · ${activeInd.indikatorLabel}`"
+        :local-entries="formRiwayat"
+        :refresh-token="riwayatServerRefresh"
+      />
 
       <footer v-if="canEditForm" class="uk-foot">
-        <button type="button" class="uk-btn uk-btn--ghost" @click="saveDraft(activeInd)">
+        <button type="button" class="uk-btn uk-btn--ghost" :disabled="submittingLaporan" @click="saveDraft(activeInd)">
           Simpan draft
         </button>
-        <button type="button" class="uk-btn uk-btn--primary" @click="kirimLaporan(activeInd)">
-          Ajukan laporan
+        <button type="button" class="uk-btn uk-btn--primary" :disabled="submittingLaporan" @click="kirimLaporan(activeInd)">
+          {{ submittingLaporan ? 'Mengajukan…' : 'Ajukan laporan' }}
         </button>
       </footer>
       <p v-else class="uk-readonly-foot">Hanya baca</p>
@@ -595,6 +594,7 @@ import {
   synthesizeRiwayatFromLaporan,
   type LevelLaporanRiwayatEntry,
 } from '@/utils/laporanRiwayat'
+import PemantauanLaporanRiwayatPanel from '@/components/pemantauan/PemantauanLaporanRiwayatPanel.vue'
 import { hydrateKegiatanPkFromApi } from '@/utils/kegiatanPkUsulanApi'
 import { hydrateProgramPkFromApi } from '@/utils/programPkUsulanApi'
 import { hydrateStrategisPkFromApi } from '@/utils/strategisPkUsulanApi'
@@ -670,6 +670,8 @@ const view = computed(() => {
 })
 
 const integrationRev = ref(0)
+const riwayatServerRefresh = ref(0)
+const submittingLaporan = ref(false)
 const analisaSubmitWarn = ref(false)
 const analisisTw4SubmitWarn = ref(false)
 
@@ -1362,27 +1364,6 @@ function aktivitasDisplay(uraian: string): string {
     .trim()
 }
 
-const usulanPeringatan = computed((): string[] => {
-  if (!activeInd.value || selectedTw.value !== 'IV') return []
-  void activeForm.value.usulanTargetTahunDepan
-  void activeForm.value.realisasi
-  const ind = activeInd.value
-  const out: string[] = []
-  const capNum = parsePemantauanOptionalInput(activeForm.value.realisasi)
-  const usulNum = parsePemantauanOptionalInput(activeForm.value.usulanTargetTahunDepan)
-  const rs = ind.targetRenstraTahunDepanNum
-  if (usulNum != null && rs != null && usulNum !== rs) {
-    const d = usulNum - rs
-    const sign = d > 0 ? '+' : ''
-    out.push(`Usulan beda ${sign}${d.toFixed(2)} dari Renstra ${tahunBerikut.value} (${rs}).`)
-  }
-  if (usulNum != null && capNum != null && rs != null) {
-    const mundur = (rs >= ind.targetPkNum && usulNum < capNum) || (rs < ind.targetPkNum && usulNum > capNum)
-    if (mundur) out.push(`Usulan tidak selaras dengan capaian ${tahun.value} (${capNum}).`)
-  }
-  return out
-})
-
 function openPanel(rowKey: string) {
   selectedRowKey.value = rowKey
   selectedTw.value = null
@@ -1493,6 +1474,9 @@ function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
     triwulan: tw,
     unitKerja: unitName.value || props.delegateUnitLabel || 'Unit Kerja',
     targetPkDisetujui: pk.targetDisetujui,
+    targetRenstra: ind.targetRenstraNum,
+    kodeIndikator: ind.kodeIk,
+    namaIndikator: ind.indikatorLabel,
     realisasi,
     linkReferensi: f.linkReferensi.trim(),
     analisa: analisaLegacy,
@@ -1507,14 +1491,13 @@ function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
     catatanVerifikator: existing?.catatanVerifikator,
     updatedAt: new Date().toISOString(),
   }
-  saveLevelLaporan(mergedRecord, { riwayatActor: props.superAdminActor ? 'sistem' : 'unit' })
-  if (status !== 'draft') {
-    void syncLevelLaporanToBackendAsync(mergedRecord)
+  if (status === 'draft') {
+    saveLevelLaporan(mergedRecord, { riwayatActor: props.superAdminActor ? 'sistem' : 'unit' })
+    integrationRev.value++
   }
-  integrationRev.value++
   analisaSubmitWarn.value = false
   analisisTw4SubmitWarn.value = false
-  return true
+  return mergedRecord
 }
 
 function saveDraft(ind: IndicatorModel) {
@@ -1524,21 +1507,34 @@ function saveDraft(ind: IndicatorModel) {
 }
 
 async function kirimLaporan(ind: IndicatorModel) {
-  if (!persist(ind, 'proposed')) return
-  const tw = selectedTw.value!
-  const y = Number(tahun.value)
-  const lap = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw)
-  const ok = lap ? await syncLevelLaporanToBackendAsync(lap) : false
-  if (ok) {
+  if (submittingLaporan.value) return
+  submittingLaporan.value = true
+  try {
+    const lap = persist(ind, 'proposed')
+    if (!lap) return
+    const ok = await syncLevelLaporanToBackendAsync(lap)
+    if (!ok) {
+      const previous = getLevelLaporan(lap.level, lap.recordId, lap.tahun, lap.triwulan)
+      saveLevelLaporan({ ...lap, status: previous?.status ?? 'draft' }, {
+        riwayatActor: props.superAdminActor ? 'sistem' : 'unit',
+        sync: false,
+      })
+      integrationRev.value++
+      toast.warn(
+        'Pengajuan belum terkonfirmasi',
+        'Isian tersimpan di browser. Periksa koneksi server dan status laporan sebelum mencoba lagi.',
+      )
+      return
+    }
+    saveLevelLaporan(lap, { riwayatActor: props.superAdminActor ? 'sistem' : 'unit', sync: false })
+    integrationRev.value++
     toast.success('Laporan berhasil diajukan', 'Tersimpan di server — siap untuk diverifikasi.')
-  } else {
-    toast.warn(
-      'Diajukan di browser',
-      'Status pengajuan tersimpan lokal; sinkron ke server gagal. Periksa backend lalu ajukan lagi.',
-    )
+    riwayatServerRefresh.value += 1
+    if (props.embeddedAdmin) emit('submitted')
+    else closeForm()
+  } finally {
+    submittingLaporan.value = false
   }
-  if (props.embeddedAdmin) emit('submitted')
-  else closeForm()
 }
 
 function findIndicatorByFocusId(id: number): IndicatorModel | null {
@@ -2324,6 +2320,16 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
   color: #475569;
 }
 .uk-riwayat-catatan {
+.uk-riwayat-archive {
+  margin-left: 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #1d4ed8;
+  text-decoration: none;
+}
+.uk-riwayat-archive:hover {
+  text-decoration: underline;
+}
   margin: 0.2rem 0 0;
   color: #334155;
   line-height: 1.35;

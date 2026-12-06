@@ -3,12 +3,13 @@ import type {
   LevelLaporanCapaianLine,
   LevelLaporanRecord,
   LaporanTriwulan,
-  PkUsulanStatus,
 } from '@/utils/kinerjaIntegrationStore'
+import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 import {
   laporanRecordRichness,
   listLevelLaporanRecordsForServerPush,
   mergeLevelLaporanBatch,
+  removeLevelLaporan,
 } from '@/utils/kinerjaIntegrationStore'
 
 const LEVEL_LAPORAN_API = '/api/kinerja-level-laporan'
@@ -99,6 +100,9 @@ function mergePayloadIntoRecord(
     usulanTargetAlasan: String(payload.usulanTargetAlasan ?? base.usulanTargetAlasan ?? '').trim() || undefined,
     capaianAksi: capaianAksi.length ? capaianAksi : base.capaianAksi,
     targetPkDisetujui: parseOptionalNum(payload.targetPkDisetujui) ?? base.targetPkDisetujui,
+    targetRenstra: parseOptionalNum(payload.targetRenstra) ?? base.targetRenstra ?? null,
+    kodeIndikator: String(payload.kodeIndikator ?? base.kodeIndikator ?? '').trim() || undefined,
+    namaIndikator: String(payload.namaIndikator ?? base.namaIndikator ?? '').trim() || undefined,
     realisasi: parseOptionalNum(payload.realisasi) ?? base.realisasi,
     status: parseStatus(payload.status ?? base.status),
     catatanVerifikator:
@@ -116,6 +120,9 @@ export function levelLaporanRecordToSyncBody(record: LevelLaporanRecord): Record
     triwulan: record.triwulan,
     unitKerja: record.unitKerja,
     targetPkDisetujui: record.targetPkDisetujui,
+    targetRenstra: record.targetRenstra,
+    kodeIndikator: record.kodeIndikator,
+    namaIndikator: record.namaIndikator,
     realisasi: record.realisasi,
     linkReferensi: record.linkReferensi,
     analisa: record.analisa,
@@ -149,6 +156,7 @@ export function mapApiRowToLevelLaporanRecord(row: Record<string, unknown>): Lev
     tahun,
     triwulan,
     unitKerja: String(row.unitKerjaNama ?? row.unit_kerja_nama ?? '').trim() || 'Unit Kerja',
+    unitKerjaId: parseOptionalNum(row.unitKerjaId ?? row.unit_kerja_id),
     targetPkDisetujui: parseOptionalNum(row.targetPkDisetujui ?? row.target_pk_disetujui),
     realisasi: parseOptionalNum(row.realisasi),
     linkReferensi: String(row.linkReferensi ?? row.link_referensi ?? '').trim(),
@@ -160,6 +168,10 @@ export function mapApiRowToLevelLaporanRecord(row: Record<string, unknown>): Lev
   }
   const payload = parsePayloadJson(row.payload)
   if (payload) base = mergePayloadIntoRecord(base, payload)
+  base.status = parseStatus(row.status)
+  base.updatedAt = updatedAt
+  const serverUnit = String(row.unitKerjaNama ?? row.unit_kerja_nama ?? '').trim()
+  if (serverUnit) base.unitKerja = serverUnit
   const topCapaian = parseCapaianAksi(row.capaianAksi)
   if (topCapaian.length) base = { ...base, capaianAksi: topCapaian }
   if (Array.isArray(row.analisisCapaianKinerja)) {
@@ -223,21 +235,25 @@ export async function fetchLevelLaporanRowForReview(options: {
 
 export async function apiListLevelLaporan(options: {
   tahun: number
-  level: KinerjaIntegrationLevel
+  level?: KinerjaIntegrationLevel
   triwulan?: LaporanTriwulan
   unitKerjaId?: number | null
+  unitKerja?: string
+  status?: string
 }): Promise<LevelLaporanRecord[]> {
   const q: Record<string, string | number> = {
     tahun: options.tahun,
-    level: options.level,
   }
+  if (options.level) q.level = options.level
   if (options.triwulan) q.triwulan = options.triwulan
   if (options.unitKerjaId != null && options.unitKerjaId > 0) {
     q.unitKerjaId = options.unitKerjaId
   }
+  if (options.unitKerja?.trim()) q.unitKerja = options.unitKerja.trim()
+  if (options.status?.trim()) q.status = options.status.trim().toLowerCase()
   const raw = await $fetch<unknown>(LEVEL_LAPORAN_API, { query: q })
-  const list = Array.isArray(raw) ? raw : []
-  return list.map((row) => mapApiRowToLevelLaporanRecord(row as Record<string, unknown>))
+  if (!Array.isArray(raw)) throw new Error('Respons laporan pemantauan tidak valid.')
+  return raw.map((row) => mapApiRowToLevelLaporanRecord(row as Record<string, unknown>))
 }
 
 const HYDRATE_LAPORAN_TTL_MS = 45_000
@@ -398,20 +414,30 @@ export async function apiDeleteLevelLaporan(options: {
   tahun: number
   triwulan: LaporanTriwulan
 }): Promise<boolean> {
-  try {
-    const res = await $fetch<{ success?: boolean }>(LEVEL_LAPORAN_API, {
-      method: 'DELETE',
-      query: {
-        level: options.level,
-        recordId: String(options.recordId),
-        tahun: options.tahun,
-        triwulan: options.triwulan,
-      },
-    })
-    return Boolean(res?.success)
-  } catch {
-    return false
+  const res = await $fetch<{ success?: boolean }>(LEVEL_LAPORAN_API, {
+    method: 'DELETE',
+    query: {
+      level: options.level,
+      recordId: String(options.recordId),
+      tahun: options.tahun,
+      triwulan: options.triwulan,
+    },
+  })
+  return res?.success === true
+}
+
+export async function deleteLevelLaporanAndCache(options: {
+  level: KinerjaIntegrationLevel
+  recordId: number | string
+  tahun: number
+  triwulan: LaporanTriwulan
+  unitKerja?: string
+}): Promise<boolean> {
+  const deleted = await apiDeleteLevelLaporan(options)
+  if (deleted) {
+    removeLevelLaporan(options.level, options.recordId, options.tahun, options.triwulan, options.unitKerja)
   }
+  return deleted
 }
 
 export function localLevelLaporanCacheCount(level: KinerjaIntegrationLevel, tahun: number): number {

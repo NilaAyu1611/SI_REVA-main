@@ -75,4 +75,9 @@ public class LaporanKinerjaTriwulanController {
     public ResponseEntity<List<Map<String, Object>>> getLaporanHistory(@PathVariable Long id) {
         return ResponseEntity.ok(service.getAuditTrail(id));
     }
+
+  @PostMapping("/{id}/approve")
+    public ResponseEntity<Map<String, Object>> approveLaporan(@PathVariable Long id) {
+        return ResponseEntity.ok(service.approve(id));
+    }
 }

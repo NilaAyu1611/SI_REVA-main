@@ -1,5 +1,5 @@
 <template>
-  <div class="max-w-6xl mx-auto pb-20 space-y-8 print:max-w-full print:pb-0 print:space-y-6">
+  <div id="laporan-triwulan-print" class="max-w-6xl mx-auto pb-20 space-y-8 print:max-w-full print:pb-0 print:space-y-6">
     <!-- Header Section -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 px-2 print:hidden">
       <div class="flex items-start gap-4">
@@ -14,13 +14,20 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-3">
-        <div class="px-4 py-1.5 bg-blue-50 border border-blue-200 rounded-full">
-          <span class="text-[10px] font-black uppercase tracking-widest text-[#2663A3]">
-            {{ roleTitle }}
-          </span>
-        </div>
-      </div>
+      <button
+        type="button"
+        class="px-4 py-2.5 rounded-xl bg-[#2663A3] text-white text-xs font-black shrink-0"
+        @click="bukaPratinjau"
+      >
+        Pratinjau dokumen
+      </button>
+    </div>
+
+    <div
+      v-if="periodBlockedMessage"
+      class="mx-2 p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-sm font-semibold print:hidden"
+    >
+      {{ periodBlockedMessage }}
     </div>
 
     <!-- Quick Alerts -->
@@ -56,7 +63,7 @@
       </div>
     </div>
 
-    <form @submit.prevent="submitReport" class="space-y-8">
+    <form id="laporan-triwulan-form" @submit.prevent="submitReport" class="space-y-8 print:max-w-full">
       <!-- Section 1: Setup Laporan -->
       <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden transition-all hover:shadow-md">
         <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center gap-3">
@@ -73,6 +80,7 @@
               <select
                 v-model="form.triwulan"
                 @change="handlePeriodChange"
+                :disabled="submitting"
                 class="w-full appearance-none bg-white border-2 border-slate-200 rounded-xl px-4 py-2.5 font-bold text-slate-700 focus:outline-none focus:border-[#2663A3] transition-all text-sm"
               >
                 <option value="Triwulan I">Triwulan I</option>
@@ -146,7 +154,7 @@
         <div class="p-6 md:p-8 space-y-4">
           <div class="flex items-center justify-between">
             <p class="text-xs font-semibold text-slate-500">
-              Berikut adalah Target Perjanjian Kinerja (PK) tahun berjalan milik Anda yang ditarik otomatis.
+              Target Perjanjian Kinerja (PK) ditampilkan untuk indikator yang capaiannya telah disetujui pada triwulan ini.
             </p>
             <span class="px-2 py-0.5 text-[9px] font-bold uppercase rounded bg-slate-100 text-slate-600 border border-slate-200">
               Sistem Auto-Pull
@@ -170,7 +178,7 @@
               <tbody>
                 <tr v-for="(item, index) in targetPkList" :key="item.id || index" class="border-b border-slate-100 hover:bg-slate-50/50">
                   <td class="px-6 py-4 text-center font-bold text-slate-400 border-r border-slate-100">{{ index + 1 }}</td>
-                  <td class="px-6 py-4 font-semibold text-slate-800 border-r border-slate-100 leading-relaxed">{{ item.sasaranText || item.sasaranKinerja || '-' }}</td>
+                  <td class="px-6 py-4 font-semibold text-slate-800 border-r border-slate-100 leading-relaxed">{{ item.sasaranKinerja || item.sasaranText || '-' }}</td>
                   <td class="px-6 py-4 text-slate-600 border-r border-slate-100 leading-relaxed">{{ item.indikatorName || item.indikatorKinerja || '-' }}</td>
                   <td class="px-6 py-4 text-center font-black text-[#2663A3]">{{ item.target || '-' }}</td>
                 </tr>
@@ -209,19 +217,18 @@
             <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Menarik Data Capaian...</span>
           </div>
           <div v-else class="space-y-6">
-            <div v-for="(item, index) in capaianKinerjaList" :key="item.id || index" class="border border-slate-200 rounded-2xl p-6 space-y-4">
-              <div>
-                <h4 class="font-bold text-slate-800">{{ item.indikatorName || item.indikatorNama || '-' }}</h4>
-                <p class="text-sm font-medium text-slate-500 mt-1">Target: <span class="text-slate-800">{{ item.target || '-' }}</span> | Capaian: <span class="text-[#2663A3]">{{ item.capaian || '-' }}</span></p>
-              </div>
-            </div>
-            
-            <div v-if="capaianKinerjaList.length === 0" class="py-12 text-center text-slate-400 italic font-medium border border-slate-200 rounded-2xl">
-              Tidak ada data capaian kinerja yang ditemukan untuk triwulan ini.
-            </div>
+            <p v-if="capaianLoadError" role="alert" class="text-sm text-red-700">
+              {{ capaianLoadError }}
+            </p>
+            <LaporanTriwulanCapaianReadonly
+              v-else
+              :rows="capaianRows"
+              :is-tw4="isTw4Selected"
+              :hint="`Hanya capaian yang sudah disetujui untuk triwulan ini dimasukkan ke laporan. Saat ini ${capaianRows.length} indikator masuk.`"
+            />
 
             <!-- Single text area for kesimpulan / rencana kedepannya -->
-            <div v-if="capaianKinerjaList.length > 0" class="space-y-2 border-t border-slate-100 pt-6 mt-6">
+            <div v-if="capaianRows.length > 0" class="space-y-2 border-t border-slate-100 pt-6 mt-6">
               <label class="block text-xs font-black text-slate-500 uppercase tracking-widest">
                 Kesimpulan / Rencana Kedepannya <span class="text-red-500">*</span>
               </label>
@@ -304,7 +311,7 @@
       <div class="flex justify-end gap-4 pt-4">
         <button
           type="submit"
-          :disabled="submitting"
+          :disabled="submitting || loadingCapaian || !!capaianLoadError"
           class="px-8 py-3.5 bg-[#2663A3] text-white rounded-2xl font-black hover:bg-blue-700 transition-all shadow-lg shadow-blue-900/20 disabled:opacity-50 flex items-center gap-2"
         >
           <span v-if="submitting" class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
@@ -321,6 +328,23 @@ definePageMeta({ layout: 'dashboard' })
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthUser } from '~/composables/useAuthUser'
+import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
+import {
+  compileLaporanTriwulanData,
+  LaporanTargetPkConflictError,
+  triwulanLabelToRoman,
+  triwulanRomanToFormLabel,
+  type LaporanTriwulanCapaianRow,
+  type LaporanTriwulanPkRow,
+} from '@/utils/laporanTriwulanCompile'
+import LaporanTriwulanCapaianReadonly from '@/components/laporan/LaporanTriwulanCapaianReadonly.vue'
+import { buildLaporanTriwulanIndexSlots } from '@/utils/laporanTriwulanIndexSlots'
+import {
+  buildLaporanTriwulanSnapshot,
+  serializeLaporanTriwulanSnapshot,
+} from '@/utils/laporanTriwulanSnapshot'
+import { resolveUnitKinerjaScope } from '@/utils/unitKinerjaScope'
+import type { KinerjaIntegrationLevel } from '@/utils/kinerjaIntegrationStore'
 import { 
   IconFileText, IconSettings, IconChevronDown, IconClipboardList, 
   IconCheck, IconX, IconDeviceFloppy, IconUpload, IconPaperclip, IconArrowLeft 
@@ -331,8 +355,12 @@ const router = useRouter()
 const { authUser } = useAuthUser()
 
 const authUnitKerja = computed(() => (authUser.value?.unit_kerja || '').trim())
-const roleTitle = computed(() => (authUser.value as any)?.role_name || 'Unit Kerja')
-
+const authUnitKerjaId = computed(() => {
+  const id = Number(authUser.value?.unit_kerja_id ?? 0)
+  return Number.isFinite(id) && id > 0 ? id : null
+})
+const laporanTahun = computed(() => Number(getRenstraDefaultYear()))
+const isTw4Selected = computed(() => triwulanLabelToRoman(form.value.triwulan) === 'IV')
 const form = ref({
   status: 'Draft',
   triwulan: 'Triwulan I',
@@ -346,12 +374,15 @@ const form = ref({
 const draftStorageKey = computed(() => `draft_laporan_${authUnitKerja.value}_${form.value.triwulan}`)
 const isDraftExist = ref(false)
 const submittedStatusMessage = ref('')
+const periodBlockedMessage = ref('')
 
 const loadingPk = ref(false)
-const targetPkList = ref<any[]>([])
+const targetPkList = ref<LaporanTriwulanPkRow[]>([])
 
 const loadingCapaian = ref(false)
-const capaianKinerjaList = ref<any[]>([])
+const capaianRows = ref<LaporanTriwulanCapaianRow[]>([])
+const capaianLoadError = ref('')
+let capaianLoadSequence = 0
 
 const dragOver = ref(false)
 const submitting = ref(false)
@@ -359,6 +390,55 @@ const fileInput = ref<HTMLInputElement | null>(null)
 
 function triggerFileInput() {
   fileInput.value?.click()
+}
+
+const primaryPemantauanLevel = computed((): KinerjaIntegrationLevel => {
+  const scope = resolveUnitKinerjaScope(authUser.value)
+  const keys = scope.pemantauanKeys
+  if (keys.includes('kegiatan')) return 'kegiatan'
+  if (keys.includes('program')) return 'program'
+  if (keys.includes('strategis')) return 'strategis'
+  return 'kegiatan'
+})
+
+async function guardPeriodeLaporan() {
+  periodBlockedMessage.value = ''
+  if (!authUnitKerja.value) return
+  try {
+    const res = await $fetch<unknown>('/api/laporan-kinerja-triwulan', {
+      query: { unitKerja: authUnitKerja.value },
+    })
+    const list = Array.isArray(res) ? res : ((res as { data?: unknown })?.data as Record<string, unknown>[]) || []
+    const slots = await buildLaporanTriwulanIndexSlots({
+      tahun: laporanTahun.value,
+      unitKerja: authUnitKerja.value,
+      level: primaryPemantauanLevel.value,
+      laporanRecords: list as never[],
+    })
+    const slot = slots.find((s) => s.formLabel === form.value.triwulan)
+    if (!slot) return
+    if (slot.canLihat && slot.laporanId) {
+      await router.replace(
+        `/${route.params.slug}/laporan/kinerja-triwulan/preview?id=${slot.laporanId}`,
+      )
+      return
+    }
+    if (!slot.canBuat) {
+      periodBlockedMessage.value =
+        slot.periodeHint || 'Periode triwulan ini tidak dapat digunakan untuk membuat laporan baru.'
+    }
+  } catch {
+    /* abaikan — form tetap dapat diakses jika guard gagal */
+  }
+}
+
+function applyTriwulanFromQuery() {
+  const raw = route.query.tw
+  if (raw == null || raw === '') return
+  const decoded = decodeURIComponent(String(raw)).trim()
+  if (/^(?:triwulan\s*)?(?:iv|iii|ii|i|[1-4])$/i.test(decoded)) {
+    form.value.triwulan = triwulanRomanToFormLabel(triwulanLabelToRoman(decoded))
+  }
 }
 
 async function checkSubmittedRecord() {
@@ -404,106 +484,64 @@ function loadDraft() {
 }
 
 async function fetchTargetAndCapaian() {
+  const sequence = ++capaianLoadSequence
+  const triwulan = form.value.triwulan
   loadingPk.value = true
   loadingCapaian.value = true
+  capaianLoadError.value = ''
   try {
-    const unitKerja = authUnitKerja.value
-    const year = new Date().getFullYear()
-    const triwulan = form.value.triwulan
-    const yearIndex = ['2025','2026','2027','2028','2029'].indexOf(String(year)) + 1
-    const targetKey = `target_${yearIndex}`
-    
-    const [ssRaw, spRaw, skRaw, capaianRaw] = await Promise.all([
-      $fetch<any[]>('/api/sasaran-strategis').catch(() => []),
-      $fetch<any[]>('/api/sasaran-program').catch(() => []),
-      $fetch<any[]>('/api/sasaran-kegiatan').catch(() => []),
-      $fetch<any[]>('/api/capaian-kinerja', { query: { unitKerja, triwulan } }).catch(() => [])
-    ])
-    
-    const cleanUnitKerja = unitKerja.trim().toLowerCase()
-    const combined: any[] = []
-    
-    const ssList = Array.isArray(ssRaw) ? ssRaw : ((ssRaw as any)?.data || [])
-    ssList.forEach((ss: any) => {
-      const ssPengampu = (ss.pengampu || ss.unit_kerja || '').trim().toLowerCase()
-      if (ssPengampu === cleanUnitKerja) {
-        let targetVal = 0
-        if (ss.targets && Array.isArray(ss.targets)) {
-           const t = ss.targets.find((x: any) => String(x.tahun) === String(year))
-           if (t) targetVal = t.target
-        }
-        combined.push({
-          id: `ss-${ss.id}`,
-          sasaranKinerja: `[SS] ${ss.sasaranText || ss.namaSs || '-'}`,
-          indikatorName: ss.indikatorNama || '-',
-          target: targetVal || '-'
-        })
-      }
+    const compiled = await compileLaporanTriwulanData({
+      tahun: laporanTahun.value,
+      triwulanFormLabel: triwulan,
+      unitKerja: authUnitKerja.value,
+      unitKerjaId: authUnitKerjaId.value,
     })
-
-    const spList = Array.isArray(spRaw) ? spRaw : ((spRaw as any)?.data || [])
-    spList.forEach((sp: any) => {
-       const spUnit = (sp.unit_kerja || sp.unitKerjaNama || sp.pengampu || '').trim().toLowerCase()
-       if (spUnit === cleanUnitKerja) {
-         combined.push({
-           id: `sp-${sp.id}`,
-           sasaranKinerja: `[SP] ${sp.sasaran_program_text || sp.namaSp || '-'}`,
-           indikatorName: sp.indikator_kinerja || sp.indikatorNama || '-',
-           target: sp[targetKey] || '-'
-         })
-       }
-    })
-
-    const skList = Array.isArray(skRaw) ? skRaw : ((skRaw as any)?.data || [])
-    skList.forEach((sk: any) => {
-       const skUnit = (sk.unit_kerja || sk.unitKerjaNama || sk.pengampu || '').trim().toLowerCase()
-       if (skUnit === cleanUnitKerja) {
-         combined.push({
-           id: `sk-${sk.id}`,
-           sasaranKinerja: `[SK] ${sk.sasaran_kegiatan_text || sk.namaSk || '-'}`,
-           indikatorName: sk.indikator_kinerja || sk.indikatorNama || '-',
-           target: sk[targetKey] || '-'
-         })
-       }
-    })
-
-    targetPkList.value = combined
-
-    const capaianData = Array.isArray(capaianRaw) ? capaianRaw : ((capaianRaw as any)?.data || [])
-    capaianKinerjaList.value = combined.map(pk => {
-      const found = capaianData.find((c: any) => 
-        (c.indikatorName && c.indikatorName === pk.indikatorName) || 
-        (c.indikatorNama && c.indikatorNama === pk.indikatorName)
-      )
-      return {
-        ...pk,
-        capaian: found ? found.capaian : '-'
-      }
-    })
-  } catch(e) {
+    if (sequence !== capaianLoadSequence || triwulan !== form.value.triwulan) return
+    targetPkList.value = compiled.pkRows
+    capaianRows.value = compiled.capaianRows
+  } catch (e) {
+    if (sequence !== capaianLoadSequence || triwulan !== form.value.triwulan) return
     console.error('Gagal memuat target PK dan capaian', e)
+    targetPkList.value = []
+    capaianRows.value = []
+    capaianLoadError.value = e instanceof LaporanTargetPkConflictError
+      ? e.message
+      : 'Data perencanaan atau pemantauan gagal dimuat. Muat ulang halaman sebelum membuat laporan.'
   } finally {
-    loadingPk.value = false
-    loadingCapaian.value = false
+    if (sequence === capaianLoadSequence && triwulan === form.value.triwulan) {
+      loadingPk.value = false
+      loadingCapaian.value = false
+    }
   }
 }
 
-function handlePeriodChange() {
-  checkSubmittedRecord()
-  fetchTargetAndCapaian()
+async function handlePeriodChange() {
+  const triwulan = form.value.triwulan
+  const sequence = ++capaianLoadSequence
+  loadingPk.value = true
+  loadingCapaian.value = true
+  await guardPeriodeLaporan()
+  if (sequence !== capaianLoadSequence || triwulan !== form.value.triwulan) return
+  await checkSubmittedRecord()
+  if (sequence !== capaianLoadSequence || triwulan !== form.value.triwulan) return
+  await fetchTargetAndCapaian()
 }
 
-function saveDraft() {
+function persistDraftLocal() {
   const payload = {
-    ringkasanEksekutif:    form.value.ringkasanEksekutif,
-    kataPengantar:         form.value.kataPengantar,
-    rencanaTindakLanjut:   form.value.rencanaTindakLanjut,
-    informasiTambahan:     form.value.informasiTambahan,
-    lampiranFiles:         form.value.lampiranFiles,
-    status:                'Draft'
+    ringkasanEksekutif: form.value.ringkasanEksekutif,
+    kataPengantar: form.value.kataPengantar,
+    rencanaTindakLanjut: form.value.rencanaTindakLanjut,
+    informasiTambahan: form.value.informasiTambahan,
+    lampiranFiles: form.value.lampiranFiles,
+    status: 'Draft',
   }
   localStorage.setItem(draftStorageKey.value, JSON.stringify(payload))
   isDraftExist.value = true
+}
+
+function saveDraft() {
+  persistDraftLocal()
   alert(`Draft ${form.value.triwulan} berhasil disimpan secara lokal!`)
 }
 
@@ -542,7 +580,20 @@ function removeAttachment(idx: number) {
   form.value.lampiranFiles.splice(idx, 1)
 }
 
+function bukaPratinjau() {
+  persistDraftLocal()
+  const tw = triwulanLabelToRoman(form.value.triwulan)
+  void router.push({
+    path: `/${route.params.slug}/laporan/kinerja-triwulan/preview`,
+    query: { mode: 'draft', periode: form.value.triwulan, tw },
+  })
+}
+
 async function submitReport() {
+  if (periodBlockedMessage.value) {
+    alert(periodBlockedMessage.value)
+    return
+  }
   if (form.value.ringkasanEksekutif.trim().length < 10 || form.value.kataPengantar.trim().length < 10) {
     alert('Validasi Gagal: Ringkasan Eksekutif dan Kata Pengantar wajib diisi minimal 10 karakter.')
     return
@@ -555,10 +606,24 @@ async function submitReport() {
   
   submitting.value = true
   try {
+    const compiled = await compileLaporanTriwulanData({
+      tahun: laporanTahun.value,
+      triwulanFormLabel: form.value.triwulan,
+      unitKerja: authUnitKerja.value,
+      unitKerjaId: authUnitKerjaId.value,
+    })
+    targetPkList.value = compiled.pkRows
+    capaianRows.value = compiled.capaianRows
+    const snapshot = buildLaporanTriwulanSnapshot({
+      tahun: laporanTahun.value,
+      triwulanFormLabel: form.value.triwulan,
+      pkRows: targetPkList.value,
+      capaianRows: capaianRows.value,
+    })
     await $fetch<any>('/api/laporan-kinerja-triwulan', {
       method: 'POST',
       body: {
-        tahun:                new Date().getFullYear(),
+        tahun:                laporanTahun.value,
         triwulan:             form.value.triwulan,
         unitKerja:            authUnitKerja.value,
         ringkasanEksekutif:   form.value.ringkasanEksekutif,
@@ -566,6 +631,7 @@ async function submitReport() {
         rencanaTindakLanjut:  form.value.rencanaTindakLanjut,
         informasiTambahan:    form.value.informasiTambahan,
         lampiranUrl:          JSON.stringify(form.value.lampiranFiles),
+        snapshotCapaian:      serializeLaporanTriwulanSnapshot(snapshot),
         status:               'Submitted'
       }
     })
@@ -578,24 +644,32 @@ async function submitReport() {
     router.push(`/${route.params.slug}/laporan/kinerja-triwulan`) // back to list
   } catch (err: any) {
     console.error('Error submitting report:', err)
-    alert('Gagal mengirimkan laporan. Silakan periksa jaringan Anda.')
+    alert(err instanceof LaporanTargetPkConflictError
+      ? err.message
+      : 'Gagal mengirimkan laporan. Silakan periksa jaringan Anda.')
   } finally {
     submitting.value = false
   }
 }
 
+async function initForm() {
+  applyTriwulanFromQuery()
+  await guardPeriodeLaporan()
+  await checkSubmittedRecord()
+  await fetchTargetAndCapaian()
+}
+
 onMounted(() => {
   if (authUnitKerja.value) {
-    checkSubmittedRecord()
-    fetchTargetAndCapaian()
+    void initForm()
   } else {
     const unwatch = watch(authUnitKerja, (val) => {
       if (val) {
-        checkSubmittedRecord()
-        fetchTargetAndCapaian()
+        void initForm()
         unwatch()
       }
     }, { immediate: false })
   }
 })
 </script>
+

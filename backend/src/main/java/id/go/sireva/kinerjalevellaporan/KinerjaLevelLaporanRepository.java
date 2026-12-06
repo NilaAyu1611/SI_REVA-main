@@ -21,7 +21,13 @@ public class KinerjaLevelLaporanRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public List<Map<String, Object>> list(Integer tahun, String level, String triwulan, Long unitKerjaId) {
+    public List<Map<String, Object>> list(
+            Integer tahun,
+            String level,
+            String triwulan,
+            Long unitKerjaId,
+            String status,
+            String unitKerjaNama) {
         StringBuilder sql = new StringBuilder("""
                 SELECT id, level, record_id, unit_kerja_id, unit_kerja_nama, tahun, triwulan,
                        target_pk_disetujui::text AS target_pk_disetujui, realisasi::text AS realisasi,
@@ -45,6 +51,14 @@ public class KinerjaLevelLaporanRepository {
         if (unitKerjaId != null) {
             sql.append(" AND unit_kerja_id = ?");
             args.add(unitKerjaId);
+        }
+        if (unitKerjaNama != null && !unitKerjaNama.isBlank()) {
+            sql.append(" AND LOWER(TRIM(unit_kerja_nama)) = LOWER(TRIM(?))");
+            args.add(unitKerjaNama.trim());
+        }
+        if (status != null && !status.isBlank()) {
+            sql.append(" AND LOWER(TRIM(status)) = LOWER(TRIM(?))");
+            args.add(status.trim());
         }
         sql.append(" ORDER BY unit_kerja_nama, record_id, triwulan");
         return jdbcTemplate.query(sql.toString(), JdbcRows.CAMEL_MAP, args.toArray());

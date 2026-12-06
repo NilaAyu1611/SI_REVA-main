@@ -120,7 +120,7 @@ export function hydrateLevelLaporanFromPemantauanApi(opts: {
         status: 'approved',
         updatedAt: new Date().toISOString(),
       },
-      { notify: false },
+      { notify: false, sync: false },
     )
     merged++
   }

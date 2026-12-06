@@ -40,7 +40,7 @@ class LaporanKinerjaTriwulanServiceTest {
     @Test
     void saveRequiresYearQuarterAndUnit() {
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                () -> service.save(new LaporanKinerjaTriwulan(null, 0, "", "", null, null, null, null, null, null, null)));
+                () -> service.save(new LaporanKinerjaTriwulan(null, 0, "", "", null, null, null, null, null, null, null, null)));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
     }
@@ -49,7 +49,7 @@ class LaporanKinerjaTriwulanServiceTest {
     void saveInsertsNewReportWithDraftDefaults() {
         LaporanKinerjaTriwulan request = report(null, "Unit A");
         LaporanKinerjaTriwulan inserted = new LaporanKinerjaTriwulan(1L, 2026, "TW1", "Unit A",
-                "", "", "", "", null, "Draft", null);
+                "", "", "", "", null, "Draft", null, java.time.LocalDateTime.now());
         when(repository.findUnique(2026, "TW1", "Unit A")).thenReturn(List.of());
         when(repository.create(any(LaporanKinerjaTriwulan.class))).thenReturn(List.of(inserted));
 
@@ -82,6 +82,6 @@ class LaporanKinerjaTriwulanServiceTest {
 
     private LaporanKinerjaTriwulan report(Long id, String unit) {
         return new LaporanKinerjaTriwulan(id, 2026, "TW1", unit, "Ringkasan", "Pengantar", "RTL",
-                "Info", "[]", "Submitted", null);
+                "Info", "[]", "Submitted", null, java.time.LocalDateTime.now());
     }
 }

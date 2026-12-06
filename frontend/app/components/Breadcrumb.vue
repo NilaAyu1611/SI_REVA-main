@@ -47,6 +47,7 @@ const labelMap: Record<string, string> = {
   cascading: 'Cascading',
   'rencana-aksi': 'Master Rencana Aksi',
   'pemantauan-kinerja': 'Pemantauan',
+  'riwayat-laporan': 'Riwayat Laporan',
   laporan: 'Laporan',
   'master-unit-kerja': 'Master Unit Kerja',
   'master-user': 'Master User',

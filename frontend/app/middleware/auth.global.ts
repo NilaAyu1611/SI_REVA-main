@@ -145,6 +145,7 @@ export default defineNuxtRouteMiddleware((to, from) => {
           '/verifikasi-usulan-target-pk',
           '/verifikasi-usulan',
           '/verifikasi-laporan',
+          '/verifikasi-laporan/riwayat-laporan',
           '/verifikator/verifikasi-usulan-target-pk',
           '/verifikator/verifikasi-usulan',
           '/verifikator/verifikasi-laporan',

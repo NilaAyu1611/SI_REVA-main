@@ -49,7 +49,11 @@ export type LevelLaporanRecord = {
   tahun: number
   triwulan: LaporanTriwulan
   unitKerja: string
+  unitKerjaId?: number | null
   targetPkDisetujui: number | null
+  targetRenstra?: number | null
+  kodeIndikator?: string
+  namaIndikator?: string
   realisasi: number | null
   linkReferensi: string
   /** Gabungan legacy; TW 1–3 lebih rapi pakai field terpisah di bawah. */
@@ -444,7 +448,7 @@ export function mergeLevelLaporanBatch(
 
 export function saveLevelLaporan(
   record: LevelLaporanRecord,
-  options?: { notify?: boolean; riwayatActor?: LaporanRiwayatActor },
+  options?: { notify?: boolean; riwayatActor?: LaporanRiwayatActor; sync?: boolean },
 ) {
   const all = listLevelLaporan()
   const key = levelLaporanKey(record.level, record.recordId, record.tahun, record.triwulan)
@@ -473,7 +477,7 @@ export function saveLevelLaporan(
   }
 
   // Trigger background sync ke backend
-  syncLevelLaporanToBackend(merged)
+  if (options?.sync !== false) syncLevelLaporanToBackend(merged)
 }
 
 export function patchLevelLaporanStatus(
@@ -505,15 +509,21 @@ export function removeLevelLaporan(
   recordId: number | string,
   tahun: number,
   triwulan: LaporanTriwulan,
+  unitKerja?: string,
 ) {
   const all = listLevelLaporan()
+  const scoped = String(recordId).match(/^(\d+)@(\d+)$/)
+  const unit = unitKerja?.trim().toLowerCase()
   const next = all.filter(
     (r) =>
       !(
         r.level === level &&
-        String(r.recordId) === String(recordId) &&
         r.tahun === tahun &&
-        r.triwulan === triwulan
+        r.triwulan === triwulan &&
+        (
+          String(r.recordId) === String(recordId) ||
+          (scoped && unit && String(r.recordId) === scoped[1] && r.unitKerja.trim().toLowerCase() === unit)
+        )
       ),
   )
   writeJson(LS_LEVEL_LAPORAN, next)
@@ -544,15 +554,19 @@ export async function syncLevelLaporanToBackendAsync(record: LevelLaporanRecord)
   try {
     const { levelLaporanRecordToSyncBody } = await import('@/utils/levelLaporanApi')
     const payload = levelLaporanRecordToSyncBody(coerceScopedRecordForPush(record))
-    await $fetch('/api/kinerja-level-laporan/sync', {
+    const response = await $fetch<{ success?: boolean; synced?: number; message?: string }>('/api/kinerja-level-laporan/sync', {
       method: 'POST',
       body: [payload],
-    }).catch(() =>
-      $fetch('/api/laporan-kinerja-triwulan/sync', {
+    }).catch((error: { statusCode?: number; status?: number }) => {
+      if ((error.statusCode ?? error.status) !== 404) throw error
+      return $fetch<{ success?: boolean; synced?: number; message?: string }>('/api/laporan-kinerja-triwulan/sync', {
         method: 'POST',
         body: [payload],
-      }),
-    )
+      })
+    })
+    if (response.success !== true || response.synced !== 1) {
+      throw new Error(response.message || 'Sinkronisasi laporan tidak dikonfirmasi server')
+    }
     setLaporanSyncState(key, 'synced')
     return true
   } catch (error) {
@@ -636,3 +650,5 @@ export function computeCapaianPct(target: number | null, realisasi: number | nul
   if (target == null || target <= 0 || realisasi == null) return null
   return Math.round((realisasi / target) * 1000) / 10
 }
+
+export const computeCapaianPctPk = computeCapaianPct
