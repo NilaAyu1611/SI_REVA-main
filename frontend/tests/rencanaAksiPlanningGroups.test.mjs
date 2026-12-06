@@ -51,9 +51,25 @@ before(async () => {
   server = await createServer({
     configFile: false,
     root: frontendRoot,
-    plugins: [vue()],
+    plugins: [
+      vue(),
+      {
+        name: 'test-nuxt-imports',
+        resolveId: (id) => id === '#imports' ? '\0test-nuxt-imports' : null,
+        load: (id) => id === '\0test-nuxt-imports'
+          ? `export function useToast() {
+              const unexpected = () => { throw new Error('Unexpected toast in this test') }
+              return { success: unexpected, error: unexpected }
+            }`
+          : null,
+      },
+    ],
     css: { postcss: { plugins: [] } },
-    resolve: { alias: { '@': path.join(frontendRoot, 'app'), '~': path.join(frontendRoot, 'app') } },
+    resolve: { alias: [
+      { find: '@/components/pemantauan', replacement: path.join(frontendRoot, 'roles/unit_kerja/app/components/pemantauan') },
+      { find: '@', replacement: path.join(frontendRoot, 'app') },
+      { find: '~', replacement: path.join(frontendRoot, 'app') },
+    ] },
     define: { 'import.meta.server': 'false', 'import.meta.client': 'true' },
     server: { middlewareMode: true, hmr: false, ws: false },
   })
@@ -313,12 +329,12 @@ test('monitoring review does not substitute legacy realization for a quarterly r
     triwulan: 'III', unitKerja: 'Unit A', targetPkDisetujui: 100,
     realisasi: null, linkReferensi: '', analisa: '', capaianAksi: [], status: 'proposed',
   }
-  saveLaporan(report, { notify: false })
+  saveLaporan(report, { notify: false, sync: false })
   const rows = buildMonitoringGroups(master, '2026', 'III', legacy).flatMap((group) => group.rows)
   assert.equal(rows.length, 1)
   assert.equal(rows[0].realisasiDisplay, '—')
 
-  saveLaporan({ ...report, realisasi: 42 }, { notify: false })
+  saveLaporan({ ...report, realisasi: 42 }, { notify: false, sync: false })
   const updated = buildMonitoringGroups(master, '2026', 'III', legacy).flatMap((group) => group.rows)
   assert.equal(updated[0].realisasiDisplay, '42')
 })
