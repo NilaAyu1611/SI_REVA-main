@@ -1,0 +1,24 @@
+---
+description: Pembagian folder frontend SI-REVA per tim role
+globs: frontend/**/*
+alwaysApply: false
+---
+
+# Tim role frontend
+
+Sebelum mengedit frontend SI-REVA, tentukan tim:
+
+| Tim | Route group (`pages/[slug]/`) | Komponen utama |
+|-----|-------------------------------|----------------|
+| Super Admin | `(superAdmin)/` | `components/superadmin/`, `components/master/` |
+| User Admin | `(userAdmin)/` | `components/user/`, `UserAdminDashboard.vue` |
+| Verifikator | `roles/verifikator/` | `roles/verifikator/app/components/`, `useVerifikator*` |
+| Unit & Pimpinan | `roles/unit_kerja/` | `roles/unit_kerja/app/components/unit/` |
+| Lintas role | `(common)/` + `components/kinerja/` | koordinasi cross-team |
+
+- Folder `(superAdmin)`, `(userAdmin)`, `(common)` adalah **route group Nuxt** — tidak mengubah URL.
+- RBAC: `middleware/auth.global.ts`, bukan struktur folder.
+- Peta lengkap: `frontend/docs/TEAM_ROLE_MAP.md`, `app/config/roleDevelopmentMap.ts`, `app/config/kinerjaModuleOwnership.ts`.
+- Impor eksplisit: `@teams/verifikator/...` (lihat `nuxt.config.ts`).
+- Daftar file: `npm run roles:list` dari folder `frontend`.
+- Hindari refactor besar di `kinerja/` atau middleware tanpa menyebut role terdampak.

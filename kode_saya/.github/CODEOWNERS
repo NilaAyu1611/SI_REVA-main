@@ -1,0 +1,26 @@
+# SI-REVA — ganti @user/@org dengan akun tim GitHub Anda.
+
+# Super Admin
+frontend/app/pages/[slug]/(superAdmin)/ @sireva-super-admin
+frontend/app/components/superadmin/ @sireva-super-admin
+frontend/app/components/master/ @sireva-super-admin
+
+# User Admin
+frontend/app/pages/[slug]/(userAdmin)/ @sireva-user-admin
+frontend/app/components/user/ @sireva-user-admin
+
+# Verifikator
+frontend/app/pages/[slug]/(team-verifikator)/ @sireva-verifikator
+frontend/app/components/verifikator/ @sireva-verifikator
+frontend/app/composables/useVerifikator*.ts @sireva-verifikator
+
+# Unit Kerja & Pimpinan
+frontend/app/pages/[slug]/(team-unit-pimpinan)/ @sireva-unit
+frontend/app/components/unit/ @sireva-unit
+frontend/app/components/pemantauan/ @sireva-unit
+
+# Lintas tim (butuh review koordinasi)
+frontend/app/pages/[slug]/(common)/ @sireva-leads
+frontend/app/components/kinerja/ @sireva-leads
+frontend/app/middleware/auth.global.ts @sireva-leads
+frontend/app/composables/useSidebarMenu.ts @sireva-leads
