@@ -32,10 +32,29 @@ public class ApiExceptionHandler {
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Tabel notifikasi belum ada. Jalankan npm run db:apply-notifications lalu restart backend.");
         }
+        if (detail.contains("pemantauan_tw_kalender") && detail.contains("does not exist")) {
+            return body(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Tabel kalender triwulan belum ada. Jalankan npm run db:apply-pemantauan-tw-kalender lalu restart backend.");
+        }
         if (detail.contains("baseline_link_referensi") && detail.contains("does not exist")) {
             return body(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Kolom link baseline PK belum ada. Jalankan npm run db:apply-pk-baseline-link lalu restart backend.");
+        }
+        if (detail.contains("multiple assignments to same column")) {
+            return body(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Gagal memperbarui instansi terkait (konflik field API). Restart backend setelah "
+                            + "npm run backend:build — jika masih gagal, laporkan ke admin.");
+        }
+        if (detail.contains("instansi_terkait")
+                && (detail.contains("indikator_strategis") || detail.contains("indikator_program"))
+                && detail.contains("does not exist")) {
+            return body(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Kolom instansi terkait pada indikator belum ada. Jalankan "
+                            + "node database/apply-indikator-instansi-terkait.mjs lalu npm run backend:build && npm run backend.");
         }
         if (detail.contains("max clients reached") || detail.contains("emaxconnsession")) {
             return body(
