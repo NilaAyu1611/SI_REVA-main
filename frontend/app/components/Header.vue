@@ -1,5 +1,8 @@
 <template>
-  <header class="h-18 border-b border-blue-800 flex items-center px-8 justify-between shadow-sm" style="background-color: #1F4F85;">
+  <header
+    class="relative z-50 h-18 border-b border-blue-800 flex items-center px-4 sm:px-8 justify-between shadow-sm overflow-visible"
+    style="background-color: #1F4F85;"
+  >
     <!-- Left: Hamburger + Filters -->
     <div class="flex items-center gap-4 flex-1">
       <button

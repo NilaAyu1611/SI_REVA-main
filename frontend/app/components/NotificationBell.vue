@@ -31,11 +31,18 @@
         </header>
 
         <div v-if="loading && !items.length" class="notif-panel__empty">Memuat…</div>
+        <div v-else-if="loadError" class="notif-panel__empty notif-panel__empty--error">
+          <p>{{ loadError }}</p>
+        </div>
         <div v-else-if="!items.length" class="notif-panel__empty">
           <p>Belum ada pemberitahuan.</p>
+          <p class="notif-panel__hint">
+            Notifikasi muncul setelah ada usulan PK, laporan pemantauan, atau laporan kinerja dari
+            unit.
+          </p>
         </div>
 
-        <ul v-else class="notif-list" role="list">
+        <ul v-if="items.length" class="notif-list" role="list">
           <li v-for="n in items" :key="n.id">
             <NuxtLink
               v-if="n.linkPath"
@@ -79,23 +86,68 @@
             </button>
           </li>
         </ul>
+
+        <footer
+          v-if="showPushPrompt"
+          class="notif-panel__push"
+        >
+          <p class="notif-panel__push-text">
+            Terima pemberitahuan di HP saat aplikasi ditutup (Chrome Android).
+          </p>
+          <button
+            type="button"
+            class="notif-panel__push-btn"
+            :disabled="!canEnablePush || pushBusy"
+            @click="onEnablePush"
+          >
+            {{ pushBusy ? 'Mendaftarkan…' : subscribedPush ? 'Sudah aktif' : 'Aktifkan di perangkat' }}
+          </button>
+          <p v-if="pushMessage" class="notif-panel__push-msg">{{ pushMessage }}</p>
+        </footer>
+
+        <footer
+          v-if="!showPushPrompt && showPushFooter"
+          class="notif-panel__push notif-panel__push--compact"
+        >
+          <span v-if="subscribedPush" class="notif-panel__push-ok">Notifikasi perangkat aktif</span>
+        </footer>
       </div>
     </Transition>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { IconBell } from '@tabler/icons-vue'
 import { formatNotificationWhen } from '@/utils/notificationDisplay'
 import { useNotifications, type AppNotification } from '@/composables/useNotifications'
+import { useWebPush } from '@/composables/useWebPush'
 
-const { items, unreadCount, loading, open, refresh, markRead, markAllRead } = useNotifications()
+const { items, unreadCount, loading, loadError, open, refresh, markRead, markAllRead } =
+  useNotifications()
+const {
+  showPrompt: showPushPrompt,
+  canEnable: canEnablePush,
+  subscribed: subscribedPush,
+  busy: pushBusy,
+  message: pushMessage,
+  enablePush,
+  refreshStatus: refreshPushStatus,
+} = useWebPush()
+const showPushFooter = computed(() => subscribedPush.value)
 const rootRef = ref<HTMLElement | null>(null)
 
 function toggle() {
   open.value = !open.value
-  if (open.value) void refresh()
+  if (open.value) {
+    void refresh()
+    void refreshPushStatus()
+  }
+}
+
+async function onEnablePush() {
+  const ok = await enablePush()
+  if (ok) void refreshPushStatus()
 }
 
 function onItemClick(n: AppNotification) {
@@ -222,6 +274,77 @@ onUnmounted(() => document.removeEventListener('mousedown', handleClickOutside))
   text-align: center;
   font-size: 0.8125rem;
   color: #64748b;
+}
+
+.notif-panel__empty--error {
+  color: #b45309;
+}
+
+.notif-panel__hint {
+  margin-top: 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  color: #94a3b8;
+}
+
+.notif-panel__push {
+  padding: 0.75rem 1rem 1rem;
+  border-top: 1px solid #f1f5f9;
+  background: #f8fafc;
+}
+
+.notif-panel__push--compact {
+  padding: 0.5rem 1rem;
+  text-align: center;
+}
+
+.notif-panel__push-text {
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  color: #64748b;
+  margin-bottom: 0.5rem;
+}
+
+.notif-panel__push-btn {
+  width: 100%;
+  border: none;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  cursor: pointer;
+}
+
+.notif-panel__push-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.notif-panel__push-msg {
+  margin-top: 0.4rem;
+  font-size: 0.625rem;
+  color: #b45309;
+  line-height: 1.4;
+}
+
+.notif-panel__push-ok {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #047857;
+}
+
+@media (max-width: 640px) {
+  .notif-panel {
+    position: fixed;
+    top: 4.75rem;
+    right: 0.65rem;
+    left: 0.65rem;
+    width: auto;
+    max-width: none;
+    margin-top: 0;
+  }
 }
 
 .notif-list {

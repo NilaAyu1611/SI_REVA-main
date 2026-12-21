@@ -1,0 +1,17 @@
+{
+  "name": "SI-REVA",
+  "short_name": "SI-REVA",
+  "description": "Sistem Informasi Rencana Kinerja dan Evaluasi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b4f8a",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "48x48",
+      "type": "image/x-icon",
+      "purpose": "any"
+    }
+  ]
+}

@@ -17,6 +17,11 @@ const devApiTarget = (process.env.API_PROXY_TARGET || 'http://localhost:8081').r
 const isProduction = process.env.NODE_ENV === 'production'
 
 export default defineNuxtConfig({
+  app: {
+    head: {
+      link: [{ rel: 'manifest', href: '/manifest.webmanifest' }],
+    },
+  },
   extends: ['./roles/verifikator', './roles/unit_kerja'],
   alias: {
     '@verifikator': verifikatorApp,
@@ -55,6 +60,11 @@ export default defineNuxtConfig({
     : {
         '/api/**': { proxy: `${devApiTarget}/api/**` },
       },
+  // Windows: tanpa ini dev sering hanya bind [::1]; browser ke 127.0.0.1 muter terus.
+  devServer: {
+    host: '127.0.0.1',
+    port: 3000,
+  },
   vite: {
     plugins: [tailwindcss()],
     resolve: {
@@ -74,6 +84,7 @@ export default defineNuxtConfig({
       ],
     },
     server: {
+      host: '127.0.0.1',
       watch: {
         usePolling: true,
       },

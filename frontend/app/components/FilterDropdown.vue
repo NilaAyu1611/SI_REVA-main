@@ -1,22 +1,33 @@
 <template>
-  <div class="relative inline-block" ref="refDropdown">
+  <div
+    ref="refDropdown"
+    class="relative min-w-0"
+    :class="fullWidth ? 'block w-full max-w-full' : 'inline-block max-w-[16rem]'"
+  >
     <!-- Main Toggle Button -->
     <button
       type="button"
       @click="open = !open"
-      class="flex items-center justify-between gap-3 px-4 py-2 bg-white border border-slate-200 hover:border-blue-400 text-slate-700 text-sm font-bold rounded-xl transition-all shadow-sm focus:ring-4 focus:ring-blue-100 focus:outline-none z-10 min-w-[160px]"
+      class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 shadow-sm transition-all hover:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-100"
+      :class="
+        fullWidth
+          ? 'w-full min-w-0 max-w-full'
+          : 'w-auto min-w-[8.5rem] max-w-[16rem]'
+      "
+      :title="currentLabel || placeholder"
     >
-      <div class="flex items-center gap-2.5 overflow-hidden">
-        <component :is="icon" :size="18" class="flex-shrink-0 text-slate-400" />
-        <span class="truncate">{{ currentLabel || placeholder }}</span>
+      <div class="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+        <component v-if="icon" :is="icon" :size="18" class="flex-shrink-0 text-slate-400" />
+        <span class="truncate text-left">{{ currentLabel || placeholder }}</span>
       </div>
       <IconChevronDown :size="16" :class="['transition-transform shrink-0 text-slate-400', open ? 'rotate-180' : '']" />
     </button>
 
     <!-- Dropdown List -->
-    <div 
-      v-if="open" 
-      class="absolute left-0 right-0 mt-2 bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 z-[999] max-h-72 overflow-y-auto min-w-[200px]"
+    <div
+      v-if="open"
+      class="absolute left-0 z-[999] mt-2 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-2xl min-w-[200px]"
+      :class="fullWidth ? 'right-0' : 'w-max min-w-full max-w-[20rem]'"
     >
       <button
         v-for="opt in normalizedOptions"
@@ -34,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from 'vue';
+import { ref, onMounted, onUnmounted, computed, type Component } from 'vue';
 import { IconChevronDown, IconCheck } from '@tabler/icons-vue';
 
 interface Option {
@@ -43,10 +54,12 @@ interface Option {
 }
 
 const props = defineProps({
-  icon: { type: Object, required: true },
+  icon: { type: [Object, Function] as unknown as () => Component | null, required: false, default: null },
   modelValue: { type: [String, Number, null] as any, required: true },
   options: { type: Array as () => (string | Option)[], required: true },
-  placeholder: { type: String, default: 'Pilih...' }
+  placeholder: { type: String, default: 'Pilih...' },
+  /** true = isi lebar kontainer (filter bar cascading); false = lebar kompak untuk toolbar */
+  fullWidth: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['update:modelValue']);

@@ -41,6 +41,8 @@ export function notificationVisual(kind: string): NotificationVisual {
       return { icon: IconCircleCheck, tone: 'success', chip: 'Laporan disetujui' }
     case 'laporan_rejected':
       return { icon: IconX, tone: 'danger', chip: 'Laporan dikembalikan' }
+    case 'laporan_kinerja_saved':
+      return { icon: IconClipboardCheck, tone: 'info', chip: 'Laporan kinerja' }
     default:
       return DEFAULT_VISUAL
   }
@@ -96,6 +98,8 @@ export function notificationVisibleForRole(kind: string, roleSlug: string): bool
         role === 'super_admin' ||
         role === 'user_admin'
       )
+    case 'laporan_kinerja_saved':
+      return role === 'pimpinan' || role === 'user_admin' || role === 'super_admin'
     default:
       return true
   }
