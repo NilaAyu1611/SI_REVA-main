@@ -11,11 +11,19 @@ import {
   rencanaAksiIndikatorKinerjaIdKegiatan,
   rencanaAksiIndikatorProgramId,
   rencanaAksiIndikatorStrategisId,
+  rencanaAksiSasaranLabel,
+  rencanaAksiSkId,
   rencanaAksiTitle,
   type RawRencanaAksiRow,
 } from '@/utils/masterRencanaAksiRows'
 import { formatPemantauanNum, parsePemantauanOptionalInput } from '@/utils/pemantauanDisplay'
-import { listLevelLaporan } from '@/utils/kinerjaIntegrationStore'
+import {
+  computeCapaianPct,
+  getLevelLaporan,
+  getLevelPkUsulan,
+  getSsPkUsulan,
+  listLevelLaporan,
+} from '@/utils/kinerjaIntegrationStore'
 import { mapApiRowToLevelLaporanRecord, recordIdMatches } from '@/utils/levelLaporanApi'
 
 const TW_ORDER: LaporanTriwulan[] = ['I', 'II', 'III', 'IV']
@@ -45,14 +53,21 @@ export type CascadingIndikatorLine = {
 
 export type CascadingRaTableRow = {
   id: number
+  indikatorId: number
+  unitKerjaId: number
   sasaran: string
   aktivitas: string
   indikator: string
   indikatorKey: string
+  sasaranKey: string
+  /** Baris pertama blok sasaran di kolom sasaran. */
+  sasaranGroupStart: boolean
   /** Baris pertama dalam blok indikator (garis pemisah di tabel). */
   indGroupStart: boolean
   pengampu: string
   satuan: string
+  /** Target kinerja satu tahun (RENSTRA / perencanaan RA). */
+  targetTahunan: string
   targetTw1: string
   targetTw2: string
   targetTw3: string
@@ -61,6 +76,13 @@ export type CascadingRaTableRow = {
   realisasiTw2: string
   realisasiTw3: string
   realisasiTw4: string
+}
+
+export type CascadingCapaianDetailRow = CascadingRaTableRow & {
+  capaianPctTw1: string
+  capaianPctTw2: string
+  capaianPctTw3: string
+  capaianPctTw4: string
 }
 
 export type CascadingCapaianTableRow = {
@@ -97,6 +119,22 @@ function twTargetValue(row: RawRencanaAksiRow, n: 1 | 2 | 3 | 4): string {
     if (annual != null && annual !== '') return formatPemantauanNum(annual)
   }
   return '0'
+}
+
+function annualTargetValue(row: RawRencanaAksiRow): string {
+  const annual = row.target ?? (row as Record<string, unknown>).target_nilai
+  if (annual != null && annual !== '') return formatPemantauanNum(annual)
+  return twTargetValue(row, 4)
+}
+
+/** Persentase capaian triwulan terhadap target tahunan indikator/aksi. */
+export function capaianPercentTw(realisasiDisplay: string, targetTahunan: string): string {
+  if (!realisasiDisplay || realisasiDisplay === '—') return '—'
+  const t = parsePemantauanOptionalInput(targetTahunan)
+  if (t == null || t <= 0) return '—'
+  const r = parsePemantauanOptionalInput(realisasiDisplay)
+  if (r == null) return '—'
+  return `${Math.min(999, Math.round((r / t) * 1000) / 10)}%`
 }
 
 export function coerceCascadingLevelLaporanPool(raw: unknown, year: string): LevelLaporanRecord[] {
@@ -192,11 +230,153 @@ function raRealisasiTw(
   return '—'
 }
 
+function levelLaporanTw(
+  laps: LevelLaporanRecord[],
+  tw: LaporanTriwulan,
+  indikatorId: number,
+  unitKerjaId: number,
+): LevelLaporanRecord | null {
+  for (const lap of laps) {
+    if (lap.triwulan !== tw) continue
+    if (!lapMatchesRaIndikatorUnit(lap, indikatorId, unitKerjaId)) continue
+    return lap
+  }
+  return null
+}
+
+/** Target PK disetujui (angka tahunan) — selaras modul pemantauan unit. */
+function targetPkTahunanFromLaporan(
+  laps: LevelLaporanRecord[],
+  indikatorId: number,
+  unitKerjaId: number,
+): number | null {
+  for (const tw of [...TW_ORDER].reverse()) {
+    const lap = levelLaporanTw(laps, tw, indikatorId, unitKerjaId)
+    const t = lap?.targetPkDisetujui
+    if (t != null && Number.isFinite(Number(t))) return Number(t)
+  }
+  return null
+}
+
+function realisasiNumTw(
+  laps: LevelLaporanRecord[],
+  tw: LaporanTriwulan,
+  indikatorId: number,
+  unitKerjaId: number,
+): number | null {
+  const lap = levelLaporanTw(laps, tw, indikatorId, unitKerjaId)
+  const r = lap?.realisasi
+  if (r == null || !Number.isFinite(Number(r))) return null
+  return Number(r)
+}
+
+function formatRealisasiAngkaTw(
+  laps: LevelLaporanRecord[],
+  tw: LaporanTriwulan,
+  indikatorId: number,
+  unitKerjaId: number,
+): string {
+  const n = realisasiNumTw(laps, tw, indikatorId, unitKerjaId)
+  if (n == null) return '—'
+  return formatPemantauanNum(n)
+}
+
+function formatCapaianPctDisplay(target: number | null, realisasi: number | null): string {
+  const pct = computeCapaianPct(target, realisasi)
+  if (pct == null) return '—'
+  return `${pct}%`
+}
+
+/** SS/LAN: tampilkan hanya indikator yang sudah punya usulan/diseteujui PK (target). */
+function strategisIndikatorPkVisible(indikatorStrategisId: number, year: string): boolean {
+  const tahun = Number(year)
+  if (!Number.isFinite(tahun) || indikatorStrategisId <= 0) return false
+  const fromLevel = getLevelPkUsulan('strategis', indikatorStrategisId, tahun)
+  const fromSs = getSsPkUsulan(indikatorStrategisId, tahun)
+  const pk = fromLevel ?? fromSs
+  if (!pk) return false
+  if (pk.status === 'approved' || pk.status === 'proposed') return true
+  return pk.targetUsulan != null || pk.targetDisetujui != null
+}
+
+function targetPkStrategisTahunan(indikatorStrategisId: number, year: string): number | null {
+  const tahun = Number(year)
+  if (!Number.isFinite(tahun) || indikatorStrategisId <= 0) return null
+  const fromLevel = getLevelPkUsulan('strategis', indikatorStrategisId, tahun)
+  const fromSs = getSsPkUsulan(indikatorStrategisId, tahun)
+  const disetujui = fromLevel?.targetDisetujui ?? fromSs?.targetDisetujui
+  if (disetujui != null && Number.isFinite(Number(disetujui))) return Number(disetujui)
+  const usulan = fromLevel?.targetUsulan ?? fromSs?.targetUsulan
+  if (usulan != null && Number.isFinite(Number(usulan))) return Number(usulan)
+  return null
+}
+
+function realisasiStrategisNumTw(
+  indikatorStrategisId: number,
+  tahun: number,
+  tw: LaporanTriwulan,
+): number | null {
+  const lap = getLevelLaporan('strategis', indikatorStrategisId, tahun, tw)
+  const r = lap?.realisasi
+  if (r == null || !Number.isFinite(Number(r))) return null
+  return Number(r)
+}
+
+function resolveLaporanPoolForRaContext(
+  levelLaporanRaw: unknown,
+  ctx: CascadingDetailContext,
+  year: string,
+  scoped: RawRencanaAksiRow[],
+  raIndIds: number[],
+): LevelLaporanRecord[] {
+  const pool = coerceCascadingLevelLaporanPool(levelLaporanRaw, year)
+  const statusApproved = new Set<PkUsulanStatus>(['approved'])
+  const statusRa = new Set<PkUsulanStatus>(['approved', 'proposed'])
+  let laps = levelLaporanPoolForRaRows(pool, ctx, year, raIndIds, scoped, statusApproved)
+  if (!laps.length) {
+    laps = levelLaporanPoolForRaRows(pool, ctx, year, raIndIds, scoped, statusRa)
+  }
+  return laps
+}
+
 function raIndikatorId(row: RawRencanaAksiRow): number {
   const anchor = rencanaAksiAnchorKind(row)
   if (anchor === 'strategis') return rencanaAksiIndikatorStrategisId(row)
   if (anchor === 'program') return rencanaAksiIndikatorProgramId(row)
   return rencanaAksiIndikatorKinerjaIdKegiatan(row)
+}
+
+function rowSasaranProgramId(row: RawRencanaAksiRow): number {
+  return Number(row.sasaranProgramId ?? row.sasaran_program_id ?? 0)
+}
+
+function rowUnitKerjaName(row: RawRencanaAksiRow): string {
+  return String(row.unitKerjaNama ?? row.unit_kerja ?? '').trim()
+}
+
+function matchesUnitHint(row: RawRencanaAksiRow, unitHint?: string): boolean {
+  const hint = unitHint?.trim().toLowerCase()
+  if (!hint) return true
+  const uk = rowUnitKerjaName(row).toLowerCase()
+  if (!uk) return true
+  return uk === hint
+}
+
+function resolveRaSasaranLabel(
+  row: RawRencanaAksiRow,
+  ctx: CascadingDetailContext,
+  sasaranFallback: string,
+): string {
+  const anchor = rencanaAksiAnchorKind(row)
+  if (anchor === 'strategis') {
+    return sasaranFallback || rencanaAksiSasaranLabel(row) || 'Sasaran strategis'
+  }
+  if (anchor === 'program') {
+    const sp = String(row.sasaranProgramNama ?? row.sasaran_program_nama ?? '').trim()
+    return sp || sasaranFallback || 'Sasaran program'
+  }
+  const sk = rencanaAksiSasaranLabel(row)
+  return sk || sasaranFallback || 'Sasaran kegiatan'
 }
 
 function scopeRencanaAksiForContext(
@@ -207,40 +387,46 @@ function scopeRencanaAksiForContext(
 
   if (ctx.level === 'program' && ctx.spId != null) {
     return all.filter((row) => {
-      const anchor = rencanaAksiAnchorKind(row)
-      const spId = Number(row.sasaranProgramId ?? row.sasaran_program_id ?? 0)
-      if (anchor === 'program') {
-        if (spId > 0 && spId !== ctx.spId) return false
-        const ip = rencanaAksiIndikatorProgramId(row)
-        return indSet.size ? indSet.has(ip) : true
-      }
-      if (anchor === 'kegiatan') {
-        if (spId !== ctx.spId) return false
-        const iku = rencanaAksiIndikatorKinerjaIdKegiatan(row)
-        return indSet.size ? indSet.has(iku) : true
-      }
-      return false
+      if (rencanaAksiAnchorKind(row) !== 'program') return false
+      const spId = rowSasaranProgramId(row)
+      if (spId > 0 && spId !== ctx.spId) return false
+      const ip = rencanaAksiIndikatorProgramId(row)
+      if (indSet.size && ip > 0 && !indSet.has(ip)) return false
+      return matchesUnitHint(row, ctx.unitHint)
+    })
+  }
+
+  if (ctx.level === 'kegiatan' && ctx.skId != null) {
+    return all.filter((row) => {
+      if (rencanaAksiAnchorKind(row) !== 'kegiatan') return false
+      const skId = rencanaAksiSkId(row)
+      if (skId > 0 && skId !== ctx.skId) return false
+      const iku = rencanaAksiIndikatorKinerjaIdKegiatan(row)
+      if (indSet.size && iku > 0 && !indSet.has(iku)) return false
+      return matchesUnitHint(row, ctx.unitHint)
     })
   }
 
   if (ctx.level === 'strategis') {
     return all.filter((row) => {
-      const anchor = rencanaAksiAnchorKind(row)
-      if (anchor === 'strategis') {
-        const is = rencanaAksiIndikatorStrategisId(row)
-        return indSet.size ? indSet.has(is) : true
+      if (rencanaAksiAnchorKind(row) !== 'strategis') return false
+      const is = rencanaAksiIndikatorStrategisId(row)
+      if (indSet.size && is > 0 && !indSet.has(is)) return false
+      if (ctx.ssId != null && ctx.ssId > 0) {
+        const ssRow = Number(
+          row.sasaranStrategisId ?? row.sasaran_strategis_id ?? row.ssId ?? row.ss_id ?? 0,
+        )
+        if (ssRow > 0 && ssRow !== ctx.ssId) return false
       }
-      if (!indSet.size) return false
-      if (anchor === 'program') return indSet.has(rencanaAksiIndikatorProgramId(row))
-      return indSet.has(rencanaAksiIndikatorKinerjaIdKegiatan(row))
+      return matchesUnitHint(row, ctx.unitHint)
     })
   }
 
   const filtered = filterRencanaAksiRowsForPlanningLevel(all, ctx.level)
   return filtered.filter((row) => {
     const iku = rencanaAksiIndikatorKinerjaIdKegiatan(row)
-    if (indSet.size) return indSet.has(iku)
-    return true
+    if (indSet.size && iku > 0 && !indSet.has(iku)) return false
+    return matchesUnitHint(row, ctx.unitHint)
   })
 }
 
@@ -287,14 +473,7 @@ export function raRowsForContext(
   const scoped = scopeRencanaAksiForContext(all, ctx)
 
   const raIndIds = scoped.map((row) => raIndikatorId(row)).filter((id) => id > 0)
-
-  const pool = coerceCascadingLevelLaporanPool(levelLaporanRaw, year)
-  const statusApproved = new Set<PkUsulanStatus>(['approved'])
-  const statusRa = new Set<PkUsulanStatus>(['approved', 'proposed'])
-  let laps = levelLaporanPoolForRaRows(pool, ctx, year, raIndIds, scoped, statusApproved)
-  if (!laps.length) {
-    laps = levelLaporanPoolForRaRows(pool, ctx, year, raIndIds, scoped, statusRa)
-  }
+  const laps = resolveLaporanPoolForRaContext(levelLaporanRaw, ctx, year, scoped, raIndIds)
 
   const mapped = scoped.map((row) => {
     const id = Number(row.id ?? 0)
@@ -308,15 +487,24 @@ export function raRowsForContext(
       ).trim() || '—'
 
     const indikator = String(row.indikatorNama ?? row.indikatorRingkasan ?? '—')
+    const sasaranLabel = resolveRaSasaranLabel(row, ctx, sasaranFallback)
+    const pengampu = rowUnitKerjaName(row) || ctx.unitHint?.trim() || '—'
+    const pengampuKey = pengampu.toLowerCase()
+    const sasaranKey = `${rencanaAksiAnchorKind(row)}::${sasaranLabel}::${pengampuKey}`
     return {
       id,
-      sasaran: String(row.sasaranNama ?? row.sasaranKegiatanText ?? sasaranFallback).trim() || sasaranFallback,
+      indikatorId: indId,
+      unitKerjaId,
+      sasaran: sasaranLabel,
       aktivitas: rencanaAksiTitle(row) || '—',
       indikator,
       indikatorKey: `${indId}::${indikator}`,
+      sasaranKey,
+      sasaranGroupStart: false,
       indGroupStart: false,
-      pengampu: String(row.unitKerjaNama ?? row.unit_kerja ?? ctx.unitHint ?? '—'),
+      pengampu,
       satuan,
+      targetTahunan: annualTargetValue(row),
       targetTw1: twTargetValue(row, 1),
       targetTw2: twTargetValue(row, 2),
       targetTw3: twTargetValue(row, 3),
@@ -329,14 +517,92 @@ export function raRowsForContext(
   })
 
   mapped.sort((a, b) => {
+    const s = a.sasaranKey.localeCompare(b.sasaranKey, 'id')
+    if (s !== 0) return s
+    const p = a.pengampu.localeCompare(b.pengampu, 'id')
+    if (p !== 0) return p
     const c = a.indikatorKey.localeCompare(b.indikatorKey, 'id')
     if (c !== 0) return c
     return a.aktivitas.localeCompare(b.aktivitas, 'id')
   })
   for (let i = 0; i < mapped.length; i++) {
-    mapped[i].indGroupStart = i === 0 || mapped[i].indikatorKey !== mapped[i - 1].indikatorKey
+    mapped[i].sasaranGroupStart =
+      i === 0 || mapped[i].sasaranKey !== mapped[i - 1].sasaranKey
+    mapped[i].indGroupStart =
+      i === 0 ||
+      mapped[i].indikatorKey !== mapped[i - 1].indikatorKey ||
+      mapped[i].sasaranKey !== mapped[i - 1].sasaranKey
+  }
+  if (ctx.level === 'strategis') {
+    return mapped.filter((row) => strategisIndikatorPkVisible(row.indikatorId, year))
   }
   return mapped
+}
+
+/** Baris capaian cascading: struktur RA + target tahun + realisasi & % per TW. */
+export function capaianDetailRowsForContext(
+  raw: unknown,
+  ctx: CascadingDetailContext,
+  year: string,
+  levelLaporanRaw: unknown,
+  pemantauanRaRaw: unknown,
+  sasaranFallback: string,
+  indikatorLabels?: Map<number, { nama: string; satuan?: string }>,
+): CascadingCapaianDetailRow[] {
+  const all = parseRencanaAksiApiList(raw).filter((r) => rowYear(r, year))
+  const scoped = scopeRencanaAksiForContext(all, ctx)
+  const raIndIds = scoped.map((row) => raIndikatorId(row)).filter((id) => id > 0)
+  const laps = resolveLaporanPoolForRaContext(levelLaporanRaw, ctx, year, scoped, raIndIds)
+
+  return raRowsForContext(
+    raw,
+    ctx,
+    year,
+    levelLaporanRaw,
+    pemantauanRaRaw,
+    sasaranFallback,
+    indikatorLabels,
+  ).map((row) => {
+    const tahun = Number(year)
+    if (ctx.level === 'strategis') {
+      const targetNum = targetPkStrategisTahunan(row.indikatorId, year)
+      const targetTahunan = targetNum != null ? formatPemantauanNum(targetNum) : '—'
+      const r1 = realisasiStrategisNumTw(row.indikatorId, tahun, 'I')
+      const r2 = realisasiStrategisNumTw(row.indikatorId, tahun, 'II')
+      const r3 = realisasiStrategisNumTw(row.indikatorId, tahun, 'III')
+      const r4 = realisasiStrategisNumTw(row.indikatorId, tahun, 'IV')
+      return {
+        ...row,
+        targetTahunan,
+        realisasiTw1: r1 != null ? formatPemantauanNum(r1) : '—',
+        realisasiTw2: r2 != null ? formatPemantauanNum(r2) : '—',
+        realisasiTw3: r3 != null ? formatPemantauanNum(r3) : '—',
+        realisasiTw4: r4 != null ? formatPemantauanNum(r4) : '—',
+        capaianPctTw1: formatCapaianPctDisplay(targetNum, r1),
+        capaianPctTw2: formatCapaianPctDisplay(targetNum, r2),
+        capaianPctTw3: formatCapaianPctDisplay(targetNum, r3),
+        capaianPctTw4: formatCapaianPctDisplay(targetNum, r4),
+      }
+    }
+    const targetNum = targetPkTahunanFromLaporan(laps, row.indikatorId, row.unitKerjaId)
+    const targetTahunan = targetNum != null ? formatPemantauanNum(targetNum) : '—'
+    const r1 = realisasiNumTw(laps, 'I', row.indikatorId, row.unitKerjaId)
+    const r2 = realisasiNumTw(laps, 'II', row.indikatorId, row.unitKerjaId)
+    const r3 = realisasiNumTw(laps, 'III', row.indikatorId, row.unitKerjaId)
+    const r4 = realisasiNumTw(laps, 'IV', row.indikatorId, row.unitKerjaId)
+    return {
+      ...row,
+      targetTahunan,
+      realisasiTw1: formatRealisasiAngkaTw(laps, 'I', row.indikatorId, row.unitKerjaId),
+      realisasiTw2: formatRealisasiAngkaTw(laps, 'II', row.indikatorId, row.unitKerjaId),
+      realisasiTw3: formatRealisasiAngkaTw(laps, 'III', row.indikatorId, row.unitKerjaId),
+      realisasiTw4: formatRealisasiAngkaTw(laps, 'IV', row.indikatorId, row.unitKerjaId),
+      capaianPctTw1: formatCapaianPctDisplay(targetNum, r1),
+      capaianPctTw2: formatCapaianPctDisplay(targetNum, r2),
+      capaianPctTw3: formatCapaianPctDisplay(targetNum, r3),
+      capaianPctTw4: formatCapaianPctDisplay(targetNum, r4),
+    }
+  })
 }
 
 function parsePemantauanRaList(raw: unknown): Record<string, unknown>[] {
@@ -440,20 +706,45 @@ export function normalizeUnitKey(name: string): string {
     .toLowerCase()
 }
 
+/** Unit institusi / kepala LAN — cascading menampilkan seluruh pohon (bukan filter satker operasional). */
+export function isInstitutionWideUnitName(name: string | null | undefined): boolean {
+  const n = normalizeUnitKey(String(name ?? ''))
+  if (!n) return false
+  if (n.includes('kepala lan')) return true
+  if (n.includes('kepala lembaga')) return true
+  if (n.includes('lembaga administrasi negara')) return true
+  if (n === 'lan' || n === 'lan-ri') return true
+  return false
+}
+
+export type FilterTreeByUnitOptions = {
+  /**
+   * Cross cutting: sertakan sasaran kegiatan yang unit program pengampunya
+   * berbeda dari unit filter (hubungan lintas satker).
+   */
+  crossCutting?: boolean
+}
+
 /** Filter pohon cascading menurut label unit kerja (kosong = tampilkan semua). */
 export function filterTreeByUnit<T extends { unitKerja?: string }>(
   ssList: T[],
   spList: { ssId: number; id: number; unitKerja?: string }[],
   skList: { spId: number; id: number; unitKerja?: string; programUnitKerja?: string }[],
   unitFilter: string,
+  options?: FilterTreeByUnitOptions,
 ): { ss: T[]; sp: typeof spList; sk: typeof skList } {
   const key = normalizeUnitKey(unitFilter)
   if (!key) return { ss: ssList, sp: spList, sk: skList }
 
+  const crossCutting = options?.crossCutting === true
+
   const sk = skList.filter((k) => {
     const own = normalizeUnitKey(k.unitKerja ?? '')
     const prog = normalizeUnitKey(k.programUnitKerja ?? '')
-    return own === key || own.includes(key) || key.includes(own) || prog === key
+    const ownMatch = own === key || own.includes(key) || key.includes(own)
+    if (ownMatch) return true
+    if (!crossCutting) return false
+    return prog === key || prog.includes(key) || key.includes(prog)
   })
   const spIds = new Set(sk.map((k) => k.spId))
   const sp = spList.filter((p) => {

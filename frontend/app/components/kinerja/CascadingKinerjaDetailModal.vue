@@ -34,24 +34,34 @@
           </template>
 
           <template v-else-if="context.kind === 'ra'">
-            <p v-if="!raRows.length" class="cascade-modal__state">Belum ada rencana aksi pada lingkup ini.</p>
+            <p v-if="!raRows.length" class="cascade-modal__state">
+              {{
+                context?.level === 'strategis'
+                  ? 'Belum ada rencana aksi strategis yang ditampilkan. Pastikan target PK indikator strategis sudah diajukan untuk tahun ini.'
+                  : 'Belum ada rencana aksi pada lingkup ini.'
+              }}
+            </p>
             <p v-else class="cascade-modal__ra-hint">
-              Target TW dari kolom perencanaan. Realisasi dari pemantauan per aktivitas.
+              <template v-if="context?.level === 'strategis'">
+                Tingkat LAN: hanya rencana aksi pada indikator strategis (bukan turunan SP/SK). Indikator tanpa
+                usulan target disembunyikan. Pengampu = unit pelaksana aktivitas.
+              </template>
+              <template v-else-if="context?.level === 'program'">
+                Hanya rencana aksi pada indikator program (IKP) sasaran ini — bukan campuran sasaran program lain atau
+                turunan kegiatan.
+              </template>
+              <template v-else>
+                Rencana aksi pada lingkup sasaran kegiatan yang diklik. Kolom sasaran &amp; pengampu mengikuti data masing-masing baris.
+              </template>
             </p>
             <div v-if="raRows.length" class="cascade-modal__table-wrap">
               <table class="cascade-modal__table cascade-modal__table--ra">
                 <thead>
-                  <tr class="cascade-modal__thead-group">
-                    <th rowspan="2">Sasaran</th>
-                    <th rowspan="2">Rencana aksi</th>
-                    <th rowspan="2">Indikator</th>
-                    <th colspan="4">Target</th>
-                    <th colspan="4">Realisasi</th>
-                    <th rowspan="2">Pengampu</th>
-                  </tr>
-                  <tr class="cascade-modal__thead-tw">
-                    <th v-for="tw in twLabels" :key="`t-${tw}`">{{ tw }}</th>
-                    <th v-for="tw in twLabels" :key="`r-${tw}`">{{ tw }}</th>
+                  <tr>
+                    <th>Sasaran</th>
+                    <th>Indikator kinerja</th>
+                    <th>Rencana aksi</th>
+                    <th>Pengampu</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -63,20 +73,15 @@
                       'ra-ind-group-cont': !row.indGroupStart,
                     }"
                   >
-                    <td class="sasaran-cell">{{ row.indGroupStart ? row.sasaran : '' }}</td>
-                    <td class="aktivitas-cell">{{ row.aktivitas }}</td>
+                    <td class="sasaran-cell">{{ row.sasaranGroupStart ? row.sasaran : '' }}</td>
                     <td class="ind-cell">
                       <template v-if="row.indGroupStart">
                         <span class="ind-group-tag">Indikator</span>
                         <span class="cascade-modal__ind-link" :title="row.indikator">{{ row.indikator }}</span>
+                        <span v-if="row.satuan !== '—'" class="cascade-modal__satuan">({{ row.satuan }})</span>
                       </template>
                     </td>
-                    <td v-for="(val, i) in rowTargetCells(row)" :key="`tgt-${row.id}-${i}`" class="num tw-target">
-                      {{ val }}<span v-if="row.satuan !== '—'" class="cell-unit"> {{ row.satuan }}</span>
-                    </td>
-                    <td v-for="(val, i) in rowRealisasiCells(row)" :key="`real-${row.id}-${i}`" class="num tw-real">
-                      {{ val }}<span v-if="row.satuan !== '—'" class="cell-unit"> {{ row.satuan }}</span>
-                    </td>
+                    <td class="aktivitas-cell">{{ row.aktivitas }}</td>
                     <td>{{ row.pengampu }}</td>
                   </tr>
                 </tbody>
@@ -86,28 +91,66 @@
 
           <template v-else>
             <p v-if="!capaianRows.length" class="cascade-modal__state">
-              Belum ada laporan capaian / pemantauan untuk sasaran ini.
+              Belum ada rencana aksi / pemantauan untuk sasaran ini.
             </p>
-            <div v-else class="cascade-modal__table-wrap">
-              <table class="cascade-modal__table">
+            <p v-else class="cascade-modal__ra-hint">
+              Angka target = PK disetujui tahun ini; realisasi = capaian numerik pemantauan per TW (selaras
+              workbench unit); persentase dihitung dari kedua angka tersebut (bukan teks narasi aktivitas).
+            </p>
+            <div v-if="capaianRows.length" class="cascade-modal__table-wrap">
+              <table class="cascade-modal__table cascade-modal__table--ra cascade-modal__table--capaian">
                 <thead>
-                  <tr>
-                    <th>Indikator</th>
-                    <th>Satuan</th>
-                    <th>Target</th>
-                    <th>Realisasi</th>
-                    <th>Capaian</th>
-                    <th>Pengampu</th>
+                  <tr class="cascade-modal__thead-group">
+                    <th rowspan="2">Sasaran</th>
+                    <th rowspan="2">Indikator kinerja</th>
+                    <th rowspan="2">Rencana aksi</th>
+                    <th rowspan="2">Target 1 tahun</th>
+                    <th colspan="4">Realisasi</th>
+                    <th colspan="4">Capaian (%)</th>
+                    <th rowspan="2">Pengampu</th>
+                  </tr>
+                  <tr class="cascade-modal__thead-tw">
+                    <th v-for="tw in twLabels" :key="`r-${tw}`">{{ tw }}</th>
+                    <th v-for="tw in twLabels" :key="`p-${tw}`">{{ tw }}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="row in capaianRows" :key="row.indikatorId">
-                    <td>{{ row.indikator }}</td>
-                    <td>{{ row.satuan }}</td>
-                    <td class="num">{{ row.target }}</td>
-                    <td class="num">{{ row.realisasi }}</td>
-                    <td class="num">{{ row.capaianPct }}</td>
-                    <td>{{ row.unit }}</td>
+                  <tr
+                    v-for="row in capaianRows"
+                    :key="row.id"
+                    :class="{
+                      'ra-ind-group-start': row.indGroupStart,
+                      'ra-ind-group-cont': !row.indGroupStart,
+                    }"
+                  >
+                    <td class="sasaran-cell">{{ row.sasaranGroupStart ? row.sasaran : '' }}</td>
+                    <td class="ind-cell">
+                      <template v-if="row.indGroupStart">
+                        <span class="ind-group-tag">Indikator</span>
+                        <span class="cascade-modal__ind-link" :title="row.indikator">{{ row.indikator }}</span>
+                        <span v-if="row.satuan !== '—'" class="cascade-modal__satuan">({{ row.satuan }})</span>
+                      </template>
+                    </td>
+                    <td class="aktivitas-cell">{{ row.aktivitas }}</td>
+                    <td class="num tw-target">
+                      {{ row.targetTahunan }}
+                      <span v-if="row.satuan !== '—'" class="cell-unit">{{ row.satuan }}</span>
+                    </td>
+                    <td
+                      v-for="(val, i) in rowRealisasiCells(row)"
+                      :key="`real-${row.id}-${i}`"
+                      class="num tw-real"
+                    >
+                      {{ val }}
+                    </td>
+                    <td
+                      v-for="(val, i) in rowCapaianPctCells(row)"
+                      :key="`pct-${row.id}-${i}`"
+                      class="num tw-pct"
+                    >
+                      {{ val }}
+                    </td>
+                    <td>{{ row.pengampu }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -122,7 +165,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type {
-  CascadingCapaianTableRow,
+  CascadingCapaianDetailRow,
   CascadingDetailContext,
   CascadingIndikatorLine,
   CascadingRaTableRow,
@@ -135,26 +178,26 @@ const props = defineProps<{
   loading?: boolean
   indikatorLines: CascadingIndikatorLine[]
   raRows: CascadingRaTableRow[]
-  capaianRows: CascadingCapaianTableRow[]
+  capaianRows: CascadingCapaianDetailRow[]
 }>()
 
 const emit = defineEmits<{ close: [] }>()
 
 const kindLabel = computed(() => {
   const k = props.context?.kind
-  if (k === 'ra') return 'Rencana aksi & realisasi'
-  if (k === 'capaian') return 'Capaian kinerja (pemantauan)'
+  if (k === 'ra') return 'Rencana aksi'
+  if (k === 'capaian') return 'Capaian kinerja'
   return 'Indikator kinerja'
 })
 
 const twLabels = ['TW I', 'TW II', 'TW III', 'TW IV']
 
-function rowTargetCells(row: CascadingRaTableRow) {
-  return [row.targetTw1, row.targetTw2, row.targetTw3, row.targetTw4]
+function rowRealisasiCells(row: CascadingCapaianDetailRow) {
+  return [row.realisasiTw1, row.realisasiTw2, row.realisasiTw3, row.realisasiTw4]
 }
 
-function rowRealisasiCells(row: CascadingRaTableRow) {
-  return [row.realisasiTw1, row.realisasiTw2, row.realisasiTw3, row.realisasiTw4]
+function rowCapaianPctCells(row: CascadingCapaianDetailRow) {
+  return [row.capaianPctTw1, row.capaianPctTw2, row.capaianPctTw3, row.capaianPctTw4]
 }
 </script>
 
@@ -316,6 +359,10 @@ function rowRealisasiCells(row: CascadingRaTableRow) {
   background: #fffbeb;
 }
 
+.cascade-modal__table--capaian tbody td {
+  background: #fff7ed;
+}
+
 .cascade-modal__table--ra tbody td.tw-target {
   background: #fef9c3;
 }
@@ -331,6 +378,12 @@ function rowRealisasiCells(row: CascadingRaTableRow) {
 
 .cascade-modal__table--ra tbody td.tw-real.num {
   background: #fff7ed;
+}
+
+.cascade-modal__table--capaian tbody td.tw-pct {
+  background: #ffedd5;
+  font-weight: 700;
+  color: #9a3412;
 }
 
 .cell-unit {
@@ -393,6 +446,14 @@ function rowRealisasiCells(row: CascadingRaTableRow) {
   font-weight: 600;
   max-width: 12rem;
   vertical-align: top;
+}
+
+.aktivitas-cell--sub {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #475569;
+  padding-left: 0.15rem;
 }
 
 .ind-cell {
