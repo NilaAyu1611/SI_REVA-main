@@ -100,13 +100,16 @@ class ReportEndpointSessionTest {
         doNothing().when(kinerjaAuth).requireSuperAdmin(any());
         when(quarterly.requireReport(1L)).thenReturn(triwulanReport());
         when(annual.requireReport(1L)).thenReturn(tahunanReport());
+        when(quarterly.save(any(), any())).thenReturn(java.util.Map.of("success", true));
+        when(quarterly.update(eq(1L), any(), any())).thenReturn(java.util.Map.of("success", true));
+        when(annual.save(any(), any())).thenReturn(java.util.Map.of("success", true));
         MockHttpSession session = newSession();
         for (var request : requests()) {
             mvc.perform(request.get().session(session)).andExpect(status().isOk());
         }
         verify(quarterly, atLeast(1)).requireReport(1L);
-        verify(quarterly).save(any());
-        verify(quarterly).update(eq(1L), any());
+        verify(quarterly).save(any(), eq(authUser));
+        verify(quarterly).update(eq(1L), any(), eq(authUser));
         verify(quarterly).delete(1L);
         verify(quarterly).syncLevelLaporan(any(), eq(authUser));
         verify(quarterly).updateWithAudit(eq(authUser), eq(1L), any());
@@ -114,7 +117,7 @@ class ReportEndpointSessionTest {
         verify(quarterly).getAuditTrail(1L);
         verify(quarterly).approve(1L);
         verify(annual, atLeast(1)).requireReport(1L);
-        verify(annual).save(any());
+        verify(annual).save(any(), eq(authUser));
         verify(annual).delete(1L);
         verify(annual).approve(1L);
     }

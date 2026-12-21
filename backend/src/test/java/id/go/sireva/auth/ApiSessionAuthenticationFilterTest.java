@@ -51,13 +51,41 @@ class ApiSessionAuthenticationFilterTest {
     void protectedApiWithoutSessionReturns401() throws Exception {
         when(sessions.requireUserId(any()))
                 .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesi berakhir."));
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/pemantauan-program");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, chain);
 
         assertEquals(401, response.getStatus());
         assertTrue(response.getContentAsString().contains("Sesi berakhir"));
+        verify(chain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    void cascadingReadGetIsPublicWithoutSession() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/pemantauan-program");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertTrue(ApiSessionAuthenticationFilter.isPublicRequest(request));
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(sessions, never()).requireUserId(any());
+    }
+
+    @Test
+    void cascadingReadPostStillRequiresSession() throws Exception {
+        when(sessions.requireUserId(any()))
+                .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesi berakhir."));
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/pemantauan-program");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertFalse(ApiSessionAuthenticationFilter.isPublicRequest(request));
+
+        filter.doFilter(request, response, chain);
+
+        assertEquals(401, response.getStatus());
         verify(chain, never()).doFilter(any(), any());
     }
 

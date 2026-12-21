@@ -2,6 +2,7 @@ package id.go.sireva.auth;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 
 import jakarta.servlet.FilterChain;
@@ -23,6 +24,24 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
 public class ApiSessionAuthenticationFilter extends OncePerRequestFilter {
+    /**
+     * GET read-only untuk halaman Cascading Kinerja publik (tanpa login).
+     * Mutasi (POST/PUT/DELETE) pada path ini tetap memerlukan sesi.
+     */
+    static final List<String> PUBLIC_CASCADING_GET_PREFIXES = List.of(
+            "/api/sasaran-strategis",
+            "/api/sasaran-program",
+            "/api/sasaran-kegiatan",
+            "/api/indikator-strategis",
+            "/api/indikator-program",
+            "/api/rencana-aksi",
+            "/api/pemantauan-sasaran-strategis",
+            "/api/pemantauan-program",
+            "/api/pemantauan-kegiatan",
+            "/api/pemantauan-rencana-aksi",
+            "/api/kinerja-level-laporan",
+            "/api/unit-kerja");
+
     private final AuthSessionService sessions;
 
     public ApiSessionAuthenticationFilter(AuthSessionService sessions) {
@@ -65,6 +84,21 @@ public class ApiSessionAuthenticationFilter extends OncePerRequestFilter {
         }
         if ("POST".equals(method) && "/api/auth/logout".equals(path)) {
             return true;
+        }
+        if ("GET".equals(method) && matchesPublicCascadingGetPrefix(path)) {
+            return true;
+        }
+        return false;
+    }
+
+    static boolean matchesPublicCascadingGetPrefix(String path) {
+        if (path == null || path.isBlank()) {
+            return false;
+        }
+        for (String prefix : PUBLIC_CASCADING_GET_PREFIXES) {
+            if (path.equals(prefix) || path.startsWith(prefix + "/")) {
+                return true;
+            }
         }
         return false;
     }
