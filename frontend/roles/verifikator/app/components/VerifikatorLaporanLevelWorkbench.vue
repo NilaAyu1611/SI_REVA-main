@@ -10,7 +10,7 @@
           <h1 class="mp-title">{{ readOnly ? config.title.replace('Verifikasi laporan', 'Pemantauan laporan') : config.title }}</h1>
           <p class="mp-sub">{{
             readOnly
-              ? 'Tampilan sama dengan verifikator (per triwulan: realisasi, analisa, rencana aksi). Super Admin dapat kelola via tombol Kelola.'
+              ? 'Pantau kelengkapan dan status data pemantauan seluruh unit kerja per triwulan sebagai bahan penyusunan laporan kinerja triwulan.'
               : config.subtitle
           }}</p>
         </header>
@@ -107,42 +107,48 @@
 
         <div class="vk-table-panel mp-panel">
           <div class="vk-toolbar mp-flt">
-            <input
-              v-model="searchQuery"
-              type="search"
-              class="vk-search"
-              placeholder="Cari kode, indikator, atau unit…"
-            />
-            <FilterDropdown
-              v-model="unitFilter"
-              :options="unitFilterOptions"
-              :icon="IconBuilding"
-              placeholder="Semua unit"
-              class="vk-unit-dd"
-            />
-            <select v-model="statusFilterUi" class="vk-select">
-              <option value="all">Semua status</option>
-              <option value="menunggu">Diajukan</option>
-              <option value="ditolak">Perlu revisi</option>
-              <option value="disetujui">Disetujui</option>
-              <option value="belum_lapor">Belum diajukan</option>
-            </select>
-            <FilterDropdown
-              v-model="tahun"
-              :options="yearOptions"
-              :icon="IconCalendarEvent"
-              placeholder="Tahun"
-              class="vk-year-dd"
-            />
-            <VerifikatorInputLockButton
-              v-if="!readOnly"
-              lock-scope="global"
-              :open="allRowsOpen"
-              show-label
-              @update:open="onGlobalInputOpen"
-            />
-            <button type="button" class="vk-btn-xs" @click="expandAll">Buka semua</button>
-            <button type="button" class="vk-btn-xs" @click="collapseAll">Tutup semua</button>
+            <div class="mp-flt__main">
+              <input
+                v-model="searchQuery"
+                type="search"
+                class="vk-search mp-flt__search"
+                placeholder="Cari kode, indikator, atau unit…"
+              />
+              <div class="mp-flt__controls">
+                <FilterDropdown
+                  v-model="unitFilter"
+                  :options="unitFilterOptions"
+                  :icon="IconBuilding"
+                  placeholder="Semua unit"
+                  class="vk-unit-dd"
+                />
+                <select v-model="statusFilterUi" class="vk-select mp-flt__status">
+                  <option value="all">Semua status</option>
+                  <option value="menunggu">Diajukan</option>
+                  <option value="ditolak">Perlu revisi</option>
+                  <option value="disetujui">Disetujui</option>
+                  <option value="belum_lapor">Belum diajukan</option>
+                </select>
+                <FilterDropdown
+                  v-model="tahun"
+                  :options="yearOptions"
+                  :icon="IconCalendarEvent"
+                  placeholder="Tahun"
+                  class="vk-year-dd"
+                />
+              </div>
+            </div>
+            <div class="mp-flt__aside">
+              <VerifikatorInputLockButton
+                v-if="!readOnly"
+                lock-scope="global"
+                :open="allRowsOpen"
+                show-label
+                @update:open="onGlobalInputOpen"
+              />
+              <button type="button" class="vk-btn-xs" @click="expandAll">Buka semua</button>
+              <button type="button" class="vk-btn-xs" @click="collapseAll">Tutup semua</button>
+            </div>
           </div>
 
           <div v-if="!readOnly && menungguCount > 0" class="mp-antrian-bar" role="region" aria-label="Antrian verifikasi">
@@ -1833,9 +1839,51 @@ onMounted(() => {
 }
 .vk-level--pemantauan .vk-toolbar.mp-flt {
   min-width: 0;
+  align-items: center;
+  gap: 0.5rem 0.65rem;
 }
-.vk-level--pemantauan .vk-search {
-  flex: 1 1 12rem;
+.mp-flt__main {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.mp-flt__search {
+  flex: 1 1 10rem;
+  min-width: 9rem;
+  max-width: 100%;
+}
+@media (min-width: 900px) {
+  .mp-flt__search {
+    max-width: 17rem;
+  }
+}
+.mp-flt__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.mp-flt__status {
+  min-width: 8.75rem;
+  max-width: 11rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-radius: 0.75rem;
+  font-weight: 700;
+  color: #334155;
+}
+.mp-flt__aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+.vk-level--pemantauan .vk-search.mp-flt__search {
+  flex: 1 1 10rem;
   min-width: 0;
   max-width: 100%;
 }
