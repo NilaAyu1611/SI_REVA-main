@@ -168,7 +168,8 @@ export function mapApiRowToLevelLaporanRecord(row: Record<string, unknown>): Lev
   }
   const payload = parsePayloadJson(row.payload)
   if (payload) base = mergePayloadIntoRecord(base, payload)
-  base.status = parseStatus(row.status)
+  const columnStatus = parseStatus(row.status)
+  base.status = columnStatus !== 'draft' ? columnStatus : base.status
   base.updatedAt = updatedAt
   const serverUnit = String(row.unitKerjaNama ?? row.unit_kerja_nama ?? '').trim()
   if (serverUnit) base.unitKerja = serverUnit

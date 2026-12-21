@@ -571,7 +571,8 @@ export async function syncLevelLaporanToBackendAsync(record: LevelLaporanRecord)
     return true
   } catch (error) {
     console.error('[Laporan Sync] Error:', error)
-    setLaporanSyncState(key, 'error')
+    // Draft: gagal sync di background tidak dianggap «pengajuan gagal» (hindari banner merah sebelum Ajukan).
+    setLaporanSyncState(key, record.status === 'draft' ? 'idle' : 'error')
     return false
   }
 }
