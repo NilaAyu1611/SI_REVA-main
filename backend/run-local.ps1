@@ -110,6 +110,28 @@ $env:SPRING_DATASOURCE_URL = $env:DB_URL
 $env:SPRING_DATASOURCE_USERNAME = $env:DB_USERNAME
 $env:SPRING_DATASOURCE_PASSWORD = $env:DB_PASSWORD
 
+foreach ($line in Get-Content -LiteralPath $environmentFile) {
+    if ($line -match '^\s*#' -or $line -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
+        continue
+    }
+    $key = $Matches[1]
+    if ($key -notin @(
+            'WEB_PUSH_VAPID_PUBLIC_KEY',
+            'WEB_PUSH_VAPID_PRIVATE_KEY',
+            'WEB_PUSH_VAPID_SUBJECT',
+            'SIREVA_PUBLIC_ORIGIN'
+        )) {
+        continue
+    }
+    $value = $Matches[2].Trim()
+    if ($value.Length -ge 2 -and
+        (($value.StartsWith('"') -and $value.EndsWith('"')) -or
+         ($value.StartsWith("'") -and $value.EndsWith("'")))) {
+        $value = $value.Substring(1, $value.Length - 2)
+    }
+    Set-Item -Path "Env:$key" -Value $value
+}
+
 Write-Host "Database host: $($parsedUrl.Host):$($parsedUrl.Port); database: $databaseName"
 Write-Host "Supabase pooler username detected: $($env:DB_USERNAME.StartsWith('postgres.'))"
 Write-Host 'Starting SIREVA Spring Boot on port 8081. Database credentials are not displayed.'
