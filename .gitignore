@@ -45,6 +45,7 @@ data-migration/backups/
 # Deployment
 .vercel
 backend/target/
+uploads/
 
 # TypeScript
 *.tsbuildinfo
