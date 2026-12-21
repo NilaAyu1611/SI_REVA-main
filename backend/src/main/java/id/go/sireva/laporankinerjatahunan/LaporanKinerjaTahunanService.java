@@ -4,6 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import id.go.sireva.auth.AuthUserResponse;
+import id.go.sireva.laporankinerja.LaporanKinerjaNotificationService;
 import id.go.sireva.periode.ActiveRenstraPolicy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,19 +16,26 @@ import org.springframework.web.server.ResponseStatusException;
 public class LaporanKinerjaTahunanService {
     private final LaporanKinerjaTahunanRepository repository;
     private final ActiveRenstraPolicy activeRenstraPolicy;
+    private final LaporanKinerjaNotificationService laporanNotifications;
 
     public LaporanKinerjaTahunanService(
             LaporanKinerjaTahunanRepository repository,
-            ActiveRenstraPolicy activeRenstraPolicy) {
+            ActiveRenstraPolicy activeRenstraPolicy,
+            LaporanKinerjaNotificationService laporanNotifications) {
         this.repository = repository;
         this.activeRenstraPolicy = activeRenstraPolicy;
+        this.laporanNotifications = laporanNotifications;
     }
 
     public Object find(Long id, Integer year, String unit) {
         if (id != null) {
             return repository.findById(id).stream().findFirst().orElse(null);
         }
-        return findSummaries(year, unit);
+        return findSummaryMaps(year, unit);
+    }
+
+    public List<Map<String, Object>> findSummaryMaps(Integer year, String unit) {
+        return repository.findSummaryMaps(year, unit);
     }
 
     public java.util.List<LaporanKinerjaTahunan> findSummaries(Integer year, String unit) {
@@ -42,7 +51,7 @@ public class LaporanKinerjaTahunanService {
     }
 
     @Transactional
-    public Map<String, Object> save(LaporanKinerjaTahunan report) {
+    public Map<String, Object> save(LaporanKinerjaTahunan report, AuthUserResponse actor) {
         validateRequired(report);
         activeRenstraPolicy.assertYearWritable(report.tahun());
         List<LaporanKinerjaTahunan> existing =
@@ -72,6 +81,10 @@ public class LaporanKinerjaTahunanService {
         response.put("success", true);
         response.put("action", existing.isEmpty() ? "insert" : "update");
         response.put("data", saved.isEmpty() ? null : saved.get(0));
+        if (actor != null && report.tahun() != null && report.tahun() > 0) {
+            laporanNotifications.notifyKelompokLeadersAfterUnitSave(
+                    actor, report.unitKerja(), report.tahun(), null, true);
+        }
         return response;
     }
 

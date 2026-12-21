@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import id.go.sireva.auth.AuthUserResponse;
 import id.go.sireva.auth.KinerjaAuthorizationService;
 import id.go.sireva.laporankinerjatriwulan.LaporanKinerjaTriwulan;
+import id.go.sireva.laporankinerjatriwulan.LaporanKinerjaTriwulanRepository;
 import id.go.sireva.notification.NotificationRepository;
 import id.go.sireva.notification.NotificationService;
 import id.go.sireva.pemantauanlaporanversi.PemantauanLaporanVersiService;
@@ -28,6 +29,7 @@ public class KinerjaLevelLaporanService {
     private final ActiveRenstraPolicy activeRenstraPolicy;
     private final PemantauanLaporanVersiService pemantauanLaporanVersiService;
     private final KinerjaAuthorizationService kinerjaAuth;
+    private final LaporanKinerjaTriwulanRepository laporanTriwulanRepository;
 
     public KinerjaLevelLaporanService(
             KinerjaLevelLaporanRepository repository,
@@ -35,13 +37,15 @@ public class KinerjaLevelLaporanService {
             NotificationRepository notificationRepository,
             ActiveRenstraPolicy activeRenstraPolicy,
             @Lazy PemantauanLaporanVersiService pemantauanLaporanVersiService,
-            KinerjaAuthorizationService kinerjaAuth) {
+            KinerjaAuthorizationService kinerjaAuth,
+            LaporanKinerjaTriwulanRepository laporanTriwulanRepository) {
         this.repository = repository;
         this.notificationService = notificationService;
         this.notificationRepository = notificationRepository;
         this.activeRenstraPolicy = activeRenstraPolicy;
         this.pemantauanLaporanVersiService = pemantauanLaporanVersiService;
         this.kinerjaAuth = kinerjaAuth;
+        this.laporanTriwulanRepository = laporanTriwulanRepository;
     }
 
     public List<Map<String, Object>> list(
@@ -130,6 +134,9 @@ public class KinerjaLevelLaporanService {
                 String tw = lap.triwulan().trim();
                 String prevStatus = repository.findStatus(level, recordId, tahun, tw);
                 synced += repository.upsertFromSync(lap);
+                if (lap.unitKerja() != null && !lap.unitKerja().isBlank()) {
+                    laporanTriwulanRepository.touchUpdatedAt(tahun, lap.unitKerja(), tw);
+                }
                 transitions.add(new PemantauanLaporanVersiService.SyncTransition(lap, prevStatus, nextStatus));
                 notifyLaporanStatusChange(lap, prevStatus);
             } catch (org.springframework.web.server.ResponseStatusException forbidden) {
@@ -170,8 +177,7 @@ public class KinerjaLevelLaporanService {
         Long unitId = notificationRepository.findUnitKerjaIdByNama(unit);
 
         if ("proposed".equals(next)) {
-            notificationService.notifyRole(
-                    "verifikator",
+            notificationService.notifyVerificationAudience(
                     "laporan_submitted",
                     "Laporan pemantauan diajukan",
                     "Laporan " + scope + " \"" + indikator + "\" · TW " + tw + " tahun " + tahun

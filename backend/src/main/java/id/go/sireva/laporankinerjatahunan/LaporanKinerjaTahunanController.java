@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class LaporanKinerjaTahunanController {
     private final LaporanKinerjaTahunanService service;
     private final KinerjaAuthorizationService kinerjaAuth;
-
     public LaporanKinerjaTahunanController(
             LaporanKinerjaTahunanService service,
             KinerjaAuthorizationService kinerjaAuth) {
@@ -41,7 +40,8 @@ public class LaporanKinerjaTahunanController {
             return report;
         }
         String unit = kinerjaAuth.effectiveUnitNameFilter(user, unitKerja);
-        return service.findSummaries(tahun, unit);
+        var summaries = service.findSummaryMaps(tahun, unit);
+        return kinerjaAuth.filterLaporanSummariesByKelompok(user, summaries, m -> (String) m.get("unitKerja"));
     }
 
     @PostMapping
@@ -49,7 +49,7 @@ public class LaporanKinerjaTahunanController {
             HttpServletRequest request) {
         AuthUserResponse user = kinerjaAuth.requireUser(request);
         kinerjaAuth.assertLaporanUnitWritable(user, report.unitKerja());
-        return ResponseEntity.ok(service.save(report));
+        return ResponseEntity.ok(service.save(report, user));
     }
 
     @DeleteMapping

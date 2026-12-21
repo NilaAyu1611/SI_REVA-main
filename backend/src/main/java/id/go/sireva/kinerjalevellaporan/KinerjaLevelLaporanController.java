@@ -2,6 +2,7 @@ package id.go.sireva.kinerjalevellaporan;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import id.go.sireva.auth.AuthUserResponse;
 import id.go.sireva.auth.KinerjaAuthorizationService;
@@ -39,7 +40,12 @@ public class KinerjaLevelLaporanController {
             @RequestParam(name = "unit_kerja", required = false) String unitKerjaSnake,
             @RequestParam(name = "unitKerja", required = false) String unitKerjaCamel,
             HttpServletRequest request) {
-        AuthUserResponse user = kinerjaAuth.requireUser(request);
+        Optional<AuthUserResponse> userOpt = kinerjaAuth.optionalUser(request);
+        if (userOpt.isEmpty()) {
+            String publicStatus = status != null && !status.isBlank() ? status : "approved";
+            return service.list(tahun, level, triwulan, null, publicStatus, null);
+        }
+        AuthUserResponse user = userOpt.get();
         Long unitIdParam = unitKerjaIdSnake != null ? unitKerjaIdSnake : unitKerjaIdCamel;
         Long unitId = kinerjaAuth.effectiveUnitKerjaIdFilter(user, unitIdParam);
         String unitNamaParam = unitKerjaSnake != null && !unitKerjaSnake.isBlank()
