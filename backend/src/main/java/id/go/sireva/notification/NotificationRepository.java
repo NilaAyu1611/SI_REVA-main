@@ -145,12 +145,48 @@ public class NotificationRepository {
                 """
                         SELECT DISTINCT u.id
                         FROM sireva.users u
-                        INNER JOIN sireva.user_roles ur ON ur.user_id = u.id
-                        INNER JOIN sireva.roles r ON r.id = ur.role_id
-                        WHERE LOWER(r.kode) = LOWER(?)
-                          AND COALESCE(u.is_active, TRUE) = TRUE
+                        LEFT JOIN sireva.user_roles ur ON ur.user_id = u.id
+                        LEFT JOIN sireva.roles r_role ON r_role.id = ur.role_id
+                        LEFT JOIN sireva.roles r_primary ON r_primary.id = u.role_id
+                        WHERE COALESCE(u.is_active, TRUE) = TRUE
+                          AND (
+                            LOWER(COALESCE(r_role.kode, '')) = LOWER(?)
+                            OR LOWER(COALESCE(r_primary.kode, '')) = LOWER(?)
+                            OR LOWER(
+                              CASE u.role_id
+                                WHEN 1 THEN 'super_admin'
+                                WHEN 2 THEN 'pimpinan'
+                                WHEN 3 THEN 'unit_kerja'
+                                WHEN 4 THEN 'user_admin'
+                                WHEN 5 THEN 'verifikator'
+                                ELSE ''
+                              END
+                            ) = LOWER(?)
+                          )
                         """,
                 Long.class,
+                roleKode,
+                roleKode,
                 roleKode);
+    }
+
+    public record KelompokLeaderUser(long userId, String roleKode, long assignedUnitKerjaId) {
+    }
+
+    public List<KelompokLeaderUser> listKelompokLeaderUsers() {
+        return jdbcTemplate.query(
+                """
+                        SELECT DISTINCT u.id AS user_id, LOWER(r.kode) AS role_kode, ur.unit_kerja_id
+                        FROM sireva.users u
+                        INNER JOIN sireva.user_roles ur ON ur.user_id = u.id
+                        INNER JOIN sireva.roles r ON r.id = ur.role_id
+                        WHERE LOWER(r.kode) IN ('pimpinan', 'user_admin')
+                          AND ur.unit_kerja_id IS NOT NULL
+                          AND COALESCE(u.is_active, TRUE) = TRUE
+                        """,
+                (rs, rowNum) -> new KelompokLeaderUser(
+                        rs.getLong("user_id"),
+                        rs.getString("role_kode"),
+                        rs.getLong("unit_kerja_id")));
     }
 }

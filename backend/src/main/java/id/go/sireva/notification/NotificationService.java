@@ -9,15 +9,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import id.go.sireva.push.WebPushService;
+
 @Service
 public class NotificationService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(NotificationService.class);
 
     private final NotificationRepository repository;
+    private final WebPushService webPush;
 
-    public NotificationService(NotificationRepository repository) {
+    public NotificationService(NotificationRepository repository, WebPushService webPush) {
         this.repository = repository;
+        this.webPush = webPush;
     }
 
     public NotificationListResponse list(long userId, int limit) {
@@ -45,6 +49,9 @@ public class NotificationService {
         if (userId <= 0) return;
         try {
             repository.insert(userId, kind, title, body, linkPath);
+            if (webPush != null) {
+                webPush.sendToUser(userId, title, body, linkPath);
+            }
         } catch (DataAccessException exception) {
             LOGGER.warn("Notifikasi tidak tersimpan untuk user {}: {}", userId, exception.getMessage());
         }
@@ -69,5 +76,60 @@ public class NotificationService {
         for (Long uid : userIds) {
             notifyUser(uid, kind, title, body, linkPath);
         }
+    }
+
+    /** Verifikator + Super Admin (pengawasan lintas LAN). */
+    public void notifyVerificationAudience(
+            String kind, String title, String body, String verifikatorLinkPath) {
+        notifyRole("verifikator", kind, title, body, verifikatorLinkPath);
+        notifyRole("super_admin", kind, title, body, linkPathForSuperAdmin(verifikatorLinkPath));
+    }
+
+    public void notifySuperAdminLan(String kind, String title, String body, String linkPath) {
+        notifyRole("super_admin", kind, title, body, linkPath);
+    }
+
+    /**
+     * Ubah path verifikator/unit ke rute Super Admin yang setara (untuk deep link di lonceng).
+     */
+    public static String linkPathForSuperAdmin(String linkPath) {
+        if (linkPath == null || linkPath.isBlank()) {
+            return "/super_admin/dashboard";
+        }
+        String p = linkPath.trim();
+        if (p.startsWith("/super_admin")) {
+            return p;
+        }
+        if (p.startsWith("/verifikator/perencanaan/sasaran-strategis")) {
+            return "/super_admin/sasaran-strategis";
+        }
+        if (p.startsWith("/verifikator/perencanaan/sasaran-program")) {
+            return "/super_admin/sasaran-program";
+        }
+        if (p.startsWith("/verifikator/perencanaan/sasaran-kegiatan")) {
+            return "/super_admin/sasaran-kegiatan";
+        }
+        if (p.startsWith("/verifikator/verifikasi-usulan/strategis")) {
+            return "/super_admin/sasaran-strategis";
+        }
+        if (p.startsWith("/verifikator/verifikasi-usulan/program")) {
+            return "/super_admin/sasaran-program";
+        }
+        if (p.startsWith("/verifikator/verifikasi-usulan/kegiatan")) {
+            return "/super_admin/sasaran-kegiatan";
+        }
+        if (p.startsWith("/verifikator/pemantauan-kinerja/")) {
+            return "/super_admin/pemantauan-kinerja/" + p.substring("/verifikator/pemantauan-kinerja/".length());
+        }
+        if (p.startsWith("/verifikator/verifikasi-usulan")) {
+            return p.replace("/verifikator/", "/super_admin/");
+        }
+        if (p.startsWith("/verifikator/verifikasi-laporan")) {
+            return p.replace("/verifikator/", "/super_admin/");
+        }
+        if (p.startsWith("/verifikator/")) {
+            return p.replaceFirst("^/verifikator/", "/super_admin/");
+        }
+        return p;
     }
 }
