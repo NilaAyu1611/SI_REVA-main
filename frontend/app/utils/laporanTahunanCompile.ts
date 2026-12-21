@@ -9,6 +9,7 @@ import {
   type LaporanTriwulanPkRow,
 } from '@/utils/laporanTriwulanCompile'
 import { parseLaporanTriwulanSnapshotFromReport } from '@/utils/laporanTriwulanSnapshot'
+import { buildLaporanTahunanStatusMessage } from '@/utils/laporanTahunanKesiapanUi'
 
 /** Ringkasan dari database SIREVA (PK + pemantauan TW IV disetujui). */
 export type LaporanTahunanSummary = {
@@ -65,29 +66,6 @@ async function loadLaporanTriwulanIvMeta(opts: {
   }
 }
 
-function buildStatusMessage(opts: {
-  pkDisetujui: number
-  pemantauanTw4Disetujui: number
-  tw4LaporanId: number | null
-  tw4LaporanStatus: string
-}): string {
-  const { pkDisetujui, pemantauanTw4Disetujui, tw4LaporanId, tw4LaporanStatus } = opts
-  const lines: string[] = [
-    `Perencanaan kinerja (PK) disetujui: ${pkDisetujui} indikator.`,
-    `Pemantauan Triwulan IV disetujui: ${pemantauanTw4Disetujui} indikator.`,
-  ]
-  if (pkDisetujui > 0 && pemantauanTw4Disetujui > 0) {
-    lines.push('Data siap untuk disusun ke dalam dokumen laporan tahunan.')
-  } else if (!pkDisetujui) {
-    lines.push('Selesaikan persetujuan perencanaan kinerja untuk tahun ini.')
-  } else if (!pemantauanTw4Disetujui) {
-    lines.push('Selesaikan pemantauan dan persetujuan Triwulan IV untuk tahun ini.')
-  }
-  void tw4LaporanId
-  void tw4LaporanStatus
-  return lines.join('\n')
-}
-
 /**
  * Data otomatis laporan tahunan:
  * - BAB II: PK usulan berstatus approved/dis setujui, difilter unit + tahun.
@@ -133,11 +111,11 @@ export async function compileLaporanTahunanData(opts: {
     tw4LaporanId,
     tw4LaporanStatus,
     canSubmitTahunan: ready,
-    statusMessage: buildStatusMessage({
+    statusMessage: buildLaporanTahunanStatusMessage({
       pkDisetujui,
       pemantauanTw4Disetujui,
-      tw4LaporanId,
-      tw4LaporanStatus,
+      canSubmitTahunan: ready,
+      tahun: opts.tahun,
     }),
   }
 }

@@ -7,7 +7,8 @@ export type LaporanTahunanManualFields = {
   latarBelakang: string
   tugasFungsiStruktur: string
   kesimpulan: string
-  langkahStrategis: string
+  /** Tidak dipakai di UI; dikirim kosong untuk kompatibilitas API. */
+  langkahStrategis?: string
 }
 
 export type LaporanDocIssue = {
@@ -34,8 +35,7 @@ export function validateLaporanTahunanDocument(opts: {
     { key: 'kataPengantar', label: 'Kata pengantar' },
     { key: 'latarBelakang', label: 'Latar belakang (BAB I A)' },
     { key: 'tugasFungsiStruktur', label: 'Tugas, fungsi, dan struktur (BAB I B)' },
-    { key: 'kesimpulan', label: 'Kesimpulan (BAB IV A)' },
-    { key: 'langkahStrategis', label: 'Langkah strategis ke depan (BAB IV B)' },
+    { key: 'kesimpulan', label: 'Kesimpulan (BAB IV)' },
   ]
   for (const { key, label } of labels) {
     if (opts.manual[key].trim().length < MIN_MANUAL) {
@@ -59,8 +59,7 @@ export function validateLaporanTahunanDocument(opts: {
     issues.push({
       severity: 'error',
       section: 'BAB III',
-      message:
-        'Tidak ada pemantauan Triwulan IV yang disetujui. Laporan tahunan memakai data TW IV resmi sebagai sumber capaian.',
+      message: 'Tidak ada data capaian kinerja tahun berjalan yang diverifikasi.',
     })
   }
 
@@ -89,7 +88,7 @@ export function validateLaporanTahunanDocument(opts: {
           issues.push({
             severity: 'warning',
             section: 'BAB III',
-            message: `${row.indikatorName}: poin analisis tahunan ke-${i + 1} belum diisi di pemantauan TW IV.`,
+            message: `${row.indikatorName}: poin analisis capaian ke-${i + 1} belum dilengkapi.`,
           })
         }
       }

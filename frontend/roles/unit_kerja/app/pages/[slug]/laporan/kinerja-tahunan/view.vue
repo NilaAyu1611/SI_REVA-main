@@ -71,6 +71,11 @@ import {
   downloadLaporanTahunanPdf,
   printLaporanTahunanDocument,
 } from '@/utils/laporanTahunanDownloadPdf'
+import {
+  preferSavedCapaianSnapshotTahunan,
+  resolveUnitKerjaIdForLaporanPreview,
+} from '@/utils/laporanPreviewUnit'
+import { normalizeUnitList } from '@/utils/sasaranUnitFilter'
 
 type Report = {
   id: number
@@ -90,6 +95,8 @@ type Report = {
 const route = useRoute()
 const { role, authUser } = useAuthUser()
 const id = route.query.id as string
+const { data: unitListRaw } = useFetch('/api/unit-kerja', { lazy: true, default: () => [] })
+const unitList = computed(() => normalizeUnitList(unitListRaw.value))
 
 const loading = ref(true)
 const pdfBusy = ref(false)
@@ -122,15 +129,27 @@ const canApprove = computed(() => {
 async function loadCapaian() {
   if (!report.value) return
   const snap = parseLaporanTahunanSnapshot(report.value.snapshotCapaian)
-  if (laporanTahunanUsesFrozenSnapshot(report.value.status) && snap) {
-    pkRows.value = snap.pkRows
-    capaianTw4Rows.value = snap.capaianTw4Rows
+  if (
+    preferSavedCapaianSnapshotTahunan(
+      report.value.status,
+      snap,
+      laporanTahunanUsesFrozenSnapshot,
+    )
+  ) {
+    pkRows.value = snap!.pkRows
+    capaianTw4Rows.value = snap!.capaianTw4Rows
     return
   }
+  const unitKerjaId = resolveUnitKerjaIdForLaporanPreview({
+    unitKerja: report.value.unitKerja,
+    report: report.value as unknown as Record<string, unknown>,
+    authUser: authUser.value,
+    units: unitList.value,
+  })
   const compiled = await compileLaporanTahunanData({
     tahun: report.value.tahun,
     unitKerja: report.value.unitKerja,
-    unitKerjaId: Number(authUser.value?.unit_kerja_id) || null,
+    unitKerjaId,
   })
   pkRows.value = compiled.pkRows
   capaianTw4Rows.value = compiled.capaianTw4Rows

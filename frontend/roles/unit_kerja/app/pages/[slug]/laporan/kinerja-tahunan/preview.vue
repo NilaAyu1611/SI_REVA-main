@@ -45,7 +45,7 @@
       </div>
       <div class="preview-info">
         <span>Pratinjau lebar A4</span>
-        <span>Halaman diatur otomatis saat dicetak</span>
+        <span>Tata letak halaman disesuaikan saat pencetakan</span>
       </div>
       <p class="preview-scroll-hint">Geser ke samping untuk melihat seluruh dokumen.</p>
       <div class="preview-scroll">
@@ -85,9 +85,16 @@ import {
   type LaporanTahunanManualFields,
 } from '@/utils/laporanTahunanValidation'
 import { printLaporanTahunanDocument } from '@/utils/laporanTahunanDownloadPdf'
+import {
+  preferSavedCapaianSnapshotTahunan,
+  resolveUnitKerjaIdForLaporanPreview,
+} from '@/utils/laporanPreviewUnit'
+import { normalizeUnitList } from '@/utils/sasaranUnitFilter'
 
 const route = useRoute()
 const { authUser } = useAuthUser()
+const { data: unitListRaw } = useFetch('/api/unit-kerja', { lazy: true, default: () => [] })
+const unitList = computed(() => normalizeUnitList(unitListRaw.value))
 
 const reportId = computed(() => String(route.query.id ?? '').trim())
 const isDraftPreview = computed(() => !reportId.value || route.query.mode === 'draft')
@@ -150,17 +157,30 @@ async function loadFromReport() {
   } catch {
     lampiran.value = []
   }
-  const snap = parseLaporanTahunanSnapshot(report.snapshotCapaian)
-  const frozen = laporanTahunanUsesFrozenSnapshot(String(report.status ?? ''))
-  if (frozen && snap) {
-    pkRows.value = snap.pkRows
-    capaianTw4Rows.value = snap.capaianTw4Rows
+  const snap = parseLaporanTahunanSnapshot(
+    report.snapshotCapaian ?? report.snapshot_capaian,
+  )
+  if (
+    preferSavedCapaianSnapshotTahunan(
+      String(report.status ?? ''),
+      snap,
+      laporanTahunanUsesFrozenSnapshot,
+    )
+  ) {
+    pkRows.value = snap!.pkRows
+    capaianTw4Rows.value = snap!.capaianTw4Rows
     return
   }
+  const unitKerjaId = resolveUnitKerjaIdForLaporanPreview({
+    unitKerja: unitKerja.value,
+    report,
+    authUser: authUser.value,
+    units: unitList.value,
+  })
   const compiled = await compileLaporanTahunanData({
     tahun: tahun.value,
     unitKerja: unitKerja.value,
-    unitKerjaId: Number(authUser.value?.unit_kerja_id) || null,
+    unitKerjaId,
   })
   pkRows.value = compiled.pkRows
   capaianTw4Rows.value = compiled.capaianTw4Rows

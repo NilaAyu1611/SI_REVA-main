@@ -30,6 +30,28 @@ export function serializeLaporanTahunanSnapshot(snapshot: LaporanTahunanSnapshot
   return JSON.stringify(snapshot)
 }
 
+export function normalizeCapaianSnapshotRow(r: LaporanTriwulanCapaianRow): LaporanTriwulanCapaianRow {
+  const sasaran = r.sasaranKinerja ?? '—'
+  const m = sasaran.match(/^\[([^\]]+)\]\s*([\s\S]*)$/)
+  const layerTag = (r.layerTag ?? (m ? m[1] : 'SK')).trim() || 'SK'
+  const sasaranTitle = (r.sasaranTitle ?? (m ? m[2] : sasaran)).trim() || '—'
+  const kodeIk = (r.kodeIk ?? '—').trim() || '—'
+  let sasaranKode = (r.sasaranKode ?? '').trim()
+  if (!sasaranKode || sasaranKode === '—') {
+    const km = kodeIk.match(/^([A-Z]{2}\.\d{2})/i)
+    sasaranKode = km ? km[1]!.toUpperCase() : layerTag
+  }
+  return {
+    ...r,
+    targetRenstra: r.targetRenstra ?? '—',
+    capaianPctRenstra: r.capaianPctRenstra ?? '—',
+    kodeIk,
+    layerTag,
+    sasaranTitle,
+    sasaranKode,
+  }
+}
+
 function extractTw4FromLegacyMatrix(legacy: unknown): LaporanTriwulanCapaianRow[] {
   if (!Array.isArray(legacy)) return []
   const out: LaporanTriwulanCapaianRow[] = []
@@ -54,7 +76,11 @@ export function parseLaporanTahunanSnapshot(raw: unknown): LaporanTahunanSnapsho
   const o = parsed as Record<string, unknown>
 
   if (Number(o.version) === 2 && Array.isArray(o.pkRows) && Array.isArray(o.capaianTw4Rows)) {
-    return o as unknown as LaporanTahunanSnapshot
+    const snap = o as unknown as LaporanTahunanSnapshot
+    return {
+      ...snap,
+      capaianTw4Rows: snap.capaianTw4Rows.map((r) => normalizeCapaianSnapshotRow(r)),
+    }
   }
 
   if (Array.isArray(o.pkRows) && Array.isArray(o.capaianRows)) {
@@ -78,5 +104,6 @@ export function parseLaporanTahunanSnapshot(raw: unknown): LaporanTahunanSnapsho
 
 export function laporanTahunanUsesFrozenSnapshot(status: string | null | undefined): boolean {
   const s = String(status ?? '').trim().toLowerCase()
+  if (s === 'draft' || s === 'tersimpan') return false
   return s === 'submitted' || s === 'disetujui' || s === 'approved'
 }
