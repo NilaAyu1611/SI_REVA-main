@@ -66,6 +66,9 @@
               class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--sv-brand-700,#2c78c8)]"
             />
           </div>
+          <p v-if="!singleIndikatorMode" class="text-xs text-slate-500">
+            Instansi terkait diisi per indikator (IKSS) di bawah — setiap IKSS dapat memiliki daftar instansi berbeda.
+          </p>
         </div>
       </div>
 
@@ -116,6 +119,15 @@
                 <option value="PRESENTASE">PRESENTASE</option>
                 <option value="NILAI">NILAI</option>
               </select>
+            </div>
+            <div class="space-y-1">
+              <label class="field-label">Instansi terkait (IKSS)</label>
+              <textarea
+                v-model="ind.instansiTerkait"
+                rows="2"
+                class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm resize-y focus:outline-none focus:border-[var(--sv-brand-700,#2c78c8)]"
+                placeholder="Pisahkan dengan koma"
+              />
             </div>
             <div>
               <p class="field-label mb-2">Target Renstra (2025–2029)</p>
@@ -219,6 +231,7 @@ type IndFormRow = {
   kode?: string
   nama: string
   satuan: string
+  instansiTerkait: string
   targets: string[]
 }
 
@@ -265,6 +278,7 @@ async function loadEditData() {
       form.value.indikatorList.push({
         nama: '',
         satuan: 'NILAI',
+        instansiTerkait: '',
         targets: ['0', '0', '0', '0', '0'],
       })
     }
@@ -281,6 +295,7 @@ function addIndikator() {
   form.value.indikatorList.push({
     nama: '',
     satuan: '',
+    instansiTerkait: '',
     targets: ['0', '0', '0', '0', '0'],
   })
 }
@@ -357,6 +372,7 @@ async function confirmRemoveIndikator() {
       form.value.indikatorList.push({
         nama: '',
         satuan: 'NILAI',
+        instansiTerkait: '',
         targets: ['0', '0', '0', '0', '0'],
       })
     }
@@ -424,21 +440,25 @@ const handleSubmit = async () => {
 
       let indId = ind.id
       if (indId) {
+        const instansi = ind.instansiTerkait.trim()
         await $fetch('/api/indikator-strategis', {
           method: 'PUT',
           body: {
             id: indId,
             nama: ind.nama.trim(),
             satuan: normalizeSatuanPresentaseNilai(ind.nama, ind.satuan),
+            instansi_terkait: instansi,
           },
         })
       } else {
+        const instansiNew = ind.instansiTerkait.trim()
         const created = await $fetch<{ id: number }[]>('/api/indikator-strategis', {
           method: 'POST',
           body: {
             sasaranStrategisId: saveSsId,
             nama: ind.nama.trim(),
             satuan: normalizeSatuanPresentaseNilai(ind.nama, ind.satuan),
+            ...(instansiNew ? { instansi_terkait: instansiNew } : {}),
           },
         })
         indId = created[0]?.id

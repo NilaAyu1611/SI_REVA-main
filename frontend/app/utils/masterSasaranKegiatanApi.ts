@@ -135,8 +135,8 @@ export function listSkOptionsForUnit(flatList: unknown[], unitName: string): Mas
     if (bySk.has(skId)) continue
     const spId = Number(row.spId ?? row.sp_id ?? 0)
     const kode =
-      resolveSkKodeFromDatabaseRow(row as Record<string, unknown>) ||
       localMap.get(skId)?.kode ||
+      resolveSkKodeFromDatabaseRow(row as Record<string, unknown>) ||
       formatRenstraSasaranKode('SK', '', Number(row.nomorUrut ?? skId))
     bySk.set(skId, {
       skId,
@@ -184,7 +184,7 @@ export function findMasterSkByKode(
     const hit: MasterSkFormHit = {
       skId,
       spId: Number.isFinite(spId) ? spId : 0,
-      kode: dbKode || localKode,
+      kode: localKode || dbKode,
       nama: sasaranKegiatanDisplayTitle(row),
       spLabel: spIndukLabel(row),
     }
@@ -259,8 +259,8 @@ export function findMasterSkById(flatList: unknown[], skId: number): MasterSkFor
     const spId = Number(row.spId ?? row.sp_id ?? 0)
     const order = Number(row.nomorUrut ?? row.nomor_urut ?? 0)
     const kode =
-      resolveSkKodeFromDatabaseRow(row as Record<string, unknown>) ||
       localMap.get(skId)?.kode ||
+      resolveSkKodeFromDatabaseRow(row as Record<string, unknown>) ||
       (order > 0 ? formatRenstraSasaranKode('SK', '', order) : '')
     return {
       skId,

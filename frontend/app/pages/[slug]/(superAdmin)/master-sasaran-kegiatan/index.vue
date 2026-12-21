@@ -4,8 +4,7 @@
       <div>
         <h1 class="sk-page-title">Master Sasaran Kegiatan</h1>
         <p class="sk-page-subtitle">
-          Kode <strong class="font-semibold text-slate-600">SK.01, SK.02, …</strong> per unit Eselon II · indikator
-          <strong class="font-semibold text-slate-600">SK.01.01, SK.01.02, …</strong> · Renstra LAN
+          Sasaran kegiatan dan IKU untuk <span class="text-slate-600 font-medium">satker eselon II</span> serta unit operasional (mis. Politeknik).
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
@@ -387,6 +386,7 @@ import { displaySatuanIndikator } from '@/utils/indikatorSatuan'
 import { displaySkIndikatorKode, parseIkskSequenceFromDbKode } from '@/utils/renstraIndikatorKode'
 import { formatKodeTampilan, normalizeSasaranKode } from '@/utils/renstraKodeStandar'
 import { buildLocalSkDisplayBySkId } from '@/utils/masterSasaranKegiatanApi'
+import { buildLocalSpDisplayBySpId } from '@/utils/masterSasaranProgramApi'
 import { resolveSasaranKodeFromRow } from '@/utils/renstraLanOfficial'
 import {
   parseSasaranKegiatanApiList,
@@ -429,9 +429,18 @@ const { data, pending, refresh } = useFetch('/api/sasaran-kegiatan', {
   getCachedData: () => undefined,
 })
 const { data: unitData } = useFetch('/api/unit-kerja', { lazy: true, default: () => [] })
+const { data: spData } = useFetch('/api/sasaran-program', { lazy: true, default: () => [] })
 
 const allUnits = computed(() => normalizeUnitList(unitData.value))
 const eselon2Units = computed(() => unitsForSasaranKegiatan(allUnits.value))
+
+const spFlatSource = computed(() =>
+  Array.isArray(spData.value) ? spData.value : (spData.value as { data?: unknown[] })?.data || [],
+)
+
+const localSpDisplayBySpId = computed(() =>
+  buildLocalSpDisplayBySpId(spFlatSource.value, allUnits.value),
+)
 
 function normalizeKegiatanList(raw: unknown): RawSasaranKegiatanRow[] {
   return parseSasaranKegiatanApiList(raw).map((item) =>
@@ -581,7 +590,7 @@ const skGroups = computed((): SkGroup[] => {
       const sasaran = String(item.sasaran_kegiatan_text || item.sasaranText || '').toLowerCase()
       const unit = String(item.unit_kerja || '').toLowerCase()
       const indikator = String(item.indikatorNama || '').toLowerCase()
-      const sp = spIndukLabel(item).toLowerCase()
+      const sp = spIndukLabel(item, localSpDisplayBySpId.value).toLowerCase()
       return (
         kodeLocal.includes(q) ||
         kode.includes(q) ||
@@ -627,7 +636,7 @@ const skGroups = computed((): SkGroup[] => {
     const kodeSk =
       normalizeSasaranKode('SK', kodeSkRaw, Number(items[0]?.nomorUrut) || undefined) || 'SK'
     const unitKerja = String(items[0]?.unit_kerja ?? '—')
-    const spParts = resolveSpIndukDisplay(items[0]!)
+    const spParts = resolveSpIndukDisplay(items[0]!, localSpDisplayBySpId.value)
 
     const indicators: IndicatorRow[] = items.map((item, idx) => {
       const indId = Number(item.indikatorId ?? item.indikator_id)

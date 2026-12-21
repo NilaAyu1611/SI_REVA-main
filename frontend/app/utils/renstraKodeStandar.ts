@@ -113,12 +113,11 @@ export function normalizeSasaranIndikatorKode(
   const hSasaran = matchGroup(hierarchical, 2)
   const hInd = matchGroup(hierarchical, 3)
   if (hLvl?.toUpperCase() === level && hSasaran != null && hInd != null) {
-    const dbSasaranSeq = Number(hSasaran)
     const indSeq = Number(hInd)
-    if (sasaranSeq != null && dbSasaranSeq === sasaranSeq) {
+    if (sasaranSeq != null) {
       return formatSasaranIndikatorKode(level, sasaranSeq, indSeq)
     }
-    return formatSasaranIndikatorKode(level, dbSasaranSeq, indSeq)
+    return formatSasaranIndikatorKode(level, Number(hSasaran), indSeq)
   }
   if (sasaranSeq != null) {
     const subMatch = rawS.match(/\.(\d+)$/)

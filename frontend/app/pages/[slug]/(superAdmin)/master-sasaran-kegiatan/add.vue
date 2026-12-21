@@ -97,12 +97,12 @@
                 maxlength="16"
                 class="field-input field-input-kode"
                 :class="{ 'field-input-muted': appendToExisting }"
-                :readonly="appendToExisting"
-                placeholder="SK.01"
+                :placeholder="suggestedNextSkKode !== '—' ? suggestedNextSkKode : 'SK.01'"
+                @input="onKodeSkInput"
                 @blur="syncExistingSkFromKode"
               />
             </div>
-            <div v-if="!appendToExisting && form.unit_kerja" class="space-y-1.5">
+            <div v-if="form.unit_kerja" class="space-y-1.5">
               <label class="field-label field-label-muted">Petunjuk kode (Renstra unit)</label>
               <input
                 type="text"
@@ -115,9 +115,14 @@
             </div>
           </div>
 
-          <p v-if="appendToExisting" class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
-            Menambah indikator ke <span class="font-mono font-semibold">{{ existingSk?.kode }}</span> — tidak membuat
-            duplikat sasaran kegiatan.
+          <p v-if="appendToExisting" class="text-xs text-emerald-800 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2.5 space-y-2">
+            <span>
+              Mode <strong>tambah indikator</strong> ke
+              <span class="font-mono font-semibold">{{ existingSk?.kode }}</span> — sasaran kegiatan tidak diduplikasi.
+            </span>
+            <span class="block text-slate-600">
+              Untuk sasaran baru (mis. <span class="font-mono">{{ suggestedNextSkKode }}</span>), ubah kode SK di atas atau klik tombol di bawah.
+            </span>
           </p>
 
           <div v-if="!appendToExisting" class="space-y-1.5 max-w-2xl">
@@ -131,7 +136,8 @@
             >
               <option :value="null" disabled>Pilih sasaran program</option>
               <option v-for="sp in sasaranProgramOptions" :key="sp.id" :value="sp.id">
-                [{{ sp.kode }}] {{ truncate(sp.text, 80) }}
+                [{{ sp.kode }}]{{ sp.unitLabel ? ` · ${truncate(sp.unitLabel, 36)}` : '' }} —
+                {{ truncate(sp.text, 72) }}
               </option>
             </select>
           </div>
@@ -161,12 +167,12 @@
           </div>
 
           <button
-            v-if="appendToExisting"
+            v-if="appendToExisting || pickedSkId"
             type="button"
-            class="text-xs font-semibold text-[var(--sv-brand-700,#2c78c8)] hover:underline"
+            class="btn-brand-soft rounded-lg px-3 py-2 text-xs font-semibold w-full sm:w-auto"
             @click="clearExistingSkMode"
           >
-            Sasaran kegiatan baru (kode SK lain)
+            Batal — buat sasaran kegiatan baru ({{ suggestedNextSkKode }})
           </button>
         </div>
       </section>
@@ -316,6 +322,10 @@ import { normalizeUnitList, unitsForSasaranKegiatan } from '@/utils/sasaranUnitF
 import { filterSasaranProgramForSkUnit } from '@/utils/sasaranCascadeLinking'
 import { displaySkIndikatorKode, parseIkskSequenceFromDbKode } from '@/utils/renstraIndikatorKode'
 import { formatRenstraSasaranKode } from '@/utils/renstraLanOfficial'
+import {
+  filterAndDedupeSpDropdownForSkInduk,
+  mapSpDropdownOptionsWithLocalKode,
+} from '@/utils/masterSasaranProgramApi'
 import { isInvalidFormKegiatanIndikatorName } from '@/utils/masterSasaranKegiatanRows'
 import {
   findMasterSkById,
@@ -366,6 +376,17 @@ const { data: skFlatData, refresh: refreshSkFlat } = useFetch('/api/sasaran-kegi
 const existingSk = ref<MasterSkFormHit | null>(null)
 const appendToExisting = computed(() => existingSk.value != null)
 const masterIkCodesDb = ref<string[]>([])
+let skKodeProgrammatic = false
+
+function applySuggestedSkKodeForNewSasaran() {
+  if (!form.unit_kerja.trim()) {
+    form.kode_sk = ''
+    return
+  }
+  skKodeProgrammatic = true
+  form.kode_sk = suggestNextLocalSkLabelForUnit(skFlatData.value ?? [], form.unit_kerja)
+  skKodeProgrammatic = false
+}
 
 const skPickOptions = computed(() =>
   form.unit_kerja.trim() ? listSkOptionsForUnit(skFlatData.value ?? [], form.unit_kerja) : [],
@@ -394,7 +415,9 @@ const sasaranProgramOptions = computed(() => {
       text: String(item.namaSp ?? item.sasaran_program_text ?? ''),
       unitKerjaId: item.unitKerjaId ?? item.unit_kerja_id ?? null,
     }))
-  return filterSasaranProgramForSkUnit(mapped, selectedSkUnit.value, allUnits.value)
+  const filtered = filterSasaranProgramForSkUnit(mapped, selectedSkUnit.value, allUnits.value)
+  const scoped = filterAndDedupeSpDropdownForSkInduk(filtered, source, allUnits.value)
+  return mapSpDropdownOptionsWithLocalKode(scoped, source, allUnits.value)
 })
 
 function truncate(s: string, max: number): string {
@@ -449,11 +472,25 @@ function refreshAutoIkCodes() {
 
 function applyExistingHit(hit: MasterSkFormHit) {
   existingSk.value = hit
+  skKodeProgrammatic = true
   form.kode_sk = hit.kode
+  skKodeProgrammatic = false
   form.sasaran_kegiatan_text = hit.nama
   form.sp_induk_label = hit.spLabel
   if (hit.spId > 0) form.id_sp = hit.spId
   pickedSkId.value = String(hit.skId)
+}
+
+function onKodeSkInput() {
+  if (skKodeProgrammatic || !existingSk.value) return
+  const norm = normalizeKodeSkInput(form.kode_sk)
+  if (norm && norm !== existingSk.value.kode) {
+    pickedSkId.value = ''
+    existingSk.value = null
+    form.sp_induk_label = ''
+    masterIkCodesDb.value = []
+    refreshAutoIkCodes()
+  }
 }
 
 async function syncExistingSkFromKode() {
@@ -461,6 +498,15 @@ async function syncExistingSkFromKode() {
   const kode = form.kode_sk.trim()
   if (!kode || !form.unit_kerja.trim()) {
     existingSk.value = null
+    pickedSkId.value = ''
+    masterIkCodesDb.value = []
+    refreshAutoIkCodes()
+    return
+  }
+  const suggested = suggestNextLocalSkLabelForUnit(skFlatData.value ?? [], form.unit_kerja).toUpperCase()
+  if (kode.toUpperCase() === suggested) {
+    existingSk.value = null
+    pickedSkId.value = ''
     masterIkCodesDb.value = []
     refreshAutoIkCodes()
     return
@@ -480,7 +526,10 @@ async function syncExistingSkFromKode() {
 
 function onPickExistingSk() {
   const id = Number(pickedSkId.value)
-  if (!Number.isFinite(id) || id <= 0) return
+  if (!Number.isFinite(id) || id <= 0) {
+    clearExistingSkMode()
+    return
+  }
   const hit = findMasterSkById(skFlatData.value ?? [], id)
   if (hit) {
     applyExistingHit(hit)
@@ -492,33 +541,28 @@ function clearExistingSkMode() {
   existingSk.value = null
   pickedSkId.value = ''
   masterIkCodesDb.value = []
-  form.kode_sk = ''
   form.sasaran_kegiatan_text = ''
   form.sp_induk_label = ''
   form.id_sp = null
+  applySuggestedSkKodeForNewSasaran()
   refreshAutoIkCodes()
 }
 
 watch(
   () => form.unit_kerja,
-  () => {
+  async () => {
     pickedSkId.value = ''
+    existingSk.value = null
+    masterIkCodesDb.value = []
+    form.sasaran_kegiatan_text = ''
+    form.sp_induk_label = ''
     if (form.id_sp) {
       const ok = sasaranProgramOptions.value.some((sp) => sp.id === Number(form.id_sp))
       if (!ok) form.id_sp = null
     }
-    void syncExistingSkFromKode()
-  },
-)
-
-let kodeSkSyncTimer: ReturnType<typeof setTimeout> | null = null
-watch(
-  () => form.kode_sk,
-  () => {
-    if (kodeSkSyncTimer) clearTimeout(kodeSkSyncTimer)
-    kodeSkSyncTimer = setTimeout(() => {
-      void syncExistingSkFromKode()
-    }, 280)
+    await refreshSkFlat()
+    applySuggestedSkKodeForNewSasaran()
+    refreshAutoIkCodes()
   },
 )
 
@@ -548,6 +592,9 @@ onMounted(async () => {
     }
   } else if (form.kode_sk.trim() && form.unit_kerja.trim()) {
     await syncExistingSkFromKode()
+  } else if (form.unit_kerja.trim()) {
+    applySuggestedSkKodeForNewSasaran()
+    refreshAutoIkCodes()
   } else {
     refreshAutoIkCodes()
   }
@@ -604,6 +651,12 @@ function confirmRemoveIndikator() {
 function validateForm(): string | null {
   if (!form.unit_kerja.trim()) return 'Unit kerja wajib dipilih.'
   if (!form.kode_sk.trim()) return 'Kode SK wajib diisi (contoh: SK.01).'
+  if (!appendToExisting.value && form.unit_kerja.trim()) {
+    const dup = findMasterSkByKode(skFlatData.value ?? [], form.unit_kerja, form.kode_sk.trim())
+    if (dup) {
+      return `Kode ${form.kode_sk.trim()} sudah dipakai di unit ini. Pilih sasaran di dropdown opsional untuk menambah indikator saja.`
+    }
+  }
   if (!appendToExisting.value && !form.id_sp) return 'Sasaran program induk wajib dipilih untuk sasaran baru.'
   if (!form.sasaran_kegiatan_text.trim()) return 'Teks sasaran kegiatan wajib diisi.'
 
@@ -665,9 +718,14 @@ async function rollbackPartialSave(skId: number | null, indikatorIds: number[], 
 const submitData = async () => {
   if (submitting.value) return
   formMessage.value = { ok: false, text: '' }
-  await syncExistingSkFromKode()
-  await reloadMasterIkCodes()
-  refreshAutoIkCodes()
+  if (appendToExisting.value) {
+    await syncExistingSkFromKode()
+    await reloadMasterIkCodes()
+    refreshAutoIkCodes()
+  } else {
+    existingSk.value = null
+    refreshAutoIkCodes()
+  }
 
   const validationError = validateForm()
   if (validationError) {

@@ -199,11 +199,13 @@ watch(
 )
 
 async function createCustomIndikator(spId: number): Promise<number | null> {
+  const spKode = sasaranOptions.value.find((s) => s.spId === spId)?.kode
   try {
     const res = await $fetch<unknown>('/api/indikator-program', {
       method: 'POST',
       body: {
         sasaranProgramId: spId,
+        spKode: spKode || undefined,
         nama: form.namaUsulan.trim(),
         satuan: form.satuan.trim() || null,
       },

@@ -10,6 +10,7 @@ import {
   normalizeIkssKodeInput,
   parseIkssSequenceFromDbKode,
 } from '@/utils/renstraIndikatorKode'
+import { pickInstansiTerkait } from '@/utils/instansiTerkait'
 
 /** Normalisasi respons GET /api/sasaran-strategis/:id untuk halaman master. */
 export function unwrapSasaranStrategisDetail(raw: unknown): Record<string, unknown> | null {
@@ -357,6 +358,7 @@ export function mapIndikatorStrategisToFormRow(ind: Record<string, unknown>) {
     kode: String(ind.kode ?? ind.indikatorKode ?? ''),
     nama: String(ind.nama ?? ind.indikatorNama ?? ''),
     satuan: String(ind.satuan ?? ind.indikatorSatuan ?? ''),
+    instansiTerkait: pickInstansiTerkait(ind),
     targets: targetsArr,
   }
 }
@@ -364,15 +366,18 @@ export function mapIndikatorStrategisToFormRow(ind: Record<string, unknown>) {
 export function sasaranFieldsFromFlatRow(row: Record<string, unknown>) {
   const order = Number(row.nomorUrut ?? row.nomor_urut ?? 0) || undefined
   const kodeRaw = String(row.kodeSs ?? row.kode ?? row.kode_ss ?? '')
+  const instansiRaw = row.instansi_terkait ?? row.instansiTerkait
   return {
     kode: formatRenstraSasaranKode('SS', kodeRaw, order) || kodeRaw,
     sasaranText: String(row.sasaranText ?? row.namaSs ?? row.nama_ss ?? ''),
+    instansiTerkait: instansiRaw == null ? '' : String(instansiRaw).trim(),
   }
 }
 
 export type MasterSsFormPayload = {
   kode: string
   sasaranText: string
+  instansiTerkait: string
   ssId: number
   indikatorList: ReturnType<typeof mapIndikatorStrategisToFormRow>[]
   error?: string
@@ -385,6 +390,7 @@ export async function fetchMasterSsFormPayload(
   const empty: MasterSsFormPayload = {
     kode: '',
     sasaranText: '',
+    instansiTerkait: '',
     ssId,
     indikatorList: [],
     error: 'Data tidak ditemukan.',
@@ -460,36 +466,49 @@ export async function fetchMasterSsFormPayload(
 
   let kode = ''
   let sasaranText = ''
+  let instansiTerkait = ''
   if (detailRaw) {
     const f = sasaranFieldsFromDetail(detailRaw)
     kode = f.kode
     sasaranText = f.sasaranText
+    instansiTerkait = f.instansiTerkait
   }
   if (flatRow) {
     const f = sasaranFieldsFromFlatRow(flatRow)
     if (!kode) kode = f.kode
     if (!sasaranText) sasaranText = f.sasaranText
+    if (!instansiTerkait) instansiTerkait = f.instansiTerkait
   }
   if (!kode && flatSasaranRow) {
     const f = sasaranFieldsFromFlatRow(flatSasaranRow)
     kode = f.kode
     sasaranText = f.sasaranText
+    if (!instansiTerkait) instansiTerkait = f.instansiTerkait
   }
 
   const indikatorList = picked.map((ind) => mapIndikatorStrategisToFormRow(ind))
   if (!indikatorList.length && indId != null) {
-    return { ...empty, kode, sasaranText, ssId: resolvedSsId, error: 'Indikator tidak ditemukan.' }
+    return {
+      ...empty,
+      kode,
+      sasaranText,
+      instansiTerkait,
+      ssId: resolvedSsId,
+      error: 'Indikator tidak ditemukan.',
+    }
   }
 
-  return { kode, sasaranText, ssId: resolvedSsId, indikatorList }
+  return { kode, sasaranText, instansiTerkait, ssId: resolvedSsId, indikatorList }
 }
 
 export function sasaranFieldsFromDetail(raw: Record<string, unknown>) {
   const order = Number(raw.nomorUrut ?? raw.nomor_urut ?? 0) || undefined
   const kodeRaw = String(raw.kode ?? raw.kodeSs ?? raw.kode_ss ?? '')
+  const instansiRaw = raw.instansi_terkait ?? raw.instansiTerkait
   return {
     kode: formatRenstraSasaranKode('SS', kodeRaw, order) || kodeRaw,
     sasaranText: String(raw.sasaranText ?? raw.namaSs ?? raw.nama_ss ?? ''),
+    instansiTerkait: instansiRaw == null ? '' : String(instansiRaw).trim(),
   }
 }
 

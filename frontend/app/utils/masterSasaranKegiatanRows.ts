@@ -175,14 +175,25 @@ export function sasaranKegiatanDisplayTitle(item: RawSasaranKegiatanRow): string
 export type SpIndukDisplay = { kode: string; nama: string }
 
 /** Kode + nama sasaran program induk (tanpa duplikat «(SP-3) sp-1»). */
-export function resolveSpIndukDisplay(item: RawSasaranKegiatanRow): SpIndukDisplay {
+export function resolveSpIndukDisplay(
+  item: RawSasaranKegiatanRow,
+  /** SP.01 per unit pengampu — selaras dropdown/edit (bukan kode_sp global di DB). */
+  localSpBySpId?: ReadonlyMap<number, { kode: string }>,
+): SpIndukDisplay {
   const meta = item as Record<string, unknown>
-  const kodeRaw = resolveSasaranKodeFromRow('SP', {
-    kode_sp: meta.spKode ?? meta.sp_kode,
-    kodeSp: meta.spKode ?? meta.sp_kode,
-    nomorUrut: meta.spNomorUrut ?? meta.nomor_urut,
-  })
-  const kode = kodeRaw && kodeRaw !== '—' ? kodeRaw : ''
+  const spId = Number(meta.spId ?? meta.sp_id ?? 0)
+  let kode = ''
+  if (spId > 0 && localSpBySpId?.has(spId)) {
+    kode = String(localSpBySpId.get(spId)!.kode || '').trim()
+  }
+  if (!kode) {
+    const kodeRaw = resolveSasaranKodeFromRow('SP', {
+      kode_sp: meta.spKode ?? meta.sp_kode,
+      kodeSp: meta.spKode ?? meta.sp_kode,
+      nomorUrut: meta.spNomorUrut ?? meta.nomor_urut,
+    })
+    kode = kodeRaw && kodeRaw !== '—' ? kodeRaw : ''
+  }
 
   let nama = String(item.spNama || item.sp_nama || item.nama_sp || '').trim()
   nama = sasaranNamaTanpaKode(nama)
@@ -204,8 +215,11 @@ export function resolveSpIndukDisplay(item: RawSasaranKegiatanRow): SpIndukDispl
 }
 
 /** Satu baris ringkas (pencarian). */
-export function spIndukLabel(item: RawSasaranKegiatanRow): string {
-  const { kode, nama } = resolveSpIndukDisplay(item)
+export function spIndukLabel(
+  item: RawSasaranKegiatanRow,
+  localSpBySpId?: ReadonlyMap<number, { kode: string }>,
+): string {
+  const { kode, nama } = resolveSpIndukDisplay(item, localSpBySpId)
   if (!kode) return nama
   if (!nama || nama === '—') return kode
   return `${kode} ${nama}`

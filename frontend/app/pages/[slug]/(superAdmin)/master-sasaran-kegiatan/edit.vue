@@ -65,15 +65,18 @@
               class="field-input field-input-muted"
             />
           </div>
-          <div class="space-y-1.5">
-            <label class="field-label" for="edit-sk-sp">Sasaran program induk</label>
-            <input
-              id="edit-sk-sp"
-              v-model="form.sp_induk"
-              type="text"
-              readonly
-              class="field-input field-input-muted"
-            />
+          <div class="space-y-1.5 max-w-2xl">
+            <label class="field-label" for="edit-sk-sp">Sasaran program induk <span class="req">*</span></label>
+            <select id="edit-sk-sp" v-model.number="form.id_sp" required class="field-input">
+              <option :value="null" disabled>Pilih sasaran program</option>
+              <option v-for="sp in sasaranProgramOptions" :key="sp.id" :value="sp.id">
+                [{{ sp.kode }}]{{ sp.unitLabel ? ` · ${truncateSpLabel(sp.unitLabel, 36)}` : '' }} —
+                {{ truncateSpLabel(sp.text, 72) }}
+              </option>
+            </select>
+            <p v-if="originalSpId != null && form.id_sp !== originalSpId" class="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+              Induk program diubah — posisi SK di pohon cascading kinerja akan mengikuti SP yang baru setelah disimpan.
+            </p>
           </div>
         </div>
       </section>
@@ -164,16 +167,19 @@
       </section>
 
       <footer class="form-footer">
-        <div class="form-footer-actions form-footer-actions-only">
+        <p class="form-footer-note">Periksa kembali sebelum menyimpan ke master.</p>
+        <div class="form-footer-actions">
           <button
             type="button"
-            class="btn-brand-soft rounded-lg px-4 py-2.5 text-sm"
+            class="form-footer-btn form-footer-btn--ghost"
             @click="router.push(`/${route.params.slug}/master-sasaran-kegiatan`)"
           >
             Batal
           </button>
-          <button type="submit" :disabled="submitting" class="btn-page-primary rounded-lg btn-primary-lg shadow-sm">
-            {{ submitting ? 'Menyimpan…' : 'Simpan perubahan' }}
+          <button type="submit" :disabled="submitting" class="form-footer-btn form-footer-btn--primary">
+            <IconLoader2 v-if="submitting" :size="18" stroke-width="2" class="form-footer-btn__spin" aria-hidden="true" />
+            <IconDeviceFloppy v-else :size="18" stroke-width="2" aria-hidden="true" />
+            <span>{{ submitting ? 'Menyimpan…' : 'Simpan perubahan' }}</span>
           </button>
         </div>
       </footer>
@@ -190,6 +196,8 @@ import {
   IconArrowLeft,
   IconBuilding,
   IconChartBar,
+  IconDeviceFloppy,
+  IconLoader2,
   IconPencil,
   IconTarget,
 } from '@tabler/icons-vue'
@@ -197,6 +205,13 @@ import { useToast } from '#imports'
 import { extractApiErrorMessage } from '~/utils/apiErrorMessage'
 import { isInvalidFormKegiatanIndikatorName, spIndukLabel } from '@/utils/masterSasaranKegiatanRows'
 import { buildLocalSkDisplayBySkId } from '@/utils/masterSasaranKegiatanApi'
+import { normalizeUnitList, unitsForSasaranKegiatan } from '@/utils/sasaranUnitFilter'
+import { filterSasaranProgramForSkUnit } from '@/utils/sasaranCascadeLinking'
+import {
+  filterAndDedupeSpDropdownForSkInduk,
+  buildLocalSpDisplayBySpId,
+  mapSpDropdownOptionsWithLocalKode,
+} from '@/utils/masterSasaranProgramApi'
 import {
   displaySkIndikatorKode,
   parseIkskSequenceFromDbKode,
@@ -221,15 +236,68 @@ const indikatorEditMode = computed(() => indId.value > 0)
 const pageTitle = computed(() => (indikatorEditMode.value ? 'Ubah indikator kegiatan' : 'Ubah data'))
 const pageSubtitle = computed(
   () =>
-    'Hanya baris indikator yang Anda pilih di daftar. Unit dan sasaran induk tidak diubah di sini.',
+    'Ubah indikator di bawah. Sasaran program induk bisa dikoreksi jika sebelumnya salah terhubung (memengaruhi cascading kinerja).',
 )
 
 const loading = ref(true)
 const loadError = ref('')
 const submitting = ref(false)
 
+const originalSpId = ref<number | null>(null)
+
+const { data: unitData } = useFetch('/api/unit-kerja', { default: () => [] })
+const { data: spData } = useFetch('/api/sasaran-program', { default: () => [] })
+const unitList = computed(() => unitsForSasaranKegiatan(normalizeUnitList(unitData.value)))
+const allUnits = computed(() => normalizeUnitList(unitData.value))
+const selectedSkUnit = computed(() => unitList.value.find((u) => u.nama === form.unit_kerja))
+const localSpDisplayBySpId = computed(() => {
+  const source = Array.isArray(spData.value) ? spData.value : (spData.value as { data?: unknown[] })?.data || []
+  return buildLocalSpDisplayBySpId(source, allUnits.value)
+})
+
+const sasaranProgramOptions = computed(() => {
+  const source = Array.isArray(spData.value) ? spData.value : (spData.value as { data?: unknown[] })?.data || []
+  const seen = new Set<number>()
+  const mapped = (source as Record<string, unknown>[])
+    .filter((item) => {
+      const idVal = Number(item.id ?? item.spId)
+      if (!idVal || seen.has(idVal)) return false
+      seen.add(idVal)
+      return true
+    })
+    .map((item) => ({
+      id: Number(item.id ?? item.spId),
+      kode: String(item.kodeSp ?? item.kode ?? item.kode_sp ?? '-'),
+      text: String(item.namaSp ?? item.sasaran_program_text ?? item.nama_sp ?? ''),
+      unitKerjaId: item.unitKerjaId ?? item.unit_kerja_id ?? null,
+    }))
+  const filtered = filterSasaranProgramForSkUnit(mapped, selectedSkUnit.value, allUnits.value)
+  const scoped = filterAndDedupeSpDropdownForSkInduk(filtered, source, allUnits.value)
+  let options = mapSpDropdownOptionsWithLocalKode(scoped, source, allUnits.value)
+  if (form.id_sp && !options.some((sp) => sp.id === form.id_sp)) {
+    options = [
+      {
+        id: form.id_sp,
+        kode: '—',
+        text: form.sp_induk || `Sasaran program (ID ${form.id_sp})`,
+        unitKerjaId: null,
+        unitLabel: '',
+      },
+      ...options,
+    ]
+  }
+  return options
+})
+
+function truncateSpLabel(s: string, max: number): string {
+  const t = String(s || '').trim()
+  if (t.length <= max) return t
+  return `${t.slice(0, max - 1)}…`
+}
+
 const form = reactive({
   unit_kerja: '',
+  id_sp: null as number | null,
   sp_induk: '',
   kode_sk: '',
   sasaran_kegiatan_text: '',
@@ -249,6 +317,7 @@ function parseTargetNumber(raw: string | number | undefined): number {
 }
 
 function validateForm(): string | null {
+  if (!form.id_sp) return 'Sasaran program induk wajib dipilih.'
   if (!form.ind_nama.trim()) return 'Nama indikator wajib diisi.'
   if (isInvalidFormKegiatanIndikatorName(form.ind_nama)) {
     return 'Nama indikator wajib diisi (min. 3 karakter, bukan placeholder uji).'
@@ -286,7 +355,10 @@ onMounted(async () => {
     }
 
     form.unit_kerja = String(item.unit_kerja ?? item.unitKerjaNama ?? '').trim()
-    form.sp_induk = spIndukLabel(item as Record<string, unknown>)
+    const spIdLoaded = Number(item.spId ?? item.sp_id ?? 0) || null
+    form.id_sp = spIdLoaded
+    originalSpId.value = spIdLoaded
+    form.sp_induk = spIndukLabel(item as Record<string, unknown>, localSpDisplayBySpId.value)
     const skFlat = await $fetch<unknown[]>('/api/sasaran-kegiatan')
     const localSk = buildLocalSkDisplayBySkId(skFlat).get(skId.value)?.kode
     form.kode_sk =
@@ -324,6 +396,38 @@ onMounted(async () => {
   }
 })
 
+function httpStatus(err: unknown): number | undefined {
+  const o = err as { statusCode?: number; status?: number }
+  return o.statusCode ?? o.status
+}
+
+async function persistSasaranProgramInduk(newSpId: number) {
+  const body = { sp_id: newSpId, spId: newSpId }
+  const indukUrl = `/api/sasaran-kegiatan/${skId.value}/induk-program`
+  for (const method of ['POST', 'PATCH'] as const) {
+    try {
+      await $fetch(indukUrl, { method, body })
+      return
+    } catch (err: unknown) {
+      const code = httpStatus(err)
+      if (code === 404 || code === 405) continue
+      throw err
+    }
+  }
+  try {
+    await $fetch(`/api/sasaran-kegiatan/${skId.value}`, { method: 'PUT', body })
+    return
+  } catch (putErr: unknown) {
+    const msg = extractApiErrorMessage(putErr, '')
+    if (/sp_id tidak boleh/i.test(msg)) {
+      throw new Error(
+        'Server backend masih versi lama (menolak ubah induk program). Hentikan backend, lalu jalankan: npm run backend:run',
+      )
+    }
+    throw putErr
+  }
+}
+
 const handleSubmit = async () => {
   if (submitting.value || !form.ind_kinerja_id) return
   const err = validateForm()
@@ -333,6 +437,14 @@ const handleSubmit = async () => {
   }
   submitting.value = true
   try {
+    const nextSpId = Number(form.id_sp)
+    const prevSpId = Number(originalSpId.value)
+    if (nextSpId > 0 && prevSpId > 0 && nextSpId !== prevSpId) {
+      await persistSasaranProgramInduk(nextSpId)
+      originalSpId.value = nextSpId
+      form.id_sp = nextSpId
+    }
+
     const targets: Record<string, number> = {}
     renstraYears.value.forEach((y, i) => {
       targets[String(y)] = parseTargetNumber(form.targets[i])
@@ -552,11 +664,108 @@ const handleSubmit = async () => {
   font-weight: 600;
 }
 
-.form-footer-actions-only {
+.form-footer {
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 10;
   display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-top: 0.5rem;
+  padding: 0.875rem 1.125rem;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.92) 0%, #fff 55%);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--sv-brand-100, #cbdeec);
+  border-radius: 0.75rem;
+  box-shadow:
+    0 4px 24px rgb(29 86 145 / 0.08),
+    0 1px 0 rgb(255 255 255 / 0.8) inset;
+}
+
+.form-footer-note {
+  margin: 0;
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.form-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.form-footer-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.625rem;
+  padding: 0.5rem 1.125rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
+}
+
+.form-footer-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.form-footer-btn--ghost {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+}
+
+.form-footer-btn--ghost:hover {
+  border-color: var(--sv-brand-100, #cbdeec);
+  background: var(--sv-brand-50, #f3f8fc);
+  color: var(--sv-brand-900, #164a7a);
+}
+
+.form-footer-btn--primary {
+  border: 1px solid var(--sv-brand-800, #1d5691);
+  background: linear-gradient(180deg, var(--sv-brand-700, #2c78c8) 0%, var(--sv-brand-800, #1d5691) 100%);
+  color: #fff;
+  box-shadow: 0 2px 10px rgb(29 86 145 / 0.28);
+}
+
+.form-footer-btn--primary:hover:not(:disabled) {
+  border-color: var(--sv-brand-900, #164a7a);
+  background: linear-gradient(180deg, var(--sv-brand-800, #1d5691) 0%, var(--sv-brand-900, #164a7a) 100%);
+  box-shadow: 0 4px 14px rgb(29 86 145 / 0.35);
+}
+
+.form-footer-btn--primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.form-footer-btn__spin {
+  animation: form-footer-spin 0.85s linear infinite;
+}
+
+@keyframes form-footer-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .alert-banner {

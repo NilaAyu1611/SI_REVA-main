@@ -12,7 +12,7 @@ import {
   resolveSasaranKodeFromRow,
   spGroupSortIndexFromKey,
 } from '@/utils/renstraLanOfficial'
-import { resolveRowUnitToEselon1, type UnitKerjaRow } from '@/utils/sasaranUnitFilter'
+import { resolveRowUnitToEselon1, unitsForSasaranProgram, type UnitKerjaRow } from '@/utils/sasaranUnitFilter'
 import {
   isBridgeSpRow,
   parseSasaranProgramApiList,
@@ -243,6 +243,7 @@ export function findMasterSpByKode(
   const unit = unitName.trim()
   if (!wanted || !unit) return null
 
+  const localMap = buildLocalSpDisplayBySpId(flatList, eselon1Units)
   let best: MasterSpFormHit | null = null
   for (const row of parseMasterSpFlatList(flatList)) {
     const unitResolved =
@@ -252,13 +253,14 @@ export function findMasterSpByKode(
     if (!Number.isFinite(spId)) continue
 
     const groupKey = canonicalSpGroupKey(row as Record<string, unknown>, unitResolved)
-    const official = officialSpKodeFromGroupKey(groupKey)
+    const displayKode = masterSpDisplayKodeForRow(row, unitResolved, localMap)
     const dbKode = normKodeSp(String(row.kode ?? row.kode_sp ?? ''))
+    const official = officialSpKodeFromGroupKey(groupKey)
     const matches =
-      official.toUpperCase() === wanted.toUpperCase() || dbKode.toUpperCase() === wanted.toUpperCase()
+      displayKode.toUpperCase() === wanted.toUpperCase() ||
+      official.toUpperCase() === wanted.toUpperCase() ||
+      dbKode.toUpperCase() === wanted.toUpperCase()
     if (!matches) continue
-
-    const displayKode = official || dbKode || wanted
     const nama =
       officialSpTitleFromGroupKey(groupKey) ||
       String(row.sasaran_program_text ?? row.nama_sp ?? '').trim()
@@ -344,20 +346,148 @@ export function resolveSpDisplayKode(
   return localMap.get(spId)?.kode ?? '—'
 }
 
+export function masterSpDisplayKodeForRow(
+  row: RawSasaranProgramRow,
+  unitResolved: string,
+  localMap: Map<number, { kode: string; spGroupKey: string }>,
+): string {
+  const spId = Number(row.id)
+  const groupKey = canonicalSpGroupKey(row as Record<string, unknown>, unitResolved)
+  const local = localMap.get(spId)
+  const spGroupKey = local?.spGroupKey ?? groupKey
+  return (
+    local?.kode ||
+    officialSpKodeFromGroupKey(spGroupKey) ||
+    normKodeSp(String(row.kode ?? row.kode_sp ?? '')) ||
+    resolveSasaranKodeFromRow('SP', row as Record<string, unknown>)
+  )
+}
+
+export type SpDropdownOption = {
+  id: number
+  kode: string
+  text: string
+  unitKerjaId?: number | null
+  unitLabel: string
+}
+
+function normalizeSpNamaKey(text: string): string {
+  return String(text ?? '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140)
+}
+
+/** Pilih baris SP yang lebih “resmi” saat impor ganda (alias Politeknik vs kampus Jakarta, dll.). */
+function scoreSpRowForDedupe(row: RawSasaranProgramRow, allUnits: UnitKerjaRow[]): number {
+  let score = 0
+  const ukId = Number(row.unit_kerja_id ?? row.unitKerjaId ?? 0)
+  const uk = ukId > 0 ? allUnits.find((u) => u.id === ukId) : undefined
+  const unitName = String(row.unit_kerja ?? uk?.nama ?? '').trim()
+  const pengampu = String(row.pengampu ?? '').trim()
+
+  if (uk?.kode && String(uk.kode).toUpperCase().startsWith('POLTEK_')) score += 120
+  if (uk?.level === 2) score += 40
+  if (/jakarta|bandung|makassar/i.test(unitName)) score += 25
+  if (/^deputi bidang|^sekretariat utama/i.test(unitName)) score += 80
+  if (pengampu === 'Politeknik STIA LAN' && !uk?.kode) score -= 60
+  const spId = Number(row.id ?? 0)
+  if (Number.isFinite(spId)) score += Math.min(spId, 99) / 100
+  return score
+}
+
+/**
+ * Dropdown induk SK: tetap tampilkan SP yang user tambahkan (termasuk Politeknik).
+ * Hanya hilangkan jembatan impor & gabung duplikat teks sasaran yang sama (alias impor).
+ */
+export function filterAndDedupeSpDropdownForSkInduk(
+  options: Array<{ id: number; kode: string; text: string; unitKerjaId?: number | null }>,
+  spFlatList: unknown[],
+  allUnits: UnitKerjaRow[],
+): Array<{ id: number; kode: string; text: string; unitKerjaId?: number | null }> {
+  const eselon1Units = unitsForSasaranProgram(allUnits)
+  const rowById = new Map<number, RawSasaranProgramRow>()
+  for (const row of parseMasterSpFlatList(spFlatList)) {
+    const id = Number(row.id)
+    if (Number.isFinite(id) && id > 0) rowById.set(id, row)
+  }
+
+  const eligible = options.filter((opt) => {
+    const row = rowById.get(opt.id)
+    return row && !isBridgeSpRow(row)
+  })
+
+  const byNama = new Map<
+    string,
+    { opt: { id: number; kode: string; text: string; unitKerjaId?: number | null }; score: number }
+  >()
+  const kept = new Map<number, { id: number; kode: string; text: string; unitKerjaId?: number | null }>()
+
+  for (const opt of eligible) {
+    const row = rowById.get(opt.id)!
+    const namaKey = normalizeSpNamaKey(String(opt.text ?? row.sasaran_program_text ?? row.nama_sp ?? ''))
+    const score = scoreSpRowForDedupe(row, allUnits)
+    const prev = byNama.get(namaKey)
+    if (!prev || score > prev.score) {
+      if (prev) kept.delete(prev.opt.id)
+      byNama.set(namaKey, { opt, score })
+      kept.set(opt.id, opt)
+    }
+  }
+
+  return [...kept.values()].sort((a, b) => {
+    const rowA = rowById.get(a.id)
+    const rowB = rowById.get(b.id)
+    const unitA =
+      resolveRowUnitToEselon1(rowA?.unit_kerja, eselon1Units) || String(rowA?.unit_kerja ?? '')
+    const unitB =
+      resolveRowUnitToEselon1(rowB?.unit_kerja, eselon1Units) || String(rowB?.unit_kerja ?? '')
+    const c = unitA.localeCompare(unitB, 'id', { sensitivity: 'base' })
+    if (c !== 0) return c
+    return String(a.text).localeCompare(String(b.text), 'id', { sensitivity: 'base' })
+  })
+}
+
+export function mapSpDropdownOptionsWithLocalKode(
+  options: Array<{ id: number; kode: string; text: string; unitKerjaId?: number | null }>,
+  spFlatList: unknown[],
+  eselon1Units: UnitKerjaRow[],
+): SpDropdownOption[] {
+  const localMap = buildLocalSpDisplayBySpId(spFlatList, eselon1Units)
+  const rowById = new Map<number, RawSasaranProgramRow>()
+  for (const row of parseMasterSpFlatList(spFlatList)) {
+    const id = Number(row.id)
+    if (Number.isFinite(id) && id > 0) rowById.set(id, row)
+  }
+  return options.map((opt) => {
+    const row = rowById.get(opt.id)
+    if (!row) return { ...opt, unitLabel: '' }
+    const unitResolved =
+      resolveRowUnitToEselon1(row.unit_kerja, eselon1Units) || String(row.unit_kerja ?? '').trim()
+    return {
+      ...opt,
+      kode: masterSpDisplayKodeForRow(row, unitResolved, localMap),
+      unitLabel: unitResolved,
+    }
+  })
+}
+
 export function findMasterSpById(
   flatList: unknown[],
   spId: number,
   eselon1Units: UnitKerjaRow[],
+  /** Sumber penomoran SP.01, SP.02 — harus sama dengan halaman daftar master (scope unit). */
+  flatListForLocalKode?: unknown[],
 ): MasterSpFormHit | null {
   if (!Number.isFinite(spId) || spId <= 0) return null
+  const localMap = buildLocalSpDisplayBySpId(flatListForLocalKode ?? flatList, eselon1Units)
   for (const row of parseMasterSpFlatList(flatList)) {
     if (Number(row.id) !== spId) continue
     const unitResolved =
       resolveRowUnitToEselon1(row.unit_kerja, eselon1Units) || String(row.unit_kerja ?? '').trim()
     const groupKey = canonicalSpGroupKey(row as Record<string, unknown>, unitResolved)
-    const official = officialSpKodeFromGroupKey(groupKey)
-    const dbKode = normKodeSp(String(row.kode ?? row.kode_sp ?? ''))
-    const displayKode = official || dbKode || resolveSasaranKodeFromRow('SP', row as Record<string, unknown>)
+    const displayKode = masterSpDisplayKodeForRow(row, unitResolved, localMap)
     const nama =
       officialSpTitleFromGroupKey(groupKey) ||
       String(row.sasaran_program_text ?? row.nama_sp ?? '').trim()

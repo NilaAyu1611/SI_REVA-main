@@ -93,7 +93,13 @@
           </div>
           <div class="space-y-1.5">
             <label class="field-label" for="edit-sp-is">Indikator kinerja SS</label>
-            <select id="edit-sp-is" v-model="form.id_is" required class="field-input field-input-muted" disabled>
+            <select
+              id="edit-sp-is"
+              v-model="form.id_is"
+              class="field-input"
+              :class="indikatorEditMode ? 'field-input-muted' : ''"
+              :disabled="indikatorEditMode"
+            >
               <option :value="null" disabled>Pilih indikator strategis</option>
               <option v-for="is in indikatorStrategisOptions" :key="is.id" :value="is.id">
                 {{ is.kode ? `[${is.kode}] ` : '' }}{{ is.nama }}
@@ -130,14 +136,18 @@
               v-model="form.sasaran_program_text"
               required
               rows="3"
-              readonly
-              class="field-input min-h-[4.5rem] bg-slate-50 text-slate-700 resize-none"
+              :readonly="indikatorEditMode"
+              class="field-input min-h-[4.5rem] resize-y"
+              :class="indikatorEditMode ? 'bg-slate-50 text-slate-700 resize-none' : ''"
             />
           </div>
+          <p v-if="!indikatorEditMode" class="text-xs text-slate-500">
+            Instansi terkait diisi per indikator program (IKSP) pada bagian indikator.
+          </p>
         </div>
       </section>
 
-      <section class="form-panel overflow-hidden">
+      <section v-if="indikatorEditMode" class="form-panel overflow-hidden">
         <div class="form-panel-head form-panel-head-brand">
           <div class="form-panel-head-inner">
             <span class="form-panel-icon" aria-hidden="true">
@@ -154,6 +164,16 @@
               type="text"
               readonly
               class="field-input field-input-kode field-input-auto"
+            />
+          </div>
+          <div class="space-y-1.5">
+            <label class="field-label" for="edit-ind-instansi">Instansi terkait (IKSP)</label>
+            <textarea
+              id="edit-ind-instansi"
+              v-model="form.ind_instansi_terkait"
+              rows="2"
+              class="field-input resize-y min-h-[2.75rem]"
+              placeholder="Pisahkan dengan koma"
             />
           </div>
           <div class="space-y-1.5">
@@ -207,17 +227,25 @@
         </div>
       </section>
 
+      <p v-else class="edit-sp-ind-hint" role="status">
+        Untuk mengubah <strong>nama indikator</strong>, target, atau satuan IKSP, buka
+        <strong>Ubah</strong> dari baris indikator di daftar master (bukan ikon edit sasaran program).
+      </p>
+
       <footer class="form-footer">
-        <div class="form-footer-actions form-footer-actions-only">
+        <p class="form-footer-note">Periksa kembali sebelum menyimpan ke master.</p>
+        <div class="form-footer-actions">
           <button
             type="button"
-            class="btn-brand-soft rounded-lg px-4 py-2.5 text-sm"
+            class="form-footer-btn form-footer-btn--ghost"
             @click="router.push(`/${route.params.slug}/master-sasaran-program`)"
           >
             Batal
           </button>
-          <button type="submit" :disabled="submitting" class="btn-page-primary rounded-lg btn-primary-lg shadow-sm">
-            {{ submitting ? 'Menyimpan…' : 'Simpan perubahan' }}
+          <button type="submit" :disabled="submitting" class="form-footer-btn form-footer-btn--primary">
+            <IconLoader2 v-if="submitting" :size="18" stroke-width="2" class="form-footer-btn__spin" aria-hidden="true" />
+            <IconDeviceFloppy v-else :size="18" stroke-width="2" aria-hidden="true" />
+            <span>{{ submitting ? 'Menyimpan…' : 'Simpan perubahan' }}</span>
           </button>
         </div>
       </footer>
@@ -234,6 +262,8 @@ import {
   IconArrowLeft,
   IconBuilding,
   IconChartBar,
+  IconDeviceFloppy,
+  IconLoader2,
   IconPencil,
   IconTarget,
 } from '@tabler/icons-vue'
@@ -302,6 +332,7 @@ const form = reactive({
   unit_kerja: '',
   kode_sp: '',
   sasaran_program_text: '',
+  ind_instansi_terkait: '',
   ind_program_id: 0,
   ind_kode: '',
   ind_nama: '',
@@ -340,6 +371,10 @@ function parseTargetNumber(raw: string | number | undefined): number {
 }
 
 function validateForm(): string | null {
+  if (!indikatorEditMode.value) {
+    if (!form.sasaran_program_text.trim()) return 'Teks sasaran program wajib diisi.'
+    return null
+  }
   if (!form.ind_nama.trim()) return 'Nama indikator wajib diisi.'
   if (isJunkProgramIndikatorName(form.ind_nama)) return 'Nama indikator tidak valid.'
   if (!form.satuan.trim()) return 'Satuan wajib diisi.'
@@ -359,6 +394,7 @@ onMounted(async () => {
   loading.value = true
   loadError.value = ''
   try {
+    const spMeta = await $fetch<Record<string, unknown>>(`/api/sasaran-program/${spId.value}`)
     let url = `/api/sasaran-program?id=${spId.value}`
     if (indId.value) url += `&indId=${indId.value}`
     const raw = await $fetch<Record<string, unknown> | Record<string, unknown>[]>(url)
@@ -374,8 +410,10 @@ onMounted(async () => {
       return
     }
 
-    form.id_ss = Number(item.ssId ?? item.ss_id ?? 0) || null
-    form.id_is = Number(item.ikssId ?? item.ikss_id ?? 0) || null
+    form.id_ss =
+      Number(spMeta.ssId ?? spMeta.ss_id ?? item.ssId ?? item.ss_id ?? 0) || null
+    form.id_is =
+      Number(spMeta.ikssId ?? spMeta.ikss_id ?? item.ikssId ?? item.ikss_id ?? 0) || null
     form.unit_kerja = String(item.unit_kerja ?? item.unitKerjaNama ?? item.pengampu ?? '').trim()
     const unitForKey = form.unit_kerja
     const groupKey = canonicalSpGroupKey(item, unitForKey)
@@ -383,6 +421,9 @@ onMounted(async () => {
       officialSpKodeFromGroupKey(groupKey) ||
       formatRenstraSasaranKode('SP', String(item.kode ?? item.kode_sp ?? ''), undefined)
     form.sasaran_program_text = String(item.sasaran_program_text ?? item.namaSp ?? item.nama_sp ?? '').trim()
+    form.ind_instansi_terkait = String(
+      item.instansiTerkait ?? item.instansi_terkait ?? item.indikatorInstansiTerkait ?? '',
+    ).trim()
     form.ind_program_id = rowIndId || indId.value
     const kodeDb = String(item.kode_iku ?? item.indikatorKode ?? '').trim()
     form.ind_kode = displaySpIndikatorKode(form.kode_sp, kodeDb, 1)
@@ -415,7 +456,7 @@ onMounted(async () => {
 })
 
 const handleSubmit = async () => {
-  if (submitting.value || !form.ind_program_id) return
+  if (submitting.value) return
   const err = validateForm()
   if (err) {
     toast.error('Data belum lengkap', err)
@@ -423,24 +464,39 @@ const handleSubmit = async () => {
   }
   submitting.value = true
   try {
-    await $fetch('/api/indikator-program', {
-      method: 'PUT',
-      body: {
-        id: form.ind_program_id,
-        nama: form.ind_nama.trim(),
-        satuan: form.satuan.trim(),
-      },
-    })
-
-    for (let i = 0; i < renstraYears.value.length; i++) {
-      await $fetch('/api/target-indikator-program', {
-        method: 'POST',
+    if (!indikatorEditMode.value) {
+      const body: Record<string, unknown> = {
+        nama_sp: form.sasaran_program_text.trim(),
+      }
+      if (form.id_is != null && form.id_is > 0) body.is_id = form.id_is
+      else body.is_id = null
+      await $fetch(`/api/sasaran-program/${spId.value}`, { method: 'PUT', body })
+    } else {
+      if (!form.ind_program_id) {
+        toast.error('Gagal menyimpan', 'Indikator program tidak ditemukan. Buka ulang dari daftar master.')
+        return
+      }
+      const instansi = form.ind_instansi_terkait.trim()
+      await $fetch('/api/indikator-program', {
+        method: 'PUT',
         body: {
-          indikatorId: form.ind_program_id,
-          tahun: renstraYears.value[i],
-          target: parseTargetNumber(form.targets[i]),
+          id: form.ind_program_id,
+          nama: form.ind_nama.trim(),
+          satuan: form.satuan.trim(),
+          instansi_terkait: instansi,
         },
       })
+
+      for (let i = 0; i < renstraYears.value.length; i++) {
+        await $fetch('/api/target-indikator-program', {
+          method: 'POST',
+          body: {
+            indikatorId: form.ind_program_id,
+            tahun: renstraYears.value[i],
+            target: parseTargetNumber(form.targets[i]),
+          },
+        })
+      }
     }
 
     toast.success('Perubahan tersimpan')
@@ -721,14 +777,107 @@ const handleSubmit = async () => {
 }
 
 .form-footer {
-  padding-top: 0.5rem;
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-top: 0.5rem;
+  padding: 0.875rem 1.125rem;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.92) 0%, #fff 55%);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--sv-brand-100, #cbdeec);
+  border-radius: 0.75rem;
+  box-shadow:
+    0 4px 24px rgb(29 86 145 / 0.08),
+    0 1px 0 rgb(255 255 255 / 0.8) inset;
 }
 
-.form-footer-actions-only {
+.form-footer-note {
+  margin: 0;
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.form-footer-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.form-footer-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.625rem;
+  padding: 0.5rem 1.125rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
+}
+
+.form-footer-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.form-footer-btn--ghost {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+}
+
+.form-footer-btn--ghost:hover {
+  border-color: var(--sv-brand-100, #cbdeec);
+  background: var(--sv-brand-50, #f3f8fc);
+  color: var(--sv-brand-900, #164a7a);
+}
+
+.form-footer-btn--primary {
+  border: 1px solid var(--sv-brand-800, #1d5691);
+  background: linear-gradient(180deg, var(--sv-brand-700, #2c78c8) 0%, var(--sv-brand-800, #1d5691) 100%);
+  color: #fff;
+  box-shadow: 0 2px 10px rgb(29 86 145 / 0.28);
+}
+
+.form-footer-btn--primary:hover:not(:disabled) {
+  border-color: var(--sv-brand-900, #164a7a);
+  background: linear-gradient(180deg, var(--sv-brand-800, #1d5691) 0%, var(--sv-brand-900, #164a7a) 100%);
+  box-shadow: 0 4px 14px rgb(29 86 145 / 0.35);
+}
+
+.form-footer-btn--primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.form-footer-btn__spin {
+  animation: form-footer-spin 0.85s linear infinite;
+}
+
+@keyframes form-footer-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .alert-banner {
@@ -741,5 +890,16 @@ const handleSubmit = async () => {
   border: 1px solid #fecaca;
   background: #fef2f2;
   color: #991b1b;
+}
+
+.edit-sp-ind-hint {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.625rem;
 }
 </style>

@@ -3,11 +3,6 @@
     <div class="sp-page-hero flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div>
         <h1 class="text-2xl font-semibold text-slate-900 tracking-tight">Master Sasaran Program</h1>
-        <p class="mt-0.5 text-sm text-slate-500 max-w-xl">
-          Renstra LAN: kode <strong class="font-semibold text-slate-600">SP.01, SP.02, …</strong> per unit Eselon I
-          (Setama &amp; Deputi). Politeknik &amp; unit operasional →
-          <NuxtLink :to="`/${route.params.slug}/master-sasaran-kegiatan`" class="text-[var(--sv-brand-700,#2c78c8)] font-semibold hover:underline">Master Sasaran Kegiatan</NuxtLink>.
-        </p>
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
         <FilterDropdown
@@ -795,7 +790,10 @@ function collapseAll() {
 }
 
 function appendIndikatorLink(group: SpGroup) {
-  const q = new URLSearchParams({ spId: String(group.spId) })
+  const q = new URLSearchParams({
+    spId: String(group.spId),
+    kode: group.kodeSp,
+  })
   return `/${route.params.slug}/master-sasaran-program/add?${q.toString()}`
 }
 

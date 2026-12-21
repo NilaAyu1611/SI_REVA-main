@@ -74,6 +74,9 @@
               placeholder="Uraian sasaran strategis"
             />
           </div>
+          <p v-if="!indikatorOnlyMode" class="text-xs text-slate-500">
+            Instansi terkait diisi per indikator kinerja (IKSS) setelah sasaran dibuat — sesuai cascading Renstra.
+          </p>
         </div>
       </section>
 
@@ -140,6 +143,15 @@
                   <option value="PRESENTASE">PRESENTASE</option>
                   <option value="NILAI">NILAI</option>
                 </select>
+              </div>
+              <div class="space-y-1.5">
+                <label class="field-label">Instansi terkait (IKSS)</label>
+                <textarea
+                  v-model="ind.instansiTerkait"
+                  rows="2"
+                  class="field-input resize-y min-h-[2.75rem]"
+                  placeholder="Mis. Kemenkeu, PANRB, BPS — pisahkan dengan koma"
+                />
               </div>
               <div>
                 <label class="field-label mb-2">Target (2025–2029)</label>
@@ -246,6 +258,7 @@ type IndFormRow = {
   kodeError: string
   nama: string
   satuan: string
+  instansiTerkait: string
   targets: string[]
 }
 
@@ -278,6 +291,7 @@ function newIndRow(): IndFormRow {
     kodeError: '',
     nama: '',
     satuan: 'NILAI',
+    instansiTerkait: '',
     targets: ['', '', '', '', ''],
   }
 }
@@ -530,12 +544,14 @@ const submitData = async () => {
     const indicators = form.indikatorList.filter((ind) => ind.nama.trim())
 
     for (const ind of indicators) {
+      const instansi = ind.instansiTerkait.trim()
       const created = await $fetch<{ id: number; kode?: string }[]>('/api/indikator-strategis', {
         method: 'POST',
         body: {
           sasaranStrategisId: ssId,
           nama: ind.nama.trim(),
           satuan: normalizeSatuanPresentaseNilai(ind.nama, ind.satuan),
+          ...(instansi ? { instansi_terkait: instansi } : {}),
         },
       })
       const indId = created[0]?.id

@@ -131,6 +131,9 @@
               placeholder="Uraian sasaran program (Renstra LAN)"
             />
           </div>
+          <p v-if="!indikatorOnlyMode" class="text-xs text-slate-500">
+            Instansi terkait diisi per indikator program (IKSP) setelah sasaran program dibuat.
+          </p>
         </div>
       </section>
 
@@ -194,6 +197,15 @@
                   autocomplete="off"
                   class="field-input"
                   placeholder="Persentase atau Nilai"
+                />
+              </div>
+              <div class="space-y-1.5">
+                <label class="field-label">Instansi terkait (IKSP)</label>
+                <textarea
+                  v-model="ind.instansiTerkait"
+                  rows="2"
+                  class="field-input resize-y min-h-[2.75rem]"
+                  placeholder="Pisahkan dengan koma"
                 />
               </div>
               <div>
@@ -300,6 +312,7 @@ type IndFormRow = {
   kode: string
   nama: string
   satuan: string
+  instansiTerkait: string
   targets: string[]
 }
 
@@ -311,7 +324,7 @@ const formMessage = ref({ ok: false, text: '' })
 const { yearOptionsNumeric: renstraYears } = useRenstraPeriodScope()
 
 function newIndRow(): IndFormRow {
-  return { kode: '', nama: '', satuan: '', targets: ['', '', '', '', ''] }
+  return { kode: '', nama: '', satuan: '', instansiTerkait: '', targets: ['', '', '', '', ''] }
 }
 
 const form = reactive({
@@ -455,8 +468,9 @@ async function loadSpForIndikatorMode(spId: number) {
     formMessage.value = { ok: false, text: 'Sasaran program tidak ditemukan.' }
     return false
   }
-  existingSp.value = hit
-  form.kode_sp = hit.kode
+  existingSp.value = { ...hit, kode: hit.kode }
+  const qKode = typeof route.query.kode === 'string' ? route.query.kode.trim() : ''
+  form.kode_sp = qKode ? normalizeKodeSpInput(qKode) : hit.kode
   form.sasaran_program_text = hit.nama
   if (hit.ssId) form.id_ss = hit.ssId
   if (hit.ikssId) form.id_is = hit.ikssId
@@ -479,6 +493,7 @@ async function loadSpForIndikatorMode(spId: number) {
   }
   await reloadMasterIkCodes()
   refreshAutoIkCodes()
+  if (existingSp.value) existingSp.value = { ...existingSp.value, kode: form.kode_sp }
   return true
 }
 
@@ -488,6 +503,11 @@ onMounted(async () => {
 
   if (indikatorOnlyMode.value) {
     await loadSpForIndikatorMode(qSpId)
+    if (qKode) {
+      form.kode_sp = normalizeKodeSpInput(qKode)
+      refreshAutoIkCodes()
+      if (existingSp.value) existingSp.value = { ...existingSp.value, kode: form.kode_sp }
+    }
     return
   }
 
@@ -657,17 +677,26 @@ const submitData = async () => {
     }
 
     const spId = existingSp.value!.spId
+    const spKodeDisplay = form.kode_sp.trim() || existingSp.value?.kode || ''
     const indicators = form.indikatorList.filter((ind) => ind.nama.trim())
     const createdIndIds: number[] = []
 
     try {
-      for (const ind of indicators) {
+      for (let i = 0; i < indicators.length; i++) {
+        const ind = indicators[i]
+        const kodeResolved =
+          ind.kode.trim() ||
+          displaySpIndikatorKode(spKodeDisplay, null, i + 1)
+        const instansi = ind.instansiTerkait.trim()
         const created = await $fetch<{ id: number }[]>('/api/indikator-program', {
           method: 'POST',
           body: {
             sasaranProgramId: spId,
+            kode: kodeResolved,
+            spKode: spKodeDisplay,
             nama: ind.nama.trim(),
             satuan: ind.satuan.trim(),
+            ...(instansi ? { instansi_terkait: instansi } : {}),
           },
         })
         const indId = created[0]?.id
