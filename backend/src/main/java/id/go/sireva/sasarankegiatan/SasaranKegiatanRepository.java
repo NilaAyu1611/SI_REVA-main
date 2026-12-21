@@ -185,6 +185,18 @@ public class SasaranKegiatanRepository {
                 """, result -> result.next() ? result.getString("kode_sp") : null, parentId);
     }
 
+    /** Kunci baris induk program; cukup untuk ubah sp_id walau kode_sp masih kosong di DB. */
+    public boolean lockActiveSasaranProgram(Long parentId) {
+        if (parentId == null) {
+            return false;
+        }
+        List<Long> ids = jdbcTemplate.query("""
+                SELECT id FROM sireva.sasaran_program
+                WHERE id = ? AND deleted_at IS NULL FOR UPDATE
+                """, (result, rowNumber) -> result.getLong("id"), parentId);
+        return !ids.isEmpty();
+    }
+
     public int maxOrderForParent(Long parentId) {
         Integer max = jdbcTemplate.queryForObject(
                 "SELECT coalesce(max(nomor_urut), 0) FROM sireva.sasaran_kegiatan WHERE sp_id = ?",
@@ -207,6 +219,13 @@ public class SasaranKegiatanRepository {
         addUpdate(body, "nama_sk", "nama_sk", assignments, parameters);
         addUpdate(body, "pengampu", "pengampu", assignments, parameters);
         addUpdate(body, "instansi_terkait", "instansi_terkait", assignments, parameters);
+        if (body.has("sp_id") || body.has("spId")) {
+            JsonNode spNode = body.has("sp_id") ? body.get("sp_id") : body.get("spId");
+            if (spNode != null && !spNode.isNull() && spNode.canConvertToLong()) {
+                assignments.add("sp_id = ?");
+                parameters.add(spNode.asLong());
+            }
+        }
         if (body.has("is_active")) {
             assignments.add("is_active = ?");
             parameters.add(body.get("is_active").isNull() ? null : body.get("is_active").asBoolean());

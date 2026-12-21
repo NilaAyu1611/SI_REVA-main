@@ -57,13 +57,35 @@ public class SasaranKegiatanService {
     @Transactional
     public Map<String, Object> update(Long id, JsonNode body) {
         if (body.hasNonNull("kode_sk") || body.hasNonNull("nomor_urut") || body.hasNonNull("kodeSk")
-                || body.hasNonNull("nomorUrut") || body.hasNonNull("sp_id") || body.hasNonNull("spId")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Kode, nomor_urut, dan sp_id tidak boleh diubah");
+                || body.hasNonNull("nomorUrut")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Kode dan nomor_urut tidak boleh diubah");
+        }
+        Long newParentId = resolveSpIdFromBody(body);
+        if (newParentId != null && !repository.lockActiveSasaranProgram(newParentId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sasaran program induk tidak ditemukan");
         }
         SasaranKegiatan updated = repository.update(id, body)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Data tidak ditemukan"));
         return Map.of("success", true, "message", "Data berhasil diperbarui",
                 "data", Map.of("id", updated.id(), "kode", updated.kodeSk(), "nama", updated.namaSk()));
+    }
+
+    /** Ubah sasaran program induk (sp_id) — untuk koreksi pohon cascading. */
+    @Transactional
+    public Map<String, Object> updateIndukProgram(Long id, JsonNode body) {
+        Long newParentId = resolveSpIdFromBody(body);
+        if (newParentId == null || newParentId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sp_id wajib diisi");
+        }
+        if (repository.findActiveById(id).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sasaran kegiatan tidak ditemukan");
+        }
+        if (!repository.lockActiveSasaranProgram(newParentId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sasaran program induk tidak ditemukan");
+        }
+        com.fasterxml.jackson.databind.node.ObjectNode patch = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        patch.put("sp_id", newParentId);
+        return update(id, patch);
     }
 
     @Transactional
@@ -114,5 +136,15 @@ public class SasaranKegiatanService {
     private String nullableText(JsonNode body, String field) {
         JsonNode value = body.get(field);
         return value == null || value.isNull() ? null : value.asText();
+    }
+
+    private Long resolveSpIdFromBody(JsonNode body) {
+        if (body.hasNonNull("sp_id") && body.path("sp_id").canConvertToLong()) {
+            return body.path("sp_id").asLong();
+        }
+        if (body.hasNonNull("spId") && body.path("spId").canConvertToLong()) {
+            return body.path("spId").asLong();
+        }
+        return null;
     }
 }

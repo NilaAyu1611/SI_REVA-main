@@ -48,10 +48,12 @@ public class SasaranStrategisRepository {
     public List<Map<String, Object>> findAllFlattened() {
         return jdbcTemplate.query("""
                 SELECT ss.id, ss.kode_ss, ss.nama_ss, ss.nomor_urut, ss.tahun, ss.unit_kerja_id,
+                       ss.instansi_terkait,
                        COALESCE(uk.nama, ss.pengampu) AS pengampu,
                        uk.nama AS owner_unit_name,
                        ik.id AS indikator_id, ik.kode AS indikator_kode, ik.nama AS indikator_nama,
-                       ik.satuan AS indikator_satuan, tik.tahun AS target_tahun, tik.target AS target_value
+                       ik.satuan AS indikator_satuan, ik.instansi_terkait AS indikator_instansi_terkait,
+                       tik.tahun AS target_tahun, tik.target AS target_value
                 FROM sireva.sasaran_strategis ss
                 LEFT JOIN sireva.unit_kerja uk ON uk.id = ss.unit_kerja_id
                 LEFT JOIN sireva.indikator_strategis ik ON ik.sasaran_strategis_id = ss.id
@@ -85,6 +87,9 @@ public class SasaranStrategisRepository {
                 row.put("indikatorKode", result.getString("indikator_kode"));
                 row.put("indikatorNama", result.getString("indikator_nama"));
                 row.put("indikatorSatuan", result.getString("indikator_satuan"));
+                row.put("indikatorInstansiTerkait", result.getString("indikator_instansi_terkait"));
+                row.put("instansi_terkait", result.getString("indikator_instansi_terkait"));
+                row.put("instansiTerkait", result.getString("indikator_instansi_terkait"));
                 row.put("targets", new ArrayList<Map<String, Object>>());
                 indicatorRows.put(indicatorId, row);
                 flattened.add(row);
@@ -112,6 +117,10 @@ public class SasaranStrategisRepository {
         row.put("nomorUrut", result.getInt("nomor_urut"));
         row.put("unitKerjaId", nullableLong(result, "unit_kerja_id"));
         row.put("pengampu", result.getString("pengampu"));
+        String instansi = result.getString("instansi_terkait");
+        row.put("instansi_terkait", instansi);
+        row.put("instansiTerkait", instansi);
+        row.put("unit_kerja", result.getString("pengampu"));
         row.put("ownerUnitName", result.getString("owner_unit_name"));
         row.put("tahun", result.getString("tahun"));
         if (indicatorId == null) {
@@ -323,8 +332,7 @@ public class SasaranStrategisRepository {
         addUpdate(body, "kode", "kode_ss", assignments, parameters);
         addUpdate(body, "kodeSs", "kode_ss", assignments, parameters);
         addUpdate(body, "pengampu", "pengampu", assignments, parameters);
-        addUpdate(body, "instansi_terkait", "instansi_terkait", assignments, parameters);
-        addUpdate(body, "instansiTerkait", "instansi_terkait", assignments, parameters);
+        addInstansiTerkaitUpdate(body, assignments, parameters);
         if (body.has("is_active")) {
             assignments.add("is_active = ?");
             parameters.add(body.get("is_active").isNull() ? null : body.get("is_active").asBoolean());
@@ -373,6 +381,20 @@ public class SasaranStrategisRepository {
     private Long nullableLong(ResultSet result, String column) throws SQLException {
         long value = result.getLong(column);
         return result.wasNull() ? null : value;
+    }
+
+    private void addInstansiTerkaitUpdate(JsonNode body, StringJoiner assignments, List<Object> parameters) {
+        if (!body.has("instansi_terkait") && !body.has("instansiTerkait")) {
+            return;
+        }
+        assignments.add("instansi_terkait = ?");
+        JsonNode value = body.has("instansi_terkait") ? body.get("instansi_terkait") : body.get("instansiTerkait");
+        if (value == null || value.isNull()) {
+            parameters.add(null);
+            return;
+        }
+        String text = value.asText().trim();
+        parameters.add(text.isEmpty() ? null : text);
     }
 
     private void addUpdate(JsonNode body, String field, String column, StringJoiner assignments,

@@ -46,9 +46,10 @@ public class SasaranProgramRepository {
                 SELECT sp.id, sp.ss_id, sp.unit_kerja_id, sp.ikss_id, isg.nama AS is_nama,
                        ss.kode_ss AS ss_kode, ss.nama_ss AS ss_nama,
                        sp.nomor_urut, sp.kode_sp,
-                       sp.nama_sp, sp.pengampu, COALESCE(uk_sp.nama, sp.pengampu) AS unit_nama,
+                       sp.nama_sp, sp.pengampu, sp.instansi_terkait,
+                       COALESCE(uk_sp.nama, sp.pengampu) AS unit_nama,
                        ip.id AS indikator_id, ip.kode AS kode_iku,
-                       ip.nama AS indikator_nama, ip.satuan,
+                       ip.nama AS indikator_nama, ip.satuan, ip.instansi_terkait AS indikator_instansi_terkait,
                        MAX(CASE WHEN tip.tahun = 2025 THEN tip.target::text END) AS target_1,
                        MAX(CASE WHEN tip.tahun = 2026 THEN tip.target::text END) AS target_2,
                        MAX(CASE WHEN tip.tahun = 2027 THEN tip.target::text END) AS target_3,
@@ -65,7 +66,8 @@ public class SasaranProgramRepository {
                                     AND (CAST(? AS INTEGER) IS NULL OR sp.ss_id = CAST(? AS INTEGER))
                                     AND (CAST(? AS BIGINT) IS NULL OR ip.id = CAST(? AS BIGINT))
                 GROUP BY sp.id, sp.ss_id, sp.unit_kerja_id, sp.ikss_id, isg.nama, ss.kode_ss, ss.nama_ss,
-                         sp.nomor_urut, sp.kode_sp, sp.nama_sp, sp.pengampu, uk_sp.nama, ip.id, ip.kode, ip.nama, ip.satuan
+                         sp.nomor_urut, sp.kode_sp, sp.nama_sp, sp.pengampu, sp.instansi_terkait,
+                         uk_sp.nama, ip.id, ip.kode, ip.nama, ip.satuan, ip.instansi_terkait
                 ORDER BY sp.nomor_urut, ip.id
                 """, (org.springframework.jdbc.core.ResultSetExtractor<List<Map<String, Object>>>) result -> flattened(
                 result), id, id, ssId, ssId, indicatorId, indicatorId);
@@ -86,6 +88,13 @@ public class SasaranProgramRepository {
             row.put("nomorUrut", result.getInt("nomor_urut"));
             row.put("kode", result.getString("kode_sp"));
             row.put("sasaran_program_text", result.getString("nama_sp"));
+            String indikatorInstansi = result.getString("indikator_instansi_terkait");
+            String sasaranInstansi = result.getString("instansi_terkait");
+            String instansi = indikatorInstansi != null && !indikatorInstansi.isBlank()
+                    ? indikatorInstansi : sasaranInstansi;
+            row.put("instansi_terkait", instansi);
+            row.put("instansiTerkait", instansi);
+            row.put("indikatorInstansiTerkait", indikatorInstansi);
             row.put("unit_kerja", result.getString("unit_nama"));
             row.put("unitKerjaNama", result.getString("unit_nama"));
             row.put("indikatorId", nullableLong(result, "indikator_id"));
@@ -268,8 +277,13 @@ public class SasaranProgramRepository {
         List<Object> parameters = new ArrayList<>();
         addUpdate(body, "nama_sp", "nama_sp", assignments, parameters);
         addUpdate(body, "pengampu", "pengampu", assignments, parameters);
-        addUpdate(body, "instansi_terkait", "instansi_terkait", assignments, parameters);
+        addInstansiTerkaitUpdate(body, assignments, parameters);
         addUpdate(body, "is_id", "ikss_id", assignments, parameters);
+        if (!body.has("is_id") && body.has("ikss_id")) {
+            addUpdate(body, "ikss_id", "ikss_id", assignments, parameters);
+        } else if (!body.has("is_id") && body.has("ikssId")) {
+            addUpdate(body, "ikssId", "ikss_id", assignments, parameters);
+        }
         addUpdate(body, "is_active", "is_active", assignments, parameters);
         assignments.add("updated_at = CURRENT_TIMESTAMP");
         parameters.add(id);
@@ -304,6 +318,20 @@ public class SasaranProgramRepository {
         return result.wasNull() ? null : value;
     }
 
+    private void addInstansiTerkaitUpdate(JsonNode body, StringJoiner assignments, List<Object> parameters) {
+        if (!body.has("instansi_terkait") && !body.has("instansiTerkait")) {
+            return;
+        }
+        assignments.add("instansi_terkait = ?");
+        JsonNode value = body.has("instansi_terkait") ? body.get("instansi_terkait") : body.get("instansiTerkait");
+        if (value == null || value.isNull()) {
+            parameters.add(null);
+            return;
+        }
+        String text = value.asText().trim();
+        parameters.add(text.isEmpty() ? null : text);
+    }
+
     private void addUpdate(JsonNode body, String field, String column, StringJoiner assignments,
             List<Object> parameters) {
         if (body.has(field)) {
@@ -313,8 +341,8 @@ public class SasaranProgramRepository {
                 parameters.add(null);
             } else if ("is_active".equals(field)) {
                 parameters.add(value.asBoolean());
-            } else if ("is_id".equals(field)) {
-                parameters.add(value.asInt());
+            } else if ("is_id".equals(field) || "ikss_id".equals(field) || "ikssId".equals(field)) {
+                parameters.add(value.isNull() ? null : value.asInt());
             } else {
                 parameters.add(value.asText());
             }
