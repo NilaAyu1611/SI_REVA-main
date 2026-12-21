@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import id.go.sireva.kinerjalevellaporan.KinerjaLevelLaporanService;
+import id.go.sireva.laporankinerja.LaporanKinerjaNotificationService;
 import id.go.sireva.periode.ActiveRenstraPolicy;
 
 @ExtendWith(MockitoExtension.class)
@@ -30,17 +31,23 @@ class LaporanKinerjaTriwulanServiceTest {
     @Mock
     private ActiveRenstraPolicy activeRenstraPolicy;
 
+    @Mock
+    private LaporanKinerjaNotificationService laporanNotifications;
+
     private LaporanKinerjaTriwulanService service;
 
     @BeforeEach
     void setUp() {
-        service = new LaporanKinerjaTriwulanService(repository, levelLaporanService, activeRenstraPolicy);
+        service = new LaporanKinerjaTriwulanService(
+                repository, levelLaporanService, activeRenstraPolicy, laporanNotifications);
     }
 
     @Test
     void saveRequiresYearQuarterAndUnit() {
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                () -> service.save(new LaporanKinerjaTriwulan(null, 0, "", "", null, null, null, null, null, null, null, null)));
+                () -> service.save(
+                        new LaporanKinerjaTriwulan(null, 0, "", "", null, null, null, null, null, null, null, null),
+                        null));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
     }
@@ -53,7 +60,7 @@ class LaporanKinerjaTriwulanServiceTest {
         when(repository.findUnique(2026, "TW1", "Unit A")).thenReturn(List.of());
         when(repository.create(any(LaporanKinerjaTriwulan.class))).thenReturn(List.of(inserted));
 
-        var response = service.save(request);
+        var response = service.save(request, null);
 
         assertEquals("insert", response.get("action"));
         assertEquals(inserted, response.get("data"));
@@ -67,7 +74,7 @@ class LaporanKinerjaTriwulanServiceTest {
         when(repository.update(org.mockito.ArgumentMatchers.eq(5L), any(LaporanKinerjaTriwulan.class)))
                 .thenReturn(List.of(existing));
 
-        var response = service.save(request);
+        var response = service.save(request, null);
 
         assertEquals("update", response.get("action"));
         verify(repository).update(org.mockito.ArgumentMatchers.eq(5L), any(LaporanKinerjaTriwulan.class));

@@ -43,7 +43,8 @@ public class LaporanKinerjaTriwulanController {
             return report;
         }
         String unit = kinerjaAuth.effectiveUnitNameFilter(user, unitKerja);
-        return service.findSummaries(tahun, triwulan, unit);
+        var summaries = service.findSummaryMaps(tahun, triwulan, unit);
+        return kinerjaAuth.filterLaporanSummariesByKelompok(user, summaries, m -> (String) m.get("unitKerja"));
     }
 
     @PostMapping
@@ -51,7 +52,7 @@ public class LaporanKinerjaTriwulanController {
             HttpServletRequest request) {
         AuthUserResponse user = kinerjaAuth.requireUser(request);
         kinerjaAuth.assertLaporanUnitWritable(user, report.unitKerja());
-        return ResponseEntity.ok(service.save(report));
+        return ResponseEntity.ok(service.save(report, user));
     }
 
     @PutMapping
@@ -61,7 +62,7 @@ public class LaporanKinerjaTriwulanController {
         LaporanKinerjaTriwulan existing = service.requireReport(report.id());
         kinerjaAuth.assertLaporanUnitWritable(user, existing.unitKerja());
         kinerjaAuth.assertLaporanUnitWritable(user, report.unitKerja());
-        return ResponseEntity.ok(service.update(report.id(), report));
+        return ResponseEntity.ok(service.update(report.id(), report, user));
     }
 
     @DeleteMapping

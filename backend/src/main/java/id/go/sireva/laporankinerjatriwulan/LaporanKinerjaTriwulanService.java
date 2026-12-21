@@ -6,6 +6,7 @@ import java.util.Map;
 
 import id.go.sireva.auth.AuthUserResponse;
 import id.go.sireva.kinerjalevellaporan.KinerjaLevelLaporanService;
+import id.go.sireva.laporankinerja.LaporanKinerjaNotificationService;
 import id.go.sireva.periode.ActiveRenstraPolicy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,21 +18,28 @@ public class LaporanKinerjaTriwulanService {
     private final LaporanKinerjaTriwulanRepository repository;
     private final KinerjaLevelLaporanService levelLaporanService;
     private final ActiveRenstraPolicy activeRenstraPolicy;
+    private final LaporanKinerjaNotificationService laporanNotifications;
 
     public LaporanKinerjaTriwulanService(
             LaporanKinerjaTriwulanRepository repository,
             KinerjaLevelLaporanService levelLaporanService,
-            ActiveRenstraPolicy activeRenstraPolicy) {
+            ActiveRenstraPolicy activeRenstraPolicy,
+            LaporanKinerjaNotificationService laporanNotifications) {
         this.repository = repository;
         this.levelLaporanService = levelLaporanService;
         this.activeRenstraPolicy = activeRenstraPolicy;
+        this.laporanNotifications = laporanNotifications;
     }
 
     public Object find(Long id, Integer year, String quarter, String unit) {
         if (id != null) {
             return repository.findById(id).stream().findFirst().orElse(null);
         }
-        return findSummaries(year, quarter, unit);
+        return findSummaryMaps(year, quarter, unit);
+    }
+
+    public List<Map<String, Object>> findSummaryMaps(Integer year, String quarter, String unit) {
+        return repository.findSummaryMaps(year, quarter, unit);
     }
 
     public List<LaporanKinerjaTriwulan> findSummaries(Integer year, String quarter, String unit) {
@@ -47,7 +55,7 @@ public class LaporanKinerjaTriwulanService {
     }
 
     @Transactional
-    public Map<String, Object> save(LaporanKinerjaTriwulan report) {
+    public Map<String, Object> save(LaporanKinerjaTriwulan report, AuthUserResponse actor) {
         validateRequired(report);
         activeRenstraPolicy.assertYearWritable(report.tahun());
         List<LaporanKinerjaTriwulan> existing = repository.findUnique(report.tahun(), report.triwulan(), report.unitKerja());
@@ -66,14 +74,40 @@ public class LaporanKinerjaTriwulanService {
         response.put("success", true);
         response.put("action", existing.isEmpty() ? "insert" : "update");
         response.put("data", saved.isEmpty() ? null : saved.get(0));
+        maybeNotifyTriwulanSave(actor, report);
         return response;
     }
 
-    public Map<String, Object> update(Long id, LaporanKinerjaTriwulan report) {
+    public Map<String, Object> update(Long id, LaporanKinerjaTriwulan report, AuthUserResponse actor) {
         if (id == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID laporan wajib disertakan.");
         if (report.tahun() != null) activeRenstraPolicy.assertYearWritable(report.tahun());
+        LaporanKinerjaTriwulan existing = requireReport(id);
         List<LaporanKinerjaTriwulan> updated = repository.update(id, withDefaults(report));
+        LaporanKinerjaTriwulan merged = updated.isEmpty() ? report : updated.get(0);
+        maybeNotifyTriwulanSave(actor, merged, existing);
         return Map.of("success", true, "data", updated.isEmpty() ? Map.of() : updated.get(0));
+    }
+
+    private void maybeNotifyTriwulanSave(AuthUserResponse actor, LaporanKinerjaTriwulan report) {
+        maybeNotifyTriwulanSave(actor, report, null);
+    }
+
+    private void maybeNotifyTriwulanSave(
+            AuthUserResponse actor, LaporanKinerjaTriwulan report, LaporanKinerjaTriwulan fallback) {
+        if (actor == null) {
+            return;
+        }
+        Integer tahun = report.tahun() != null ? report.tahun() : fallback != null ? fallback.tahun() : null;
+        if (tahun == null || tahun <= 0) {
+            return;
+        }
+        String unit = report.unitKerja() != null && !report.unitKerja().isBlank()
+                ? report.unitKerja()
+                : fallback != null ? fallback.unitKerja() : null;
+        String triwulan = report.triwulan() != null && !report.triwulan().isBlank()
+                ? report.triwulan()
+                : fallback != null ? fallback.triwulan() : null;
+        laporanNotifications.notifyKelompokLeadersAfterUnitSave(actor, unit, tahun, triwulan, false);
     }
 
     public Map<String, Object> delete(Long id) {
