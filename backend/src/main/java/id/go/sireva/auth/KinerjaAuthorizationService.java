@@ -3,6 +3,8 @@ package id.go.sireva.auth;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 
 import id.go.sireva.dashboard.DashboardRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,6 +34,18 @@ public class KinerjaAuthorizationService {
         long userId = sessions.requireUserId(request);
         return authService.profile(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesi berakhir."));
+    }
+
+    /** Sesi opsional — untuk akses baca publik (mis. cascading) yang tetap memakai jalur sama bila user sudah login. */
+    public Optional<AuthUserResponse> optionalUser(HttpServletRequest request) {
+        try {
+            return Optional.of(requireUser(request));
+        } catch (ResponseStatusException ex) {
+            if (ex.getStatusCode() == HttpStatus.UNAUTHORIZED) {
+                return Optional.empty();
+            }
+            throw ex;
+        }
     }
 
     public String roleKode(AuthUserResponse user) {
@@ -66,6 +80,17 @@ public class KinerjaAuthorizationService {
     public boolean usesKelompokScope(AuthUserResponse user) {
         String role = roleKode(user);
         return "pimpinan".equals(role) || "user_admin".equals(role);
+    }
+
+    /** Penyimpan laporan dari sisi operator unit (bukan pimpinan/user admin/verifikator). */
+    public boolean shouldNotifyKelompokOnLaporanSave(AuthUserResponse user) {
+        if (user == null) {
+            return false;
+        }
+        if (hasLanWideReadAccess(user)) {
+            return false;
+        }
+        return !usesKelompokScope(user);
     }
 
     public void requireSuperAdmin(AuthUserResponse user) {
@@ -106,11 +131,7 @@ public class KinerjaAuthorizationService {
             return;
         }
         if (usesKelompokScope(user)) {
-            Long id = dashboardRepository.resolveUnitKerjaId(unitKerjaName.trim());
-            if (id == null) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tidak memiliki akses ke unit tersebut.");
-            }
-            assertKelompokContainsUnit(user, id);
+            assertKelompokContainsUnitName(user, unitKerjaName.trim());
             return;
         }
         String assigned = user.unitKerja();
@@ -182,6 +203,29 @@ public class KinerjaAuthorizationService {
         }
     }
 
+    /**
+     * Pimpinan / user admin: daftar laporan tanpa filter unit hanya menampilkan unit dalam kelompok penugasan.
+     * Verifikator dan super admin melihat semua; operator unit sudah difilter di query.
+     */
+    public <T> List<T> filterLaporanSummariesByKelompok(
+            AuthUserResponse user,
+            List<T> rows,
+            Function<T, String> unitKerjaExtractor) {
+        if (rows == null || rows.isEmpty()) {
+            return rows;
+        }
+        if (hasLanWideReadAccess(user) || !usesKelompokScope(user)) {
+            return rows;
+        }
+        DashboardRepository.KelompokUnitsInclusive kelompok = kelompokForAssignedUser(user);
+        return rows.stream()
+                .filter(row -> {
+                    String name = unitKerjaExtractor.apply(row);
+                    return name != null && !name.isBlank() && unitReportMatchesKelompok(name, kelompok);
+                })
+                .toList();
+    }
+
     private void assertKelompokContainsUnit(AuthUserResponse user, long unitKerjaId) {
         Integer assigned = user.unitKerjaId();
         if (assigned == null || assigned <= 0) {
@@ -193,6 +237,76 @@ public class KinerjaAuthorizationService {
         if (ids.stream().noneMatch(id -> id == unitKerjaId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tidak memiliki akses ke unit kerja tersebut.");
         }
+    }
+
+    private void assertKelompokContainsUnitName(AuthUserResponse user, String unitKerjaName) {
+        DashboardRepository.KelompokUnitsInclusive kelompok = kelompokForAssignedUser(user);
+        if (!unitReportMatchesKelompok(unitKerjaName, kelompok)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tidak memiliki akses ke unit kerja tersebut.");
+        }
+    }
+
+    private DashboardRepository.KelompokUnitsInclusive kelompokForAssignedUser(AuthUserResponse user) {
+        Integer assigned = user.unitKerjaId();
+        if (assigned == null || assigned <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unit penugasan belum tersedia.");
+        }
+        return dashboardRepository.kelompokUnitsForDashboard(assigned.longValue());
+    }
+
+    /** Apakah unit penugasan pimpinan/user admin mencakup unit kerja pembuat laporan. */
+    public boolean kelompokScopeContainsUnitName(long assignedUnitKerjaId, String reportUnitName) {
+        return kelompokScopeContainsUnit(assignedUnitKerjaId, reportUnitName, null);
+    }
+
+    public boolean kelompokScopeContainsUnit(long assignedUnitKerjaId, String reportUnitName, Long reportUnitId) {
+        if (assignedUnitKerjaId <= 0) {
+            return false;
+        }
+        try {
+            DashboardRepository.KelompokUnitsInclusive kelompok =
+                    dashboardRepository.kelompokUnitsForDashboard(assignedUnitKerjaId);
+            if (reportUnitId != null && reportUnitId > 0
+                    && kelompok.unitIds().stream().anyMatch(id -> id == reportUnitId)) {
+                return true;
+            }
+            if (reportUnitName == null || reportUnitName.isBlank()) {
+                return false;
+            }
+            return unitReportMatchesKelompok(reportUnitName, kelompok);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    /** Selaras `DashboardService.unitNameContainsMember` untuk nama unit di laporan/pemantauan. */
+    static boolean unitReportMatchesKelompok(
+            String reportUnit,
+            DashboardRepository.KelompokUnitsInclusive kelompok) {
+        if (reportUnit == null || reportUnit.isBlank() || kelompok == null) {
+            return false;
+        }
+        for (String member : kelompok.unitNames()) {
+            if (member == null || member.isBlank()) {
+                continue;
+            }
+            if (unitNameContainsKelompokMember(reportUnit, member)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean unitNameContainsKelompokMember(String reportUnit, String memberName) {
+        if (reportUnit.trim().equalsIgnoreCase(memberName.trim())) {
+            return true;
+        }
+        for (String segment : reportUnit.split(",")) {
+            if (segment.trim().equalsIgnoreCase(memberName.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean unitNameMatches(String assigned, String requested) {
