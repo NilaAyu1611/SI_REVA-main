@@ -10,6 +10,7 @@ export const indikatorProgram = appSchema.table("indikator_program", {
   satuan: varchar("satuan"),
   deskripsi: text("deskripsi"),
   formula: text("formula"),
+  instansiTerkait: text("instansi_terkait"),
 }, (table) => [
   foreignKey({
     columns: [table.sasaranProgramId],

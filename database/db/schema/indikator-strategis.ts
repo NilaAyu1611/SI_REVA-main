@@ -9,4 +9,5 @@ export const indikatorStrategis = appSchema.table("indikator_strategis", {
   satuan: varchar("satuan"),
   deskripsi: text("deskripsi"),
   formula: text("formula"),
+  instansiTerkait: text("instansi_terkait"),
 });
