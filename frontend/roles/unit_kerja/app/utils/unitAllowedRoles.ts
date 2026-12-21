@@ -12,8 +12,8 @@ export const BIRO_RENKEU_ROLES: RoleSlug[] = [
   'user_admin',
 ]
 
-/** Kepala LAN — kelola lintas unit */
-export const LAN_ROLES: RoleSlug[] = [...BIRO_RENKEU_ROLES]
+/** Lembaga Administrasi Negara (unit puncak) — sama seperti unit Eselon umum */
+export const LAN_ROLES: RoleSlug[] = ['pimpinan', 'unit_kerja']
 
 const BY_KODE: Record<string, RoleSlug[]> = {
   BIRO_RENKEU: BIRO_RENKEU_ROLES,
@@ -31,29 +31,41 @@ function fromApiList(raw: unknown): RoleSlug[] {
     .filter((k): k is RoleSlug => CANONICAL_ROLE_OPTIONS.some((o) => o.value === k))
 }
 
+function isLanUnit(kode: string, nama: string): boolean {
+  if (kode === 'LAN') return true
+  const n = normalizeName(nama)
+  return n === 'lembaga administrasi negara' || n.includes('lembaga administrasi')
+}
+
+function isBiroRenkeuUnit(kode: string, nama: string): boolean {
+  if (kode === 'BIRO_RENKEU') return true
+  const n = normalizeName(nama)
+  return n === 'biro perencanaan dan keuangan' || n.includes('biro perencanaan')
+}
+
 export function resolveAllowedRolesForUnit(input: {
   kode?: string | null
   nama?: string | null
   allowed_role_kodes?: unknown
 }): RoleSlug[] {
-  const fromApi = fromApiList(input.allowed_role_kodes)
-  if (fromApi.length >= 3) {
-    return fromApi
-  }
-
   const kode = String(input.kode || '')
     .trim()
     .toUpperCase()
+  const nama = String(input.nama || '')
+
+  if (isBiroRenkeuUnit(kode, nama)) {
+    return BIRO_RENKEU_ROLES
+  }
+  if (isLanUnit(kode, nama)) {
+    return LAN_ROLES
+  }
   if (kode && BY_KODE[kode]) {
     return BY_KODE[kode]
   }
 
-  const nama = normalizeName(String(input.nama || ''))
-  if (nama === 'biro perencanaan dan keuangan' || nama.includes('biro perencanaan')) {
-    return BIRO_RENKEU_ROLES
-  }
-  if (nama === 'lembaga administrasi negara' || nama.includes('lembaga administrasi')) {
-    return LAN_ROLES
+  const fromApi = fromApiList(input.allowed_role_kodes)
+  if (fromApi.length >= 3) {
+    return fromApi
   }
 
   return fromApi.length ? fromApi : DEFAULT_UNIT_ROLES

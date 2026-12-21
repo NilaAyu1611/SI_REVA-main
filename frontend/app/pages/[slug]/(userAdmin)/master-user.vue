@@ -106,7 +106,10 @@
             :disabled="exportBusy || !filteredRows.length"
             @click="downloadUserListCsv('filtered')"
           >
-            Unduh hasil filter (CSV)
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0 0l-4-4m4 4l4-4" />
+            </svg>
+            <span>Unduh hasil filter (CSV)</span>
           </button>
         </div>
       </div>
@@ -2157,21 +2160,40 @@ async function confirmDeleteUser() {
 }
 
 .filter-export-link {
-  font-size: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--sv-brand-700);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  padding: 0.25rem 0.35rem;
-  border: none;
-  background: transparent;
+  line-height: 1.25rem;
+  color: #fff;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid #1f4f85;
+  border-radius: 0.5rem;
+  background: #1f4f85;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
   cursor: pointer;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+
+.filter-export-link:hover:not(:disabled) {
+  background: #183d68;
+  border-color: #183d68;
+}
+
+.filter-export-link:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
 }
 
 .filter-export-link:disabled {
   color: #94a3b8;
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  box-shadow: none;
   cursor: not-allowed;
-  text-decoration: none;
 }
 
 .user-table {
