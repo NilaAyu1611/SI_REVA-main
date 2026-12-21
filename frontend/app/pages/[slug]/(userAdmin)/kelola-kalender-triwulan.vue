@@ -187,11 +187,15 @@ async function save() {
   }
   saving.value = true
   try {
-    await savePemantauanTwCalendar(tahun.value, payload)
-    assignForm(payload)
-    toast.success('Kalender disimpan', `Tahun laporan ${tahun.value}`)
-  } catch {
-    toast.error('Gagal menyimpan', 'Periksa koneksi atau jalankan migrasi database.')
+    const saved = await savePemantauanTwCalendar(tahun.value, payload)
+    assignForm(saved)
+    await loadPemantauanTwCalendar(tahun.value)
+    assignForm(getPemantauanTwCalendarCached(tahun.value))
+    toast.success('Kalender disimpan', `Tahun laporan ${tahun.value} tersimpan di server.`)
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Periksa koneksi atau jalankan migrasi database.'
+    toast.error('Gagal menyimpan ke server', message)
+    formError.value = message
   } finally {
     saving.value = false
   }
