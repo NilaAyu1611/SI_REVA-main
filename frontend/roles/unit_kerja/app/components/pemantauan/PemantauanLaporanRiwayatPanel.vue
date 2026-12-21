@@ -1,31 +1,71 @@
 <template>
-  <section class="uk-riwayat uk-riwayat-panel">
-    <header class="uk-riwayat-panel__head">
+  <section
+    class="uk-riwayat uk-riwayat-panel"
+    :class="{ 'uk-riwayat-panel--embedded': embedded }"
+  >
+    <header v-if="!embedded" class="uk-riwayat-panel__head">
       <h3 class="uk-riwayat-panel__title">Riwayat pengajuan · {{ twLabel }}</h3>
-      <button type="button" class="uk-riwayat-refresh" :disabled="loading" @click="refresh">
-        {{ loading ? 'Memuat…' : 'Muat ulang' }}
+      <button
+        type="button"
+        class="uk-riwayat-refresh"
+        :disabled="loading"
+        @click="refresh"
+      >
+        {{ loading ? "Memuat…" : "Muat ulang" }}
       </button>
     </header>
+    <div v-else class="uk-riwayat-panel__toolbar">
+      <button
+        type="button"
+        class="uk-riwayat-refresh"
+        :disabled="loading"
+        @click="refresh"
+      >
+        {{ loading ? "Memuat…" : "Muat ulang" }}
+      </button>
+    </div>
     <p class="uk-riwayat-panel__desc">
-      Setiap pengajuan yang memiliki arsip dapat dibuka untuk melihat isi indikator saat diajukan.
+      Buka pengajuan yang memiliki arsip untuk melihat isi indikator seperti
+      saat diajukan. Perbandingan perubahan ditampilkan di jendela terpisah agar
+      tetap jelas baris riwayat mana yang Anda pilih.
     </p>
 
-    <p v-if="loadError" class="uk-riwayat-empty uk-riwayat-empty--warn">{{ loadError }}</p>
-    <p v-if="loading && !timeline.length" class="uk-riwayat-empty">Memuat riwayat…</p>
+    <p v-if="loadError" class="uk-riwayat-empty uk-riwayat-empty--warn">
+      {{ loadError }}
+    </p>
+    <p v-if="loading && !timeline.length" class="uk-riwayat-empty">
+      Memuat riwayat…
+    </p>
     <p v-else-if="!timeline.length && !loadError" class="uk-riwayat-empty">
       Belum ada riwayat pengajuan untuk indikator ini.
     </p>
     <div v-if="timeline.length" class="uk-riwayat-block">
       <ul class="uk-riwayat-timeline">
-        <li v-for="(ev, index) in timeline" :key="ev.key" class="uk-riwayat-timeline__item">
-          <time class="uk-riwayat-timeline__time">{{ formatRiwayatWaktu(ev.at) }}</time>
+        <li
+          v-for="(ev, index) in timeline"
+          :key="ev.key"
+          class="uk-riwayat-timeline__item"
+          :class="{
+            'uk-riwayat-timeline__item--picked':
+              compareModalOpen && compareActiveKey === ev.key,
+          }"
+        >
+          <time class="uk-riwayat-timeline__time">{{
+            formatRiwayatWaktu(ev.at)
+          }}</time>
           <p class="uk-riwayat-timeline__main">
             <span class="uk-riwayat-timeline__event">{{ ev.label }}</span>
             <span class="uk-riwayat-timeline__sep">·</span>
-            <span class="uk-riwayat-timeline__who">{{ riwayatActorLabel(ev.actor) }}</span>
-            <span v-if="ev.localOnly" class="uk-riwayat-timeline__who"> · Tersimpan di browser</span>
+            <span class="uk-riwayat-timeline__who">{{
+              riwayatActorLabel(ev.actor)
+            }}</span>
+            <span v-if="ev.localOnly" class="uk-riwayat-timeline__who">
+              · Tersimpan di browser</span
+            >
           </p>
-          <p v-if="ev.catatan" class="uk-riwayat-timeline__note">{{ ev.catatan }}</p>
+          <p v-if="ev.catatan" class="uk-riwayat-timeline__note">
+            {{ ev.catatan }}
+          </p>
           <div v-if="ev.status === 'proposed'" class="uk-versi-card__actions">
             <button
               type="button"
@@ -35,39 +75,119 @@
             >
               Lihat isi pengajuan
             </button>
-            <button v-if="ev.versiId && previousVersion(index)" type="button" class="uk-versi-btn" @click="compareWithPrevious(index)">
-              Lihat perubahan
+            <button
+              v-if="ev.versiId && previousVersion(index)"
+              type="button"
+              class="uk-versi-btn"
+              :class="{
+                'uk-versi-btn--active':
+                  compareModalOpen && compareActiveKey === ev.key,
+              }"
+              :aria-expanded="
+                compareModalOpen && compareActiveKey === ev.key ? true : false
+              "
+              @click="compareWithPrevious(index)"
+            >
+              {{
+                compareModalOpen && compareActiveKey === ev.key
+                  ? "Perubahan dibuka"
+                  : "Lihat perubahan"
+              }}
             </button>
           </div>
-          <p v-if="ev.status === 'proposed' && (!ev.versiId || !ev.recordId)" class="uk-versi-card__meta">
-            Isi pengajuan ini tidak tersimpan dalam arsip, sehingga tidak dapat dibuka.
-            Riwayat statusnya tetap tersedia. Pengajuan baru akan menyimpan isi untuk dilihat kembali.
+          <p
+            v-if="ev.status === 'proposed' && (!ev.versiId || !ev.recordId)"
+            class="uk-versi-card__meta"
+          >
+            Isi pengajuan ini tidak tersimpan di arsip sehingga tidak dapat
+            dibuka. Riwayat status tetap dapat dilihat. Isi pengajuan berikutnya
+            akan tersimpan dan dapat dibuka kembali.
           </p>
         </li>
       </ul>
     </div>
-
-    <div v-if="compareLeft && compareRight" class="uk-compare-box">
-      <div class="uk-compare-box__head">
-        <p class="uk-riwayat-block__label">Perbandingan versi</p>
-        <button type="button" class="uk-versi-modal__close" aria-label="Tutup perbandingan versi" @click="closeCompare">Tutup ×</button>
-      </div>
-      <PemantauanLaporanVersiDiff :left-id="compareLeft" :right-id="compareRight" />
-    </div>
   </section>
 
   <Teleport to="body">
-    <div v-if="modalOpen" class="uk-versi-modal" role="dialog" aria-modal="true" aria-label="Rekapan pengajuan" @click.self="closeModal">
-      <div class="uk-versi-modal__card">
+    <div
+      v-if="compareModalOpen && compareLeft && compareRight"
+      class="uk-versi-modal uk-compare-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="uk-compare-modal-title"
+      @click.self="closeCompare"
+    >
+      <div class="uk-versi-modal__card uk-compare-modal__card" @click.stop>
+        <header class="uk-versi-modal__head uk-compare-modal__head">
+          <div class="uk-compare-modal__intro">
+            <h3 id="uk-compare-modal-title">Perbandingan perubahan</h3>
+            <p class="uk-compare-modal__hint">
+              Perbedaan isi indikator antara dua pengajuan berurutan yang
+              tersimpan di arsip.
+            </p>
+            <dl v-if="compareCaption" class="uk-compare-modal__meta">
+              <div class="uk-compare-modal__meta-row">
+                <dt>Sebelum</dt>
+                <dd>{{ compareCaption.before }}</dd>
+              </div>
+              <div class="uk-compare-modal__meta-row">
+                <dt>Sesudah</dt>
+                <dd>{{ compareCaption.after }}</dd>
+              </div>
+            </dl>
+          </div>
+          <button
+            type="button"
+            class="uk-versi-modal__close"
+            aria-label="Tutup perbandingan"
+            @click="closeCompare"
+          >
+            Tutup
+          </button>
+        </header>
+        <div class="uk-versi-modal__body uk-compare-modal__body">
+          <PemantauanLaporanVersiDiff
+            :left-id="compareLeft"
+            :right-id="compareRight"
+          />
+        </div>
+      </div>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
+    <div
+      v-if="modalOpen"
+      class="uk-versi-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Rekapan pengajuan"
+      @click.self="closeModal"
+    >
+      <div class="uk-versi-modal__card" @click.stop>
         <header class="uk-versi-modal__head">
           <h3>Rekapan pengajuan</h3>
-          <button type="button" class="uk-versi-modal__close" @click="closeModal">Tutup</button>
+          <button
+            type="button"
+            class="uk-versi-modal__close"
+            @click="closeModal"
+          >
+            Tutup
+          </button>
         </header>
-        <div v-if="modalLoading" class="uk-versi-modal__body uk-riwayat-empty">Memuat…</div>
-        <p v-else-if="modalError" class="uk-versi-modal__body uk-riwayat-empty uk-riwayat-empty--warn">
+        <div v-if="modalLoading" class="uk-versi-modal__body uk-riwayat-empty">
+          Memuat…
+        </div>
+        <p
+          v-else-if="modalError"
+          class="uk-versi-modal__body uk-riwayat-empty uk-riwayat-empty--warn"
+        >
           {{ modalError }}
         </p>
-        <div v-else-if="modalDetail && modalRecord" class="uk-versi-modal__body">
+        <div
+          v-else-if="modalDetail && modalRecord"
+          class="uk-versi-modal__body"
+        >
           <PemantauanLaporanVersiDocument
             :tahun="modalDetail.tahun"
             :triwulan="modalDetail.triwulan"
@@ -79,9 +199,24 @@
             :indikator-label="indikatorLabel"
           />
         </div>
-        <footer v-if="modalDetail && modalRecord && !modalLoading && !modalError" class="uk-versi-modal__foot">
-          <p v-if="printError" class="uk-riwayat-empty uk-riwayat-empty--warn" role="alert">{{ printError }}</p>
-          <button type="button" class="uk-versi-btn uk-versi-btn--primary" @click="printModal">Cetak / Simpan sebagai PDF</button>
+        <footer
+          v-if="modalDetail && modalRecord && !modalLoading && !modalError"
+          class="uk-versi-modal__foot"
+        >
+          <p
+            v-if="printError"
+            class="uk-riwayat-empty uk-riwayat-empty--warn"
+            role="alert"
+          >
+            {{ printError }}
+          </p>
+          <button
+            type="button"
+            class="uk-versi-btn uk-versi-btn--primary"
+            @click="printModal"
+          >
+            Cetak / Simpan sebagai PDF
+          </button>
         </footer>
       </div>
     </div>
@@ -89,178 +224,279 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import type { LevelLaporanRiwayatEntry } from '@/utils/laporanRiwayat'
-import { formatRiwayatWaktu } from '@/utils/laporanRiwayat'
-import type { KinerjaIntegrationLevel, LaporanTriwulan, LevelLaporanRecord } from '@/utils/kinerjaIntegrationStore'
-import PemantauanLaporanVersiDocument from '@/components/pemantauan/PemantauanLaporanVersiDocument.vue'
-import PemantauanLaporanVersiDiff from '@/components/pemantauan/PemantauanLaporanVersiDiff.vue'
-import { riwayatIndikator, type RiwayatIndikatorItem } from '@/utils/pemantauanRiwayatIndikator'
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import type { LevelLaporanRiwayatEntry } from "@/utils/laporanRiwayat";
+import { formatRiwayatWaktu } from "@/utils/laporanRiwayat";
+import type {
+  KinerjaIntegrationLevel,
+  LaporanTriwulan,
+  LevelLaporanRecord,
+} from "@/utils/kinerjaIntegrationStore";
+import PemantauanLaporanVersiDocument from "@/components/pemantauan/PemantauanLaporanVersiDocument.vue";
+import PemantauanLaporanVersiDiff from "@/components/pemantauan/PemantauanLaporanVersiDiff.vue";
+import {
+  riwayatIndikator,
+  type RiwayatIndikatorItem,
+} from "@/utils/pemantauanRiwayatIndikator";
 import {
   fetchPemantauanRiwayat,
   fetchPemantauanVersiDetail,
   snapshotIndicatorRecord,
   riwayatActorLabel,
   type PemantauanRiwayatRow,
-} from '@/utils/pemantauanLaporanVersiApi'
-import { printPemantauanVersiDocument } from '@/utils/pemantauanLaporanVersiPrint'
+} from "@/utils/pemantauanLaporanVersiApi";
+import { printPemantauanVersiDocument } from "@/utils/pemantauanLaporanVersiPrint";
 
 const props = withDefaults(
   defineProps<{
-    tahun: number
-    triwulan: LaporanTriwulan
-    twLabel: string
-    unitKerjaId: number | null
-    unitLabel: string
-    level: KinerjaIntegrationLevel
-    recordId: number | string
-    indikatorLabel?: string
-    localEntries?: LevelLaporanRiwayatEntry[]
-    refreshToken?: number
+    tahun: number;
+    triwulan: LaporanTriwulan;
+    twLabel: string;
+    unitKerjaId: number | null;
+    unitLabel: string;
+    level: KinerjaIntegrationLevel;
+    recordId: number | string;
+    indikatorLabel?: string;
+    localEntries?: LevelLaporanRiwayatEntry[];
+    refreshToken?: number;
+    /** Di dalam dialog; judul ditangani pembungkus luar. */
+    embedded?: boolean;
   }>(),
   {
     localEntries: () => [],
     refreshToken: 0,
+    embedded: false,
   },
-)
+);
 
-const loading = ref(false)
-const loadError = ref('')
-const aktivitas = ref<PemantauanRiwayatRow[]>([])
-const compareLeft = ref<number | null>(null)
-const compareRight = ref<number | null>(null)
+const emit = defineEmits<{
+  versiDetailOpen: [open: boolean];
+}>();
 
-const modalOpen = ref(false)
-const modalLoading = ref(false)
-const modalError = ref('')
-const printError = ref('')
-const modalDetail = ref<Awaited<ReturnType<typeof fetchPemantauanVersiDetail>> | null>(null)
-const modalRecord = ref<LevelLaporanRecord | null>(null)
-let modalSequence = 0
+const loading = ref(false);
+const loadError = ref("");
+const aktivitas = ref<PemantauanRiwayatRow[]>([]);
+const compareLeft = ref<number | null>(null);
+const compareRight = ref<number | null>(null);
+const compareModalOpen = ref(false);
+const compareActiveKey = ref<string | null>(null);
+const compareCaption = ref<{ before: string; after: string } | null>(null);
+
+const modalOpen = ref(false);
+const modalLoading = ref(false);
+const modalError = ref("");
+const printError = ref("");
+const modalDetail = ref<Awaited<
+  ReturnType<typeof fetchPemantauanVersiDetail>
+> | null>(null);
+const modalRecord = ref<LevelLaporanRecord | null>(null);
+let modalSequence = 0;
 
 const timeline = computed(() =>
-  riwayatIndikator(aktivitas.value, props.localEntries, props.level, props.recordId, props.unitKerjaId ?? 0),
-)
+  riwayatIndikator(
+    aktivitas.value,
+    props.localEntries,
+    props.level,
+    props.recordId,
+    props.unitKerjaId ?? 0,
+  ),
+);
 
 function previousVersion(index: number): number | null {
   for (let i = index - 1; i >= 0; i--) {
-    const entry = timeline.value[i]
-    if (entry?.status === 'proposed' && entry.versiId) return entry.versiId
+    const entry = timeline.value[i];
+    if (entry?.status === "proposed" && entry.versiId) return entry.versiId;
   }
-  return null
+  return null;
+}
+
+function proposedEntryForVersi(versiId: number): RiwayatIndikatorItem | null {
+  for (let i = timeline.value.length - 1; i >= 0; i--) {
+    const entry = timeline.value[i];
+    if (entry?.status === "proposed" && entry.versiId === versiId) {
+      return entry;
+    }
+  }
+  return null;
 }
 
 function compareWithPrevious(index: number) {
-  compareLeft.value = previousVersion(index)
-  compareRight.value = timeline.value[index]?.versiId ?? null
+  const current = timeline.value[index];
+  if (compareModalOpen.value && compareActiveKey.value === current?.key) {
+    closeCompare();
+    return;
+  }
+  const leftId = previousVersion(index);
+  const rightId = current?.versiId ?? null;
+  if (!leftId || !rightId) return;
+  compareLeft.value = leftId;
+  compareRight.value = rightId;
+  compareActiveKey.value = current?.key ?? null;
+  const prevEv = proposedEntryForVersi(leftId);
+  compareCaption.value = {
+    before: prevEv
+      ? `${formatRiwayatWaktu(prevEv.at)} · ${prevEv.label}`
+      : "Pengajuan sebelumnya",
+    after: current
+      ? `${formatRiwayatWaktu(current.at)} · ${current.label}`
+      : "Pengajuan terpilih",
+  };
+  compareModalOpen.value = true;
 }
 
 function closeCompare() {
-  compareLeft.value = null
-  compareRight.value = null
+  compareLeft.value = null;
+  compareRight.value = null;
+  compareModalOpen.value = false;
+  compareActiveKey.value = null;
+  compareCaption.value = null;
+}
+
+function onCompareEscape(event: KeyboardEvent) {
+  if (event.key === "Escape") closeCompare();
 }
 
 async function openVersi(event: RiwayatIndikatorItem) {
-  if (!event.versiId || !event.recordId) return
-  const request = ++modalSequence
-  modalOpen.value = true
-  modalLoading.value = true
-  modalError.value = ''
-  printError.value = ''
-  modalDetail.value = null
-  modalRecord.value = null
+  if (!event.versiId || !event.recordId) return;
+  const request = ++modalSequence;
+  modalOpen.value = true;
+  modalLoading.value = true;
+  modalError.value = "";
+  printError.value = "";
+  modalDetail.value = null;
+  modalRecord.value = null;
   try {
-    const detail = await fetchPemantauanVersiDetail(event.versiId)
-    if (request !== modalSequence) return
-    if (!detail || detail.unitKerjaId !== props.unitKerjaId || detail.tahun !== props.tahun || detail.triwulan !== props.triwulan) {
-      modalError.value = 'Arsip pengajuan ini tidak tersedia untuk unit dan triwulan ini.'
-      return
+    const detail = await fetchPemantauanVersiDetail(event.versiId);
+    if (request !== modalSequence) return;
+    if (
+      !detail ||
+      detail.unitKerjaId !== props.unitKerjaId ||
+      detail.tahun !== props.tahun ||
+      detail.triwulan !== props.triwulan
+    ) {
+      modalError.value =
+        "Arsip pengajuan ini tidak tersedia untuk unit dan triwulan ini.";
+      return;
     }
-    const record = snapshotIndicatorRecord(detail.snapshot, props.level, event.recordId)
+    const record = snapshotIndicatorRecord(
+      detail.snapshot,
+      props.level,
+      event.recordId,
+    );
     if (!record) {
-      modalError.value = 'Isi indikator ini tidak ditemukan dalam arsip pengajuan tersebut.'
-      return
+      modalError.value =
+        "Isi indikator ini tidak ditemukan dalam arsip pengajuan tersebut.";
+      return;
     }
-    modalDetail.value = detail
-    modalRecord.value = record
+    modalDetail.value = detail;
+    modalRecord.value = record;
   } catch (e) {
-    if (request !== modalSequence) return
-    modalError.value = 'Gagal memuat arsip. Coba muat ulang halaman.'
+    if (request !== modalSequence) return;
+    modalError.value = "Gagal memuat arsip. Coba muat ulang halaman.";
     if (import.meta.dev) {
-      console.warn('[pemantauan-laporan-versi-detail]', e)
+      console.warn("[pemantauan-laporan-versi-detail]", e);
     }
   } finally {
-    if (request === modalSequence) modalLoading.value = false
+    if (request === modalSequence) modalLoading.value = false;
   }
 }
 
 function closeModal() {
-  modalSequence++
-  modalOpen.value = false
-  modalDetail.value = null
-  modalRecord.value = null
-  modalError.value = ''
-  printError.value = ''
+  modalSequence++;
+  modalOpen.value = false;
+  modalDetail.value = null;
+  modalRecord.value = null;
+  modalError.value = "";
+  printError.value = "";
 }
 
 function printModal() {
-  printError.value = ''
+  printError.value = "";
   try {
-    printPemantauanVersiDocument()
+    printPemantauanVersiDocument();
   } catch (error) {
-    console.error('Gagal menyiapkan cetak pengajuan:', error)
-    printError.value = 'Dokumen gagal disiapkan untuk dicetak. Silakan coba lagi.'
+    console.error("Gagal menyiapkan cetak pengajuan:", error);
+    printError.value =
+      "Dokumen gagal disiapkan untuk dicetak. Silakan coba lagi.";
   }
 }
 
 async function refresh() {
-  const request = ++refreshSequence
-  aktivitas.value = []
-  closeCompare()
+  const request = ++refreshSequence;
+  aktivitas.value = [];
+  closeCompare();
   if (!props.unitKerjaId) {
-    loadError.value = 'Unit tidak dikenali. Riwayat server tidak dapat dimuat.'
-    loading.value = false
-    return
+    loadError.value = "Unit tidak dikenali. Riwayat server tidak dapat dimuat.";
+    loading.value = false;
+    return;
   }
-  loading.value = true
-  loadError.value = ''
+  loading.value = true;
+  loadError.value = "";
   try {
     const riwayat = await fetchPemantauanRiwayat({
       tahun: props.tahun,
       unitKerjaId: props.unitKerjaId,
       triwulan: props.triwulan,
-    })
-    if (request !== refreshSequence) return
-    aktivitas.value = riwayat
+    });
+    if (request !== refreshSequence) return;
+    aktivitas.value = riwayat;
   } catch (e) {
-    if (request !== refreshSequence) return
-    aktivitas.value = []
-    const status = (e as { statusCode?: number; status?: number })?.statusCode ?? (e as { status?: number })?.status
+    if (request !== refreshSequence) return;
+    aktivitas.value = [];
+    const status =
+      (e as { statusCode?: number; status?: number })?.statusCode ??
+      (e as { status?: number })?.status;
     if (status === 404) {
       loadError.value =
-        'Layanan arsip belum tersedia di server. Minta admin menjalankan backend terbaru dan migrasi basis data.'
+        "Layanan arsip belum tersedia di server. Minta admin menjalankan backend terbaru dan migrasi basis data.";
     } else {
       loadError.value =
-        'Arsip tidak dapat dimuat. Pastikan koneksi ke server lancar, lalu klik Muat ulang.'
+        "Arsip tidak dapat dimuat. Pastikan koneksi ke server lancar, lalu klik Muat ulang.";
     }
     if (import.meta.dev) {
-      console.warn('[pemantauan-laporan-versi]', e)
+      console.warn("[pemantauan-laporan-versi]", e);
     }
   } finally {
-    if (request === refreshSequence) loading.value = false
+    if (request === refreshSequence) loading.value = false;
   }
 }
 
-let refreshSequence = 0
+let refreshSequence = 0;
 
 watch(
-  () => [props.tahun, props.triwulan, props.unitKerjaId, props.level, props.recordId, props.refreshToken] as const,
+  () =>
+    [
+      props.tahun,
+      props.triwulan,
+      props.unitKerjaId,
+      props.level,
+      props.recordId,
+      props.refreshToken,
+    ] as const,
   () => {
-    closeModal()
-    void refresh()
+    closeModal();
+    void refresh();
   },
   { immediate: true },
-)
+);
+
+watch(modalOpen, (open) => {
+  emit("versiDetailOpen", open);
+});
+
+watch(compareModalOpen, (open) => {
+  if (open) {
+    window.addEventListener("keydown", onCompareEscape);
+  } else {
+    window.removeEventListener("keydown", onCompareEscape);
+  }
+});
+
+onBeforeUnmount(() => {
+  closeModal();
+  closeCompare();
+  window.removeEventListener("keydown", onCompareEscape);
+});
 </script>
 
 <style scoped>
@@ -270,6 +506,18 @@ watch(
   border: 1px solid #e2e8f0;
   border-radius: 0.65rem;
   background: linear-gradient(180deg, #f8fafc 0%, #fff 100%);
+}
+.uk-riwayat-panel--embedded {
+  margin-top: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+.uk-riwayat-panel__toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
 }
 .uk-riwayat-panel__head {
   display: flex;
@@ -333,6 +581,11 @@ watch(
   border-radius: 0.45rem;
   background: #fff;
   border: 1px solid #e2e8f0;
+}
+.uk-riwayat-timeline__item--picked {
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 1px #dbeafe;
+  background: #f8fafc;
 }
 .uk-riwayat-timeline__time {
   display: block;
@@ -443,6 +696,12 @@ watch(
   border-color: #1e4f83;
   color: #fff;
 }
+.uk-versi-btn--active {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+  box-shadow: 0 0 0 1px #bfdbfe;
+}
 .uk-versi-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -474,30 +733,63 @@ watch(
 .uk-riwayat-timeline--compact {
   margin-top: 0.45rem;
 }
-.uk-compare-box {
-  margin-top: 0.85rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid #e2e8f0;
+.uk-compare-modal {
+  z-index: 2200;
 }
-.uk-compare-box__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.45rem;
+.uk-compare-modal__card {
+  width: min(56rem, 100%);
 }
-.uk-compare-box__head .uk-riwayat-block__label {
+.uk-compare-modal__head {
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.uk-compare-modal__intro {
+  min-width: 0;
+  flex: 1;
+}
+.uk-compare-modal__intro h3 {
   margin: 0;
 }
-.uk-compare-hint {
-  margin: 0 0 0.5rem;
-  font-size: 0.72rem;
+.uk-compare-modal__hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
   color: #64748b;
+  font-weight: 500;
+}
+.uk-compare-modal__meta {
+  margin: 0.65rem 0 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.uk-compare-modal__meta-row {
+  display: grid;
+  grid-template-columns: 4.25rem 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+.uk-compare-modal__meta-row dt {
+  margin: 0;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #475569;
+}
+.uk-compare-modal__meta-row dd {
+  margin: 0;
+  color: #0f172a;
+  font-weight: 600;
+}
+.uk-compare-modal__body {
+  padding: 0.75rem 1rem 1rem;
 }
 .uk-versi-modal {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  /* Di atas dialog riwayat unit (z-index 2000) */
+  z-index: 2100;
   background: rgba(15, 23, 42, 0.45);
   display: flex;
   align-items: flex-start;

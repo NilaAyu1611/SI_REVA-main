@@ -3,7 +3,7 @@ import type { Ref } from 'vue'
 import type { KinerjaIntegrationLevel, LaporanTriwulan } from '@/utils/kinerjaIntegrationStore'
 import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 import {
-  activeTriwulanForDate,
+  dashboardFocusTriwulan,
   resolvePemantauanTwUnitAccess,
   type PemantauanTwUnitAccess,
 } from '@/utils/unitPemantauanTriwulan'
@@ -37,7 +37,7 @@ export function usePemantauanTriwulanAccess(
   const activeTw = computed((): LaporanTriwulan | null => {
     const y = Number(tahun.value)
     if (!Number.isFinite(y)) return null
-    return activeTriwulanForDate(new Date(), y)
+    return dashboardFocusTriwulan(new Date(), y)
   })
 
   function twAccess(tw: LaporanTriwulan, laporanStatus?: PkUsulanStatus | null): PemantauanTwUnitAccess {

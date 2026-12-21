@@ -13,8 +13,8 @@
         <p class="uk-deadline-deck__banner-sub">
           {{
             compact
-              ? 'Batas waktu pelaporan · real-time (WIB)'
-              : `Batas waktu pelaporan pemantauan · ${unitName || 'Unit kerja'}`
+              ? 'Batas akhir pengisian · real-time (WIB)'
+              : `Batas akhir pengisian pemantauan · ${unitName || 'Unit kerja'}`
           }}
         </p>
         <p v-if="!compact" class="uk-deadline-deck__banner-meta">Tahun {{ tahun }} · Waktu real-time (WIB)</p>

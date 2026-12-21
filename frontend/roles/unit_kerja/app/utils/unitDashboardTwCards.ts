@@ -262,14 +262,14 @@ function applyFocusTwPengisianDeadline(options: {
   if (mulai && now.getTime() < mulai.getTime()) {
     state.countdownTarget = mulai
     state.countdownMode = 'until_open'
-    state.countdownCaption = 'Hitung mundur sampai jendela pengisian dibuka'
+    state.countdownCaption = 'Sisa waktu hingga pengisian dibuka'
     state.showCountdown = true
     return
   }
 
   state.countdownTarget = akhir
   state.countdownMode = 'until_close'
-  state.countdownCaption = 'Sisa waktu sampai batas pengisian terakhir'
+  state.countdownCaption = 'Sisa waktu pengisian'
   state.showCountdown = true
 }
 
@@ -343,7 +343,7 @@ export function buildUnitTwDashboardCards(options: {
       tone = 'locked'
       countdownTarget = mulai
       countdownMode = 'until_open'
-      countdownCaption = 'Hitung mundur sampai pengisian dibuka'
+      countdownCaption = 'Sisa waktu hingga pengisian dibuka'
       showCountdown = !!countdownTarget
       const mulaiLabel = mulai ? formatIsoDateId(w.pengisianMulai) : '—'
       const akhirLabel = akhir ? formatIsoDateId(w.pengisianAkhir) : '—'
@@ -446,7 +446,7 @@ export function buildUnitTwDashboardCards(options: {
       tone = 'locked'
       countdownTarget = mulai
       countdownMode = 'until_open'
-      countdownCaption = 'Hitung mundur sampai jendela pengisian dibuka'
+      countdownCaption = 'Sisa waktu hingga pengisian dibuka'
       showCountdown = true
       const mulaiLabel = formatIsoDateId(w.pengisianMulai)
       const akhirLabel = akhir ? formatIsoDateId(w.pengisianAkhir) : '—'
@@ -463,7 +463,7 @@ export function buildUnitTwDashboardCards(options: {
 
     let deadlineBadge = '—'
     if (showCountdown && countdownMode === 'until_close' && akhir) {
-      deadlineBadge = `${batasLabel} · 23:59 WIB`
+      deadlineBadge = `Ditutup ${batasLabel} · 23:59 WIB`
     } else if (showCountdown && countdownMode === 'until_open' && mulai) {
       deadlineBadge = `Dibuka ${formatIsoDateId(w.pengisianMulai)} · 00:00 WIB`
     } else if (akhir) {

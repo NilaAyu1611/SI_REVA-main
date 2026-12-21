@@ -1,4 +1,5 @@
 import type { LaporanTriwulan } from '@/utils/kinerjaIntegrationStore'
+import { jakartaCalendarParts } from '@/utils/appTime'
 
 export const PEMANTAUAN_TW_ORDER: LaporanTriwulan[] = ['I', 'II', 'III', 'IV']
 
@@ -247,15 +248,39 @@ export function validateTwCalendarYear(
   return null
 }
 
-/** Triwulan yang sedang dalam jendela pengisian. */
+/** Triwulan yang sedang dalam jendela pengisian. Jika jendela bertumpuk, ambil TW terbaru (IV > III …). */
 export function activeTriwulanFromCalendar(
   date: Date,
   tahun: number,
   calendar: PemantauanTwCalendarYear,
 ): LaporanTriwulan | null {
   void tahun
+  let hit: LaporanTriwulan | null = null
   for (const tw of PEMANTAUAN_TW_ORDER) {
-    if (isDateInEditWindow(date, calendar[tw])) return tw
+    if (isDateInEditWindow(date, calendar[tw])) hit = tw
   }
-  return null
+  return hit
+}
+
+/** Bulan berjalan berada dalam periode capaian triwulan untuk tahun laporan (WIB). */
+export function isInCapaianReportingPeriod(
+  date: Date,
+  tw: LaporanTriwulan,
+  tahunLaporan: number,
+  w: PemantauanTwCalendarWindow,
+): boolean {
+  const { year, month } = jakartaCalendarParts(date)
+  if (year !== tahunLaporan) return false
+  const from = Math.min(w.capaianBulanMulai, w.capaianBulanAkhir)
+  const to = Math.max(w.capaianBulanMulai, w.capaianBulanAkhir)
+  return month >= from && month <= to
+}
+
+/** Triwulan capaian menurut kalender WIB (Jan–Mar = I, …, Okt–Des = IV). */
+export function capaianTriwulanForJakartaDate(date: Date): LaporanTriwulan {
+  const m = jakartaCalendarParts(date).month
+  if (m <= 3) return 'I'
+  if (m <= 6) return 'II'
+  if (m <= 9) return 'III'
+  return 'IV'
 }

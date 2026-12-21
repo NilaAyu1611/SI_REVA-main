@@ -9,7 +9,7 @@ import {
   type PemantauanTwCalendarYear,
 } from '@/utils/pemantauanTwCalendar'
 
-const LS_KEY = 'sireva_pemantauan_tw_kalender_v3'
+const LS_KEY = 'sireva_pemantauan_tw_kalender_v4'
 
 const memoryCache = new Map<number, PemantauanTwCalendarYear>()
 const inflight = new Map<number, Promise<PemantauanTwCalendarYear>>()
@@ -48,15 +48,17 @@ function parseWindowsFromApi(raw: unknown, tahun: number): PemantauanTwCalendarY
 export function getPemantauanTwCalendarCached(tahun: number): PemantauanTwCalendarYear {
   const mem = memoryCache.get(tahun)
   if (mem) return mem
-  const local = readLocalAll()[String(tahun)]
-  if (local) {
-    const norm = normalizeTwCalendarYear(local, tahun)
-    memoryCache.set(tahun, norm)
-    return norm
+  return defaultPemantauanTwCalendarYear(tahun)
+}
+
+function calendarFromLocal(tahun: number): PemantauanTwCalendarYear | null {
+  const row = readLocalAll()[String(tahun)]
+  if (!row) return null
+  try {
+    return normalizeTwCalendarYear(row, tahun)
+  } catch {
+    return null
   }
-  const def = defaultPemantauanTwCalendarYear(tahun)
-  memoryCache.set(tahun, def)
-  return def
 }
 
 export async function loadPemantauanTwCalendar(tahun: number): Promise<PemantauanTwCalendarYear> {
@@ -77,9 +79,13 @@ export async function loadPemantauanTwCalendar(tahun: number): Promise<Pemantaua
         return norm
       }
     } catch {
-      /* API / migrasi belum siap — pakai cache lokal atau default */
+      const local = calendarFromLocal(tahun)
+      if (local) {
+        memoryCache.set(tahun, local)
+        return local
+      }
     }
-    return getPemantauanTwCalendarCached(tahun)
+    return defaultPemantauanTwCalendarYear(tahun)
   })()
 
   inflight.set(tahun, promise)
@@ -93,23 +99,36 @@ export async function loadPemantauanTwCalendar(tahun: number): Promise<Pemantaua
 export async function savePemantauanTwCalendar(
   tahun: number,
   windows: PemantauanTwCalendarYear,
-): Promise<void> {
+): Promise<PemantauanTwCalendarYear> {
   const norm = normalizeTwCalendarYear(windows, tahun)
-  memoryCache.set(tahun, norm)
-  const all = readLocalAll()
-  all[String(tahun)] = norm
-  writeLocalAll(all)
+  let persisted = norm
 
   try {
-    await $fetch('/api/pemantauan-tw-kalender', {
+    const raw = await $fetch<unknown>('/api/pemantauan-tw-kalender', {
       method: 'PUT',
       body: { tahun, windows: norm },
     })
-  } catch {
-    /* Tetap simpan lokal bila backend belum tersedia */
+    const parsed = parseWindowsFromApi(raw, tahun)
+    if (parsed) persisted = normalizeTwCalendarYear(parsed, tahun)
+  } catch (err: unknown) {
+    const hint =
+      'Kalender tidak tersimpan di server (tanggal akan kembali ke pola standar setelah muat ulang). ' +
+      'Pastikan backend (8081) aktif dan migrasi database `0025_pemantauan_tw_kalender.sql` sudah dijalankan.'
+    const msg =
+      err && typeof err === 'object' && 'message' in err
+        ? String((err as { message?: string }).message)
+        : ''
+    throw new Error(msg ? `${hint} (${msg})` : hint)
   }
 
+  memoryCache.set(tahun, persisted)
+  const all = readLocalAll()
+  all[String(tahun)] = persisted
+  writeLocalAll(all)
+  inflight.delete(tahun)
+
   dispatchIntegrationChange('pemantauan-tw-calendar')
+  return persisted
 }
 
 export function resetPemantauanTwCalendarLocal(tahun: number) {

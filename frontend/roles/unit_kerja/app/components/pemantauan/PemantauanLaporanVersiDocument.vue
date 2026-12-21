@@ -69,7 +69,11 @@
       <TextBlock v-if="row.analisaPencapaian" title="Analisis pencapaian" :text="row.analisaPencapaian" />
       <TextBlock v-else-if="row.analisa && !row.analisisCapaianKinerja?.some((t) => t?.trim())" title="Analisis" :text="row.analisa" />
       <TextBlock v-if="row.analisaPermasalahan" title="Permasalahan / kendala" :text="row.analisaPermasalahan" />
-      <TextBlock v-if="row.rencanaTindakLanjut" title="Rencana tindak lanjut" :text="row.rencanaTindakLanjut" />
+      <TextBlock
+        v-if="row.rencanaTindakLanjut && !row.analisisCapaianKinerja?.some((t) => t?.trim())"
+        title="Rencana tindak lanjut"
+        :text="row.rencanaTindakLanjut"
+      />
       <a
         v-if="row.linkReferensi?.trim()"
         class="pv-doc__link"
@@ -91,6 +95,11 @@
         <p>Angka usulan {{ tahun + 1 }}: {{ row.usulanTargetTahunDepan ?? '—' }}</p>
         <p class="pv-doc__para">Alasan / keterangan: {{ row.usulanTargetAlasan || '—' }}</p>
       </div>
+      <TextBlock
+        v-if="row.rencanaTindakLanjut && row.analisisCapaianKinerja?.some((t) => t?.trim())"
+        title="Rencana tindak lanjut"
+        :text="row.rencanaTindakLanjut"
+      />
       <TextBlock
         v-if="row.catatanVerifikator"
         title="Catatan verifikator"

@@ -33,13 +33,23 @@
       role="status"
     >
       Input atas nama unit: <strong>{{ delegateUnitLabel }}</strong>
-      <span v-if="initialTriwulan"> · {{ pemantauanTwLabel[initialTriwulan] }} {{ tahun }}</span>
+      <span v-if="initialTriwulan">
+        · {{ pemantauanTwLabel[initialTriwulan] }} {{ tahun }}</span
+      >
     </p>
 
-    <div v-if="loading" class="py-16 text-center text-sm text-slate-500">Memuat…</div>
-    <div v-else-if="embeddedAdmin && !activeInd && initialIndicatorId" class="uk-empty">
+    <div v-if="loading" class="py-16 text-center text-sm text-slate-500">
+      Memuat…
+    </div>
+    <div
+      v-else-if="embeddedAdmin && !activeInd && initialIndicatorId"
+      class="uk-empty"
+    >
       <p>Indikator tidak siap lapor untuk unit dan tahun ini.</p>
-      <p class="text-sm mt-1">Pastikan target PK disetujui dan paket rencana aksi (jika diperlukan) sudah diverifikasi.</p>
+      <p class="text-sm mt-1">
+        Pastikan target PK disetujui dan paket rencana aksi (jika diperlukan)
+        sudah diverifikasi.
+      </p>
     </div>
     <div v-else-if="!indicators.length" class="uk-empty">
       <p>Belum ada indikator siap lapor.</p>
@@ -47,28 +57,49 @@
     </div>
 
     <!-- Rekapan (mockup) -->
-    <section v-else-if="view === 'rekap' && !embeddedAdmin" class="uk-panel uk-panel--table">
+    <section
+      v-else-if="view === 'rekap' && !embeddedAdmin"
+      class="uk-panel uk-panel--table"
+    >
       <div class="uk-panel-head">
         <h2 class="uk-panel-title">Rekapan capaian</h2>
         <ul class="uk-legend" aria-label="Keterangan kolom triwulan">
           <li class="uk-legend-item">
-            <span class="uk-legend-lock" aria-hidden="true"><IconLock :size="13" stroke-width="2.25" /></span>
+            <span class="uk-legend-lock" aria-hidden="true"
+              ><IconLock :size="13" stroke-width="2.25"
+            /></span>
             Terkunci
           </li>
           <li class="uk-legend-item">
             <span class="uk-legend-bar" aria-hidden="true"><i /></span>
             vs Target PK
           </li>
-          <li v-if="activeTwShort" class="uk-legend-item uk-legend-item--live">{{ activeTwShort }} · aktif</li>
+          <li v-if="activeTwShort" class="uk-legend-item uk-legend-item--live">
+            {{ activeTwShort }} · aktif
+          </li>
         </ul>
       </div>
-      <aside v-if="rekapMasukanItems.length" class="uk-masukan-bar" aria-label="Catatan verifikator">
+      <aside
+        v-if="rekapMasukanItems.length"
+        class="uk-masukan-bar"
+        aria-label="Catatan verifikator"
+      >
         <p class="uk-masukan-bar-title">Catatan verifikator</p>
         <ul class="uk-masukan-list">
-          <li v-for="item in rekapMasukanItems" :key="item.key" class="uk-masukan-item">
-            <button type="button" class="uk-masukan-go" @click="openMasukanItem(item)">
+          <li
+            v-for="item in rekapMasukanItems"
+            :key="item.key"
+            class="uk-masukan-item"
+          >
+            <button
+              type="button"
+              class="uk-masukan-go"
+              @click="openMasukanItem(item)"
+            >
               <span class="uk-masukan-tw">{{ item.twLabel }}</span>
-              <span class="uk-masukan-ik">{{ item.kodeIk }} · {{ item.indikatorLabel }}</span>
+              <span class="uk-masukan-ik"
+                >{{ item.kodeIk }} · {{ item.indikatorLabel }}</span
+              >
               <span class="uk-masukan-txt">{{ item.text }}</span>
             </button>
           </li>
@@ -102,19 +133,29 @@
                       <IconTarget :size="17" stroke-width="2" />
                     </div>
                     <div class="uk-sas-body">
-                      <span class="uk-layer-tag" :class="`uk-layer-tag--${levelMeta.layerTag}`">Sasaran</span>
+                      <span
+                        class="uk-layer-tag"
+                        :class="`uk-layer-tag--${levelMeta.layerTag}`"
+                        >Sasaran</span
+                      >
                       <span class="uk-sk-pill">{{ group.kode }}</span>
                       <span class="uk-sas-title">{{ group.sasaranTitle }}</span>
                     </div>
                   </div>
                 </td>
               </tr>
-              <tr v-for="ind in group.items" :key="ind.rowKey" class="uk-tr uk-tr-ind">
+              <tr
+                v-for="ind in group.items"
+                :key="ind.rowKey"
+                class="uk-tr uk-tr-ind"
+              >
                 <td class="uk-td-kode">
                   <span class="uk-ik-pill">{{ ind.kodeIk }}</span>
                 </td>
                 <td class="uk-td-ind">
-                  <p class="uk-ind-name" :title="ind.indikatorLabel">{{ ind.indikatorLabel }}</p>
+                  <p class="uk-ind-name" :title="ind.indikatorLabel">
+                    {{ ind.indikatorLabel }}
+                  </p>
                 </td>
                 <td class="uk-td-num tabular-nums">{{ ind.targetRenstra }}</td>
                 <td class="uk-td-num tabular-nums">{{ ind.targetPk }}</td>
@@ -136,8 +177,11 @@
                   <div v-else class="uk-tw-val">
                     <b
                       class="uk-tw-num"
-                      :class="{ 'uk-tw-num--empty': ind.twRealisasi[tw] === '—' }"
-                    >{{ ind.twRealisasi[tw] }}</b>
+                      :class="{
+                        'uk-tw-num--empty': ind.twRealisasi[tw] === '—',
+                      }"
+                      >{{ ind.twRealisasi[tw] }}</b
+                    >
                     <div class="uk-pb-track" aria-hidden="true">
                       <i
                         class="uk-pb"
@@ -147,11 +191,19 @@
                       />
                     </div>
                     <div
-                      v-if="ind.twRealisasi[tw] !== '—' && (ind.twPct[tw] != null || ind.twPctRenstra[tw] != null)"
+                      v-if="
+                        ind.twRealisasi[tw] !== '—' &&
+                        (ind.twPct[tw] != null || ind.twPctRenstra[tw] != null)
+                      "
                       class="uk-tw-pct"
                     >
-                      <span v-if="ind.twPct[tw] != null" class="uk-tw-pct-line">{{ ind.twPct[tw] }}% PK</span>
-                      <span v-if="ind.twPctRenstra[tw] != null" class="uk-tw-pct-line uk-tw-pct-line--rs">
+                      <span v-if="ind.twPct[tw] != null" class="uk-tw-pct-line"
+                        >{{ ind.twPct[tw] }}% PK</span
+                      >
+                      <span
+                        v-if="ind.twPctRenstra[tw] != null"
+                        class="uk-tw-pct-line uk-tw-pct-line--rs"
+                      >
                         {{ ind.twPctRenstra[tw] }}% Renstra
                       </span>
                     </div>
@@ -161,7 +213,10 @@
                   <button
                     type="button"
                     class="uk-btn-laporan"
-                    :class="{ 'uk-btn-laporan--readonly': laporanInputLockLevel(ind) !== 'open' }"
+                    :class="{
+                      'uk-btn-laporan--readonly':
+                        laporanInputLockLevel(ind) !== 'open',
+                    }"
                     :title="laporanButtonTitle(ind)"
                     @click="openPanel(ind.rowKey)"
                   >
@@ -179,13 +234,29 @@
     <!-- Pilih triwulan -->
     <section v-else-if="view === 'panel' && activeInd" class="uk-panel">
       <nav class="uk-flow" aria-label="Langkah">
-        <button v-if="!embeddedAdmin" type="button" class="uk-flow-link" @click="closePanel">Rekapan</button>
-        <IconChevronRight v-if="!embeddedAdmin" class="uk-flow-sep" :size="14" aria-hidden="true" />
+        <button
+          v-if="!embeddedAdmin"
+          type="button"
+          class="uk-flow-link"
+          @click="closePanel"
+        >
+          Rekapan
+        </button>
+        <IconChevronRight
+          v-if="!embeddedAdmin"
+          class="uk-flow-sep"
+          :size="14"
+          aria-hidden="true"
+        />
         <span class="uk-flow-here">Pilih triwulan</span>
       </nav>
       <div class="uk-context">
         <p class="uk-context-line">
-          <span class="uk-layer-tag" :class="`uk-layer-tag--${levelMeta.layerTag}`">Sasaran</span>
+          <span
+            class="uk-layer-tag"
+            :class="`uk-layer-tag--${levelMeta.layerTag}`"
+            >Sasaran</span
+          >
           <span class="uk-sk-pill">{{ activeInd.kode }}</span>
           <span class="uk-context-muted">{{ activeInd.sasaranTitle }}</span>
         </p>
@@ -195,56 +266,159 @@
           {{ activeInd.indikatorLabel }}
         </h2>
         <dl class="uk-targets">
-          <div><dt>Renstra</dt><dd>{{ activeInd.targetRenstra }}</dd></div>
-          <div><dt>Target PK</dt><dd>{{ activeInd.targetPk }}</dd></div>
+          <div>
+            <dt>Renstra</dt>
+            <dd>{{ activeInd.targetRenstra }}</dd>
+          </div>
+          <div>
+            <dt>Target PK</dt>
+            <dd>{{ activeInd.targetPk }}</dd>
+          </div>
         </dl>
       </div>
-      <div class="uk-tw-grid">
-        <button
-          v-for="tw in twOrder"
-          :key="tw"
-          type="button"
-          class="uk-tw-card"
-          :class="{
-            'uk-tw-card--locked': !twAccessFor(activeInd, tw).canOpen,
-            'uk-tw-card--live': twAccessFor(activeInd, tw).phase === 'dibuka',
-            'uk-tw-card--archive': twAccessFor(activeInd, tw).canOpen && twAccessFor(activeInd, tw).phase === 'ditutup',
-          }"
-          :disabled="!twAccessFor(activeInd, tw).canOpen"
-          :title="twAccessFor(activeInd, tw).hint"
-          @click="openForm(tw)"
-        >
-          <b>{{ pemantauanTwLabel[tw] }}</b>
-          <span class="uk-tw-cap">
-            <template v-if="!twAccessFor(activeInd, tw).canOpen">
-              <span class="uk-tw-lock-line"><IconLock :size="14" /> {{ twLockShortLabel(activeInd, tw) }}</span>
-            </template>
-            <template v-else-if="twAccessFor(activeInd, tw).phase === 'ditutup'">
-              Arsip · capaian <b>{{ activeInd.twRealisasi[tw] }}</b>
-            </template>
-            <template v-else>Capaian: <b>{{ activeInd.twRealisasi[tw] }}</b></template>
-          </span>
-          <span v-if="twAccessFor(activeInd, tw).canOpen" class="uk-badge" :class="`uk-badge--${activeInd.twTone[tw]}`">
-            {{ activeInd.twStatusLabel[tw] }}
-          </span>
-          <p v-if="activeInd.twCatatan[tw]" class="uk-tw-card-note">{{ activeInd.twCatatan[tw] }}</p>
-          <p v-if="laporanRiwayatEntries(activeInd.recordId, tw).length" class="uk-tw-card-riwayat-hint">
-            {{ laporanRiwayatEntries(activeInd.recordId, tw).length }} entri riwayat
+      <div class="uk-tw-pick">
+        <header class="uk-tw-pick__head">
+          <h3 class="uk-tw-pick__title">Laporan per Triwulan</h3>
+          <p class="uk-tw-pick__desc">
+            Susun laporan kinerja unit Anda, atau lihat riwayat perubahan
+            laporan sebelum masuk ke formulir.
           </p>
-        </button>
+        </header>
+        <div class="uk-tw-table-wrap">
+          <table class="uk-tw-table" aria-label="Triwulan laporan">
+            <colgroup>
+              <col class="uk-tw-col-tw" />
+              <col class="uk-tw-col-status" />
+              <col class="uk-tw-col-act" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col" class="uk-tw-th uk-tw-th-tw">Triwulan</th>
+                <th scope="col" class="uk-tw-th uk-tw-th-status">Status</th>
+                <th scope="col" class="uk-tw-th uk-tw-th-act">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="tw in twOrder"
+                :key="tw"
+                class="uk-tw-row"
+                :class="{
+                  'uk-tw-row--locked': !twAccessFor(activeInd, tw).canOpen,
+                  'uk-tw-row--live':
+                    twAccessFor(activeInd, tw).phase === 'dibuka',
+                  'uk-tw-row--period-active':
+                    activeTw === tw && twAccessFor(activeInd, tw).canOpen,
+                }"
+              >
+                <td class="uk-tw-td">
+                  <div class="uk-tw-row-tw">
+                    <span
+                      class="uk-tw-ordinal"
+                      :class="{
+                        'uk-tw-ordinal--live':
+                          twAccessFor(activeInd, tw).phase === 'dibuka',
+                      }"
+                      aria-hidden="true"
+                      >{{ twShort[tw] }}</span
+                    >
+                    <span class="uk-tw-row-label">{{
+                      pemantauanTwLabel[tw]
+                    }}</span>
+                  </div>
+                </td>
+                <td class="uk-tw-td uk-tw-td-status">
+                  <div class="uk-tw-status-cell">
+                    <template v-if="!twAccessFor(activeInd, tw).canOpen">
+                      <span
+                        class="uk-tw-status-pill uk-tw-status-pill--locked"
+                        :title="twAccessFor(activeInd, tw).hint"
+                      >
+                        <IconLock
+                          :size="13"
+                          stroke-width="2.25"
+                          aria-hidden="true"
+                        />
+                        {{ twLockShortLabel(activeInd, tw) }}
+                      </span>
+                    </template>
+                    <template v-else>
+                      <span
+                        class="uk-tw-status-pill"
+                        :class="`uk-tw-status-pill--${activeInd.twTone[tw]}`"
+                      >
+                        {{ activeInd.twStatusLabel[tw] }}
+                      </span>
+                      <p v-if="activeInd.twCatatan[tw]" class="uk-tw-row-note">
+                        {{ activeInd.twCatatan[tw] }}
+                      </p>
+                    </template>
+                  </div>
+                </td>
+                <td class="uk-tw-td uk-tw-td-act">
+                  <div class="uk-tw-act">
+                    <button
+                      type="button"
+                      class="uk-btn-isi"
+                      :disabled="!twAccessFor(activeInd, tw).canOpen"
+                      :title="
+                        twAccessFor(activeInd, tw).canOpen
+                          ? 'Isi laporan'
+                          : twAccessFor(activeInd, tw).hint
+                      "
+                      @click="openForm(tw)"
+                    >
+                      <IconPencil
+                        :size="15"
+                        stroke-width="2"
+                        aria-hidden="true"
+                      />
+                      <span class="uk-btn-isi-txt">Isi laporan</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="uk-btn-info"
+                      title="Riwayat pengajuan (termasuk yang ditolak)"
+                      @click="openRiwayatModal(tw)"
+                    >
+                      <IconInfoCircle
+                        :size="17"
+                        stroke-width="2"
+                        aria-hidden="true"
+                      />
+                      <span class="uk-sr">Riwayat pengajuan</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
     <!-- Form triwulan -->
-    <section v-else-if="view === 'form' && activeInd && selectedTw" class="uk-panel">
+    <section
+      v-else-if="view === 'form' && activeInd && selectedTw"
+      class="uk-panel"
+    >
       <nav class="uk-flow" aria-label="Langkah">
-        <button v-if="embeddedAdmin" type="button" class="uk-flow-link" @click="$emit('wizard-back')">
+        <button
+          v-if="embeddedAdmin"
+          type="button"
+          class="uk-flow-link"
+          @click="$emit('wizard-back')"
+        >
           Ubah konteks
         </button>
         <template v-else>
-          <button type="button" class="uk-flow-link" @click="closePanel">Rekapan</button>
+          <button type="button" class="uk-flow-link" @click="closePanel">
+            Rekapan
+          </button>
           <IconChevronRight class="uk-flow-sep" :size="14" aria-hidden="true" />
-          <button type="button" class="uk-flow-link" @click="closeForm">Triwulan</button>
+          <button type="button" class="uk-flow-link" @click="closeForm">
+            Triwulan
+          </button>
           <IconChevronRight class="uk-flow-sep" :size="14" aria-hidden="true" />
         </template>
         <span class="uk-flow-here">{{ pemantauanTwLabel[selectedTw] }}</span>
@@ -256,26 +430,45 @@
         </p>
         <div class="uk-form-head-row">
           <h2 class="uk-form-title">{{ pemantauanTwLabel[selectedTw] }}</h2>
-          <span class="uk-badge uk-badge--inline" :class="`uk-badge--${formStatusTone}`">{{ formStatusLabel }}</span>
+          <div class="uk-form-head-actions">
+            <span
+              class="uk-badge uk-badge--inline"
+              :class="`uk-badge--${formStatusTone}`"
+              >{{ formStatusLabel }}</span
+            >
+            <button
+              type="button"
+              class="uk-btn-info uk-btn-info--form"
+              title="Riwayat pengajuan (termasuk yang ditolak)"
+              @click="openRiwayatModal(selectedTw)"
+            >
+              <IconInfoCircle :size="18" stroke-width="2" aria-hidden="true" />
+              <span class="uk-sr">Riwayat pengajuan</span>
+            </button>
+          </div>
         </div>
       </div>
       <Alert
         v-if="laporanServerSync === 'syncing'"
         variant="info"
-        title="Menyinkronkan ke server…"
-        message="Laporan sedang dikirim ke database. Tunggu sebentar."
+        title="Sedang menyimpan…"
+        message="Laporan sedang disimpan ke sistem. Mohon tunggu sebentar."
       />
       <Alert
         v-else-if="laporanServerSync === 'synced' && levelLaporanServerReady"
         variant="success"
-        title="Tersimpan di server"
-        message="Laporan ada di database. Verifikator dan browser lain bisa melihat setelah muat ulang data."
+        title="Tersimpan di sistem"
+        message="Laporan Anda sudah tersimpan. Verifikator dan perangkat lain dapat melihatnya setelah halaman dimuat ulang."
       />
       <Alert
-        v-else-if="laporanServerSync === 'error'"
+        v-else-if="
+          laporanServerSync === 'error' &&
+          activeLaporan?.status &&
+          activeLaporan.status !== 'draft'
+        "
         variant="critical"
-        title="Gagal sinkron ke server"
-        message="Data masih aman di browser ini. Periksa backend (port 8081) lalu simpan ulang atau ajukan laporan lagi."
+        title="Laporan belum tersimpan di sistem"
+        message="Terjadi gangguan saat menyimpan. Data Anda masih aman di perangkat ini. Silakan simpan atau ajukan ulang beberapa saat lagi. Jika masih gagal, hubungi admin."
       />
       <Alert
         v-else-if="showLaporanSyncCaution"
@@ -283,14 +476,22 @@
         :title="laporanSyncCautionTitle"
         :message="laporanSyncCautionMessage"
       />
-      <p v-if="activeLaporan?.catatanVerifikator" class="uk-form-note uk-form-note--warn" role="status">
+      <p
+        v-if="activeLaporan?.catatanVerifikator"
+        class="uk-form-note uk-form-note--warn"
+        role="status"
+      >
         Catatan verifikator: {{ activeLaporan.catatanVerifikator }}
       </p>
-      <p v-else-if="formAccessHint" class="uk-form-note" role="status">{{ formAccessHint }}</p>
+      <p v-else-if="formAccessHint" class="uk-form-note" role="status">
+        {{ formAccessHint }}
+      </p>
 
       <div class="uk-grid uk-grid--capaian">
         <div class="uk-field">
-          <label class="uk-label">Capaian indikator <span class="req">*</span></label>
+          <label class="uk-label"
+            >Capaian indikator <span class="req">*</span></label
+          >
           <p :id="capaianInputHintId" class="uk-field-hint">
             {{ capaianInputGuidance }}
           </p>
@@ -319,7 +520,9 @@
           </p>
         </div>
         <div class="uk-field uk-field--wide">
-          <label class="uk-label">Kertas kerja / link referensi <span class="req">*</span></label>
+          <label class="uk-label"
+            >Kertas kerja / link referensi <span class="req">*</span></label
+          >
           <input
             v-model="activeForm.linkReferensi"
             type="url"
@@ -346,12 +549,15 @@
               :disabled="!canEditForm"
             />
             <div class="uk-analisis-foot">
-              <span class="uk-analisis-min">Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span>
+              <span class="uk-analisis-min"
+                >Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span
+              >
               <span
                 class="uk-analisis-count tabular-nums"
                 :class="analisaTriwulanCountClass(activeForm.analisaPencapaian)"
               >
-                {{ analisaTriwulanCharLen(activeForm.analisaPencapaian) }} / {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
+                {{ analisaTriwulanCharLen(activeForm.analisaPencapaian) }} /
+                {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
               </span>
             </div>
           </div>
@@ -363,17 +569,24 @@
               v-model="activeForm.analisaPermasalahan"
               rows="3"
               class="uk-input"
-              :class="{ 'uk-input--warn': analisaFieldWarn.analisaPermasalahan }"
+              :class="{
+                'uk-input--warn': analisaFieldWarn.analisaPermasalahan,
+              }"
               :maxlength="PEMANTAUAN_ANALISIS_TW4_MAX_CHARS"
               :disabled="!canEditForm"
             />
             <div class="uk-analisis-foot">
-              <span class="uk-analisis-min">Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span>
+              <span class="uk-analisis-min"
+                >Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span
+              >
               <span
                 class="uk-analisis-count tabular-nums"
-                :class="analisaTriwulanCountClass(activeForm.analisaPermasalahan)"
+                :class="
+                  analisaTriwulanCountClass(activeForm.analisaPermasalahan)
+                "
               >
-                {{ analisaTriwulanCharLen(activeForm.analisaPermasalahan) }} / {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
+                {{ analisaTriwulanCharLen(activeForm.analisaPermasalahan) }} /
+                {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
               </span>
             </div>
           </div>
@@ -385,18 +598,25 @@
               v-model="activeForm.rencanaTindakLanjut"
               rows="3"
               class="uk-input"
-              :class="{ 'uk-input--warn': analisaFieldWarn.rencanaTindakLanjut }"
+              :class="{
+                'uk-input--warn': analisaFieldWarn.rencanaTindakLanjut,
+              }"
               :maxlength="PEMANTAUAN_ANALISIS_TW4_MAX_CHARS"
               :disabled="!canEditForm"
               placeholder="Langkah perbaikan / follow-up triwulan berikutnya…"
             />
             <div class="uk-analisis-foot">
-              <span class="uk-analisis-min">Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span>
+              <span class="uk-analisis-min"
+                >Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span
+              >
               <span
                 class="uk-analisis-count tabular-nums"
-                :class="analisaTriwulanCountClass(activeForm.rencanaTindakLanjut)"
+                :class="
+                  analisaTriwulanCountClass(activeForm.rencanaTindakLanjut)
+                "
               >
-                {{ analisaTriwulanCharLen(activeForm.rencanaTindakLanjut) }} / {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
+                {{ analisaTriwulanCharLen(activeForm.rencanaTindakLanjut) }} /
+                {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
               </span>
             </div>
           </div>
@@ -406,7 +626,9 @@
       <div v-if="levelMeta.showRencanaAksi" class="uk-ra">
         <p class="uk-ra-title">Capaian rencana aksi</p>
         <p v-if="raLoadError" class="uk-ra-empty">{{ raLoadError }}</p>
-        <p v-else-if="raPending || !raPaketReady" class="uk-ra-empty">Memuat rencana aksi yang disetujui...</p>
+        <p v-else-if="raPending || !raPaketReady" class="uk-ra-empty">
+          Memuat rencana aksi yang disetujui...
+        </p>
         <table class="uk-ra-table">
           <thead>
             <tr>
@@ -430,7 +652,9 @@
               </td>
             </tr>
             <tr v-if="!activeForm.capaianAksi.length">
-              <td colspan="3" class="uk-ra-empty">Belum ada aktivitas dari perencanaan.</td>
+              <td colspan="3" class="uk-ra-empty">
+                Belum ada aktivitas dari perencanaan.
+              </td>
             </tr>
           </tbody>
         </table>
@@ -439,7 +663,11 @@
       <div v-if="selectedTw === 'IV'" class="uk-analisis-tahunan">
         <p class="uk-block-title">Analisis capaian kinerja</p>
         <ol class="uk-analisis-list">
-          <li v-for="(label, idx) in analisisTw4Labels" :key="idx" class="uk-analisis-item">
+          <li
+            v-for="(label, idx) in analisisTw4Labels"
+            :key="idx"
+            class="uk-analisis-item"
+          >
             <span class="uk-analisis-n">{{ idx + 1 }}</span>
             <div class="uk-analisis-body">
               <label class="uk-label uk-label--plain">{{ label }}</label>
@@ -447,17 +675,24 @@
                 v-model="activeForm.analisisCapaianKinerja[idx]"
                 rows="4"
                 class="uk-input"
-                :class="{ 'uk-input--warn': analisisTw4FieldWarn[idx] || analisisTw4CountWarn(idx) }"
+                :class="{
+                  'uk-input--warn':
+                    analisisTw4FieldWarn[idx] || analisisTw4CountWarn(idx),
+                }"
                 :maxlength="PEMANTAUAN_ANALISIS_TW4_MAX_CHARS"
                 :disabled="!canEditForm"
               />
               <div class="uk-analisis-foot">
-                <span class="uk-analisis-min">Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span>
+                <span class="uk-analisis-min"
+                  >Minimal
+                  {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span
+                >
                 <span
                   class="uk-analisis-count tabular-nums"
                   :class="analisisTw4CountClass(idx)"
                 >
-                  {{ analisisTw4CharLen(idx) }} / {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
+                  {{ analisisTw4CharLen(idx) }} /
+                  {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
                 </span>
               </div>
             </div>
@@ -465,11 +700,17 @@
           <li class="uk-analisis-item uk-analisis-item--usulan">
             <span class="uk-analisis-n">8</span>
             <div class="uk-analisis-body">
-              <label class="uk-label uk-label--plain">{{ usulanTargetLabel }}</label>
+              <label class="uk-label uk-label--plain">{{
+                usulanTargetLabel
+              }}</label>
               <div class="uk-usulan-grid">
                 <div class="uk-field">
-                  <label class="uk-label">Angka usulan {{ tahunBerikut }}</label>
-                  <p class="uk-field-hint uk-field-hint--tight">{{ PEMANTAUAN_ANGKA_DESIMAL_HINT }}</p>
+                  <label class="uk-label"
+                    >Angka usulan {{ tahunBerikut }}</label
+                  >
+                  <p class="uk-field-hint uk-field-hint--tight">
+                    {{ PEMANTAUAN_ANGKA_DESIMAL_HINT }}
+                  </p>
                   <input
                     v-model="activeForm.usulanTargetTahunDepan"
                     type="text"
@@ -494,66 +735,140 @@
         </ol>
       </div>
 
-      <PemantauanLaporanRiwayatPanel
-        v-if="selectedTw"
-        :tahun="Number(tahun)"
-        :triwulan="selectedTw"
-        :tw-label="pemantauanTwLabel[selectedTw]"
-        :unit-kerja-id="unitKerjaId"
-        :unit-label="unitName"
-        :level="integrationLevel"
-        :record-id="activeInd.recordId"
-        :indikator-label="`${activeInd.kodeIk} · ${activeInd.indikatorLabel}`"
-        :local-entries="formRiwayat"
-        :refresh-token="riwayatServerRefresh"
-      />
+      <div v-if="selectedTw === 'IV'" class="uk-rtl">
+        <p class="uk-rtl-title">Rencana tindak lanjut</p>
+        <div class="uk-field uk-field--wide">
+          <label class="uk-label">
+            Uraian rencana tindak lanjut <span class="req">*</span>
+          </label>
+          <textarea
+            v-model="activeForm.rencanaTindakLanjut"
+            rows="4"
+            class="uk-input"
+            :class="{ 'uk-input--warn': rencanaTw4FieldWarn }"
+            :maxlength="PEMANTAUAN_ANALISIS_TW4_MAX_CHARS"
+            :disabled="!canEditForm"
+            placeholder="Langkah perbaikan / tindak lanjut untuk tahun berikutnya…"
+          />
+          <div class="uk-analisis-foot">
+            <span class="uk-analisis-min"
+              >Minimal {{ PEMANTAUAN_ANALISIS_TW4_MIN_CHARS }} karakter</span
+            >
+            <span
+              class="uk-analisis-count tabular-nums"
+              :class="analisaTriwulanCountClass(activeForm.rencanaTindakLanjut)"
+            >
+              {{ analisaTriwulanCharLen(activeForm.rencanaTindakLanjut) }} /
+              {{ PEMANTAUAN_ANALISIS_TW4_MAX_CHARS }}
+            </span>
+          </div>
+        </div>
+      </div>
 
       <footer v-if="canEditForm" class="uk-foot">
-        <button type="button" class="uk-btn uk-btn--ghost" :disabled="submittingLaporan" @click="saveDraft(activeInd)">
+        <button
+          type="button"
+          class="uk-btn uk-btn--ghost"
+          :disabled="submittingLaporan"
+          @click="saveDraft(activeInd)"
+        >
           Simpan draft
         </button>
-        <button type="button" class="uk-btn uk-btn--primary" :disabled="submittingLaporan" @click="kirimLaporan(activeInd)">
-          {{ submittingLaporan ? 'Mengajukan…' : 'Ajukan laporan' }}
+        <button
+          type="button"
+          class="uk-btn uk-btn--primary"
+          :disabled="submittingLaporan"
+          @click="kirimLaporan(activeInd)"
+        >
+          {{ submittingLaporan ? "Mengajukan…" : "Ajukan laporan" }}
         </button>
       </footer>
       <p v-else class="uk-readonly-foot">Hanya baca</p>
     </section>
+
+    <Teleport to="body">
+      <div
+        v-if="riwayatModalTw && activeInd"
+        class="uk-riwayat-overlay"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`Riwayat pengajuan ${pemantauanTwLabel[riwayatModalTw]}`"
+        @click.self="onRiwayatOverlayClick"
+      >
+        <div class="uk-riwayat-dialog">
+          <header class="uk-riwayat-dialog__head">
+            <div>
+              <h3 class="uk-riwayat-dialog__title">Riwayat pengajuan</h3>
+              <p class="uk-riwayat-dialog__sub">
+                {{ pemantauanTwLabel[riwayatModalTw] }} ·
+                {{ activeInd.kodeIk }} · {{ activeInd.indikatorLabel }}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="uk-riwayat-dialog__close"
+              @click="closeRiwayatModal"
+            >
+              Tutup
+            </button>
+          </header>
+          <div class="uk-riwayat-dialog__body">
+            <PemantauanLaporanRiwayatPanel
+              embedded
+              @versi-detail-open="riwayatVersiDetailOpen = $event"
+              :tahun="Number(tahun)"
+              :triwulan="riwayatModalTw"
+              :tw-label="pemantauanTwLabel[riwayatModalTw]"
+              :unit-kerja-id="unitKerjaId"
+              :unit-label="unitName"
+              :level="integrationLevel"
+              :record-id="activeInd.recordId"
+              :indikator-label="`${activeInd.kodeIk} · ${activeInd.indikatorLabel}`"
+              :local-entries="modalRiwayatEntries"
+              :refresh-token="riwayatServerRefresh"
+            />
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import {
   IconCalendarEvent,
   IconCalendarStats,
   IconChevronRight,
   IconFileText,
+  IconInfoCircle,
   IconLock,
+  IconPencil,
   IconTarget,
-} from '@tabler/icons-vue'
-import { usePemantauanTriwulanAccess } from '~/composables/usePemantauanTriwulanAccess'
-import { useVerifikatorLevelInputAccess } from '~/composables/useVerifikatorLevelInputAccess'
-import UnitInputLockBanner from '@/components/unit/UnitInputLockBanner.vue'
-import Alert from '@/components/UI/UiAlert.vue'
-import { unitInputAccessKey } from '@/utils/verifikatorInputAccessKeys'
+} from "@tabler/icons-vue";
+import { usePemantauanTriwulanAccess } from "~/composables/usePemantauanTriwulanAccess";
+import { useVerifikatorLevelInputAccess } from "~/composables/useVerifikatorLevelInputAccess";
+import UnitInputLockBanner from "@/components/unit/UnitInputLockBanner.vue";
+import Alert from "@/components/UI/UiAlert.vue";
+import { unitInputAccessKey } from "@/utils/verifikatorInputAccessKeys";
 import {
   resolveUnitInputLockLevel,
   unitInputLockIndikatorHint,
   type UnitInputLockLevel,
-} from '@/utils/unitInputLockDisplay'
+} from "@/utils/unitInputLockDisplay";
 import {
   buildUnitPemantauanIndicators,
   resolveUnitPemantauanPk,
   type UnitPemantauanIndicatorRow,
-} from '@/utils/buildUnitPemantauanIndicators'
+} from "@/utils/buildUnitPemantauanIndicators";
 import {
   UNIT_PEMANTAUAN_LEVEL,
   type UnitPemantauanLevel,
-} from '@/utils/unitPemantauanLevelConfig'
-import FilterDropdown from '@/components/FilterDropdown.vue'
-import { useAuthUser } from '~/composables/useAuthUser'
-import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
-import { useRenstraPeriodScope } from '@/composables/useRenstraPeriodScope'
+} from "@/utils/unitPemantauanLevelConfig";
+import FilterDropdown from "@/components/FilterDropdown.vue";
+import { useAuthUser } from "~/composables/useAuthUser";
+import { getRenstraDefaultYear } from "@/utils/masterSasaranDisplay";
+import { useRenstraPeriodScope } from "@/composables/useRenstraPeriodScope";
 import {
   computeCapaianPct,
   getLevelLaporan,
@@ -561,15 +876,18 @@ import {
   syncLevelLaporanToBackendAsync,
   type LaporanTriwulan,
   type LevelLaporanCapaianLine,
-} from '@/utils/kinerjaIntegrationStore'
-import { useKinerjaIntegrationSync } from '~/composables/useKinerjaIntegrationSync'
+} from "@/utils/kinerjaIntegrationStore";
+import { useKinerjaIntegrationSync } from "~/composables/useKinerjaIntegrationSync";
 import {
   parsePemantauanOptionalInput,
   pemantauanCapaianInputGuidance,
   PEMANTAUAN_ANGKA_DESIMAL_HINT,
-} from '@/utils/pemantauanDisplay'
-import { hydrateLevelLaporanFromServer } from '@/utils/levelLaporanApi'
-import { laporanSyncKey, useLaporanSyncState } from '@/utils/levelLaporanSyncStatus'
+} from "@/utils/pemantauanDisplay";
+import { hydrateLevelLaporanFromServer } from "@/utils/levelLaporanApi";
+import {
+  laporanSyncKey,
+  useLaporanSyncState,
+} from "@/utils/levelLaporanSyncStatus";
 import {
   capaianAksiFromPerencanaan,
   groupBySasaranKey,
@@ -577,7 +895,7 @@ import {
   PEMANTAUAN_TW_ORDER,
   pemantauanLaporanStatusLabel,
   pemantauanLaporanStatusTone,
-} from '@/utils/unitPemantauanTriwulan'
+} from "@/utils/unitPemantauanTriwulan";
 import {
   emptyAnalisisTw4Payload,
   PEMANTAUAN_ANALISIS_TW4_LABELS,
@@ -586,110 +904,126 @@ import {
   PEMANTAUAN_USULAN_TARGET_LABEL,
   validatePemantauanAnalisaTriwulan,
   validatePemantauanAnalisisTw4,
-} from '@/utils/pemantauanAnalisisTw4'
-import { rencanaAksiApiUrl, scopedRencanaAksiQuery } from '@/utils/rencanaAksiApiQuery'
-import { useToast } from '#imports'
+  validatePemantauanRencanaTindakLanjut,
+} from "@/utils/pemantauanAnalisisTw4";
+import {
+  rencanaAksiApiUrl,
+  scopedRencanaAksiQuery,
+} from "@/utils/rencanaAksiApiQuery";
+import { useToast } from "#imports";
 import {
   formatRiwayatWaktu,
   synthesizeRiwayatFromLaporan,
   type LevelLaporanRiwayatEntry,
-} from '@/utils/laporanRiwayat'
-import PemantauanLaporanRiwayatPanel from '@/components/pemantauan/PemantauanLaporanRiwayatPanel.vue'
-import { hydrateKegiatanPkFromApi } from '@/utils/kegiatanPkUsulanApi'
-import { hydrateProgramPkFromApi } from '@/utils/programPkUsulanApi'
-import { hydrateStrategisPkFromApi } from '@/utils/strategisPkUsulanApi'
+} from "@/utils/laporanRiwayat";
+import PemantauanLaporanRiwayatPanel from "@/components/pemantauan/PemantauanLaporanRiwayatPanel.vue";
+import { hydrateKegiatanPkFromApi } from "@/utils/kegiatanPkUsulanApi";
+import { hydrateProgramPkFromApi } from "@/utils/programPkUsulanApi";
+import { hydrateStrategisPkFromApi } from "@/utils/strategisPkUsulanApi";
 import {
   hydrateRaPaketFromApi,
   raPaketAnchorIndikatorId,
   type RaPaketUsulanApiRow,
-} from '@/utils/raPaketUsulanApi'
+} from "@/utils/raPaketUsulanApi";
 
 const props = withDefaults(
   defineProps<{
-    level?: UnitPemantauanLevel
-    delegateUnitKerjaId?: number | null
-    delegateUnitLabel?: string
-    embeddedAdmin?: boolean
-    superAdminActor?: boolean
-    initialTahun?: number | null
-    initialIndicatorId?: number | null
-    initialTriwulan?: LaporanTriwulan | null
+    level?: UnitPemantauanLevel;
+    delegateUnitKerjaId?: number | null;
+    delegateUnitLabel?: string;
+    embeddedAdmin?: boolean;
+    superAdminActor?: boolean;
+    initialTahun?: number | null;
+    initialIndicatorId?: number | null;
+    initialTriwulan?: LaporanTriwulan | null;
   }>(),
-  { level: 'kegiatan', embeddedAdmin: false, superAdminActor: false },
-)
+  { level: "kegiatan", embeddedAdmin: false, superAdminActor: false },
+);
 
-const emit = defineEmits<{ 'wizard-back': []; submitted: [] }>()
+const emit = defineEmits<{ "wizard-back": []; submitted: [] }>();
 
-const levelMeta = computed(() => UNIT_PEMANTAUAN_LEVEL[props.level])
-const integrationLevel = computed(() => levelMeta.value.integrationLevel)
+const levelMeta = computed(() => UNIT_PEMANTAUAN_LEVEL[props.level]);
+const integrationLevel = computed(() => levelMeta.value.integrationLevel);
 
-type IndicatorModel = UnitPemantauanIndicatorRow
+type IndicatorModel = UnitPemantauanIndicatorRow;
 
 type FormState = {
-  realisasi: string
-  linkReferensi: string
-  analisaPencapaian: string
-  analisaPermasalahan: string
-  rencanaTindakLanjut: string
-  analisisCapaianKinerja: string[]
-  usulanTargetTahunDepan: string
-  usulanTargetAlasan: string
-  capaianAksi: LevelLaporanCapaianLine[]
-}
+  realisasi: string;
+  linkReferensi: string;
+  analisaPencapaian: string;
+  analisaPermasalahan: string;
+  rencanaTindakLanjut: string;
+  analisisCapaianKinerja: string[];
+  usulanTargetTahunDepan: string;
+  usulanTargetAlasan: string;
+  capaianAksi: LevelLaporanCapaianLine[];
+};
 
-const toast = useToast()
-const { authUser } = useAuthUser()
+const toast = useToast();
+const { authUser } = useAuthUser();
 const unitName = computed(() => {
-  const delegated = String(props.delegateUnitLabel ?? '').trim()
-  if (delegated) return delegated
-  return String(authUser.value?.unit_kerja || '').trim()
-})
+  const delegated = String(props.delegateUnitLabel ?? "").trim();
+  if (delegated) return delegated;
+  return String(authUser.value?.unit_kerja || "").trim();
+});
 const tahun = ref(
   props.initialTahun != null && Number.isFinite(props.initialTahun)
     ? Number(props.initialTahun)
     : getRenstraDefaultYear(),
-)
-const { yearOptions, canMutateRenstraData } = useRenstraPeriodScope()
-const twOrder = PEMANTAUAN_TW_ORDER
-const pemantauanTwLabel = PEMANTAUAN_TW_LABEL
+);
+const { yearOptions, canMutateRenstraData } = useRenstraPeriodScope();
+const twOrder = PEMANTAUAN_TW_ORDER;
+const pemantauanTwLabel = PEMANTAUAN_TW_LABEL;
 const twShort: Record<LaporanTriwulan, string> = {
-  I: 'TW 1',
-  II: 'TW 2',
-  III: 'TW 3',
-  IV: 'TW 4',
-}
-const analisisTw4Labels = PEMANTAUAN_ANALISIS_TW4_LABELS
-const usulanTargetLabel = PEMANTAUAN_USULAN_TARGET_LABEL
+  I: "TW 1",
+  II: "TW 2",
+  III: "TW 3",
+  IV: "TW 4",
+};
+const analisisTw4Labels = PEMANTAUAN_ANALISIS_TW4_LABELS;
+const usulanTargetLabel = PEMANTAUAN_USULAN_TARGET_LABEL;
 
-const selectedRowKey = ref<string | null>(null)
-const selectedTw = ref<LaporanTriwulan | null>(null)
+const selectedRowKey = ref<string | null>(null);
+const selectedTw = ref<LaporanTriwulan | null>(null);
 const view = computed(() => {
-  if (!selectedRowKey.value) return 'rekap'
-  if (!selectedTw.value) return 'panel'
-  return 'form'
-})
+  if (!selectedRowKey.value) return "rekap";
+  if (!selectedTw.value) return "panel";
+  return "form";
+});
 
-const integrationRev = ref(0)
-const riwayatServerRefresh = ref(0)
-const submittingLaporan = ref(false)
-const analisaSubmitWarn = ref(false)
-const analisisTw4SubmitWarn = ref(false)
+const integrationRev = ref(0);
+const riwayatServerRefresh = ref(0);
+const riwayatModalTw = ref<LaporanTriwulan | null>(null);
+/** Rekapan pengajuan (Lihat isi) terbuka di atas dialog riwayat */
+const riwayatVersiDetailOpen = ref(false);
+const submittingLaporan = ref(false);
+const analisaSubmitWarn = ref(false);
+const analisisTw4SubmitWarn = ref(false);
 
-const raApiRaw = ref<unknown>([])
-const raPaketRows = ref<RaPaketUsulanApiRow[]>([])
-const raPaketReady = ref(false)
-const raPending = ref(false)
-const raLoadError = ref('')
-const { activeTw, twAccess } = usePemantauanTriwulanAccess(integrationLevel.value, tahun)
+const raApiRaw = ref<unknown>([]);
+const raPaketRows = ref<RaPaketUsulanApiRow[]>([]);
+const raPaketReady = ref(false);
+const raPending = ref(false);
+const raLoadError = ref("");
+const { activeTw, twAccess } = usePemantauanTriwulanAccess(
+  integrationLevel.value,
+  tahun,
+);
 
-const laporanInputScopeKey = computed(() => `laporan-${props.level}-${tahun.value}`)
-const { allRowsOpen, isUnitInputOpen, isIndikatorInputOpen, reloadInputAccess } =
-  useVerifikatorLevelInputAccess(laporanInputScopeKey)
+const laporanInputScopeKey = computed(
+  () => `laporan-${props.level}-${tahun.value}`,
+);
+const {
+  allRowsOpen,
+  isUnitInputOpen,
+  isIndikatorInputOpen,
+  reloadInputAccess,
+} = useVerifikatorLevelInputAccess(laporanInputScopeKey);
 
 function laporanInputLockLevel(ind: IndicatorModel): UnitInputLockLevel {
-  if (props.superAdminActor) return 'open'
-  void integrationRev.value
-  const unitKey = unitInputAccessKey(unitKerjaId.value, unitName.value)
+  if (props.superAdminActor) return "open";
+  void integrationRev.value;
+  const unitKey = unitInputAccessKey(unitKerjaId.value, unitName.value);
   return resolveUnitInputLockLevel({
     globalOpen: allRowsOpen.value,
     unitOpen: isUnitInputOpen(unitKey),
@@ -699,338 +1033,390 @@ function laporanInputLockLevel(ind: IndicatorModel): UnitInputLockLevel {
       ind.recordId,
       ind.rowKey,
     ),
-  })
+  });
 }
 
 function laporanButtonLabel(ind: IndicatorModel): string {
-  return laporanInputLockLevel(ind) === 'open' ? 'Isi laporan' : 'Lihat laporan'
+  return laporanInputLockLevel(ind) === "open"
+    ? "Isi laporan"
+    : "Lihat laporan";
 }
 
 function laporanButtonTitle(ind: IndicatorModel): string {
-  const lock = laporanInputLockLevel(ind)
-  if (lock === 'open') return 'Buka pengisian laporan'
-  return unitInputLockIndikatorHint(lock, 'generic')
+  const lock = laporanInputLockLevel(ind);
+  if (lock === "open") return "Buka pengisian laporan";
+  return unitInputLockIndikatorHint(lock, "generic");
 }
 
-const activeTwShort = computed(() => (activeTw.value ? twShort[activeTw.value] : ''))
+const activeTwShort = computed(() =>
+  activeTw.value ? twShort[activeTw.value] : "",
+);
 
 const activeTwChip = computed(() => {
-  if (!activeTw.value) return ''
-  return `${twShort[activeTw.value]} · aktif`
-})
+  if (!activeTw.value) return "";
+  return `${twShort[activeTw.value]} · aktif`;
+});
 
 const rekapMeta = computed(() => {
-  if (loading.value || !indicators.value.length) return ''
-  const nIk = indicators.value.length
-  const nSk = sasaranGroups.value.length
-  return `${nIk} indikator · ${nSk} sasaran · ${tahun.value}`
-})
+  if (loading.value || !indicators.value.length) return "";
+  const nIk = indicators.value.length;
+  const nSk = sasaranGroups.value.length;
+  return `${nIk} indikator · ${nSk} sasaran · ${tahun.value}`;
+});
 
 const unitKerjaId = computed((): number | null => {
-  const delegated = props.delegateUnitKerjaId
-  if (delegated != null && Number.isFinite(Number(delegated)) && Number(delegated) > 0) {
-    return Number(delegated)
+  const delegated = props.delegateUnitKerjaId;
+  if (
+    delegated != null &&
+    Number.isFinite(Number(delegated)) &&
+    Number(delegated) > 0
+  ) {
+    return Number(delegated);
   }
-  const u = authUser.value
+  const u = authUser.value;
   if (u?.unit_kerja_id != null && Number.isFinite(Number(u.unit_kerja_id))) {
-    return Number(u.unit_kerja_id)
+    return Number(u.unit_kerja_id);
   }
   for (const r of u?.roles ?? []) {
     if (r.unit_kerja_id != null && Number.isFinite(Number(r.unit_kerja_id))) {
-      return Number(r.unit_kerja_id)
+      return Number(r.unit_kerja_id);
     }
   }
-  return null
-})
+  return null;
+});
 
-const masterRaw = ref<unknown>([])
-const loading = ref(false)
+const masterRaw = ref<unknown>([]);
+const loading = ref(false);
 /** false = API kinerja_level_laporan tidak ada (backend/migrasi belum siap). */
-const levelLaporanServerReady = ref(true)
+const levelLaporanServerReady = ref(true);
 
 async function probeLaporanServer() {
-  const y = Number(tahun.value)
-  if (!Number.isFinite(y)) return
+  const y = Number(tahun.value);
+  if (!Number.isFinite(y)) return;
   try {
     const n = await hydrateLevelLaporanFromServer({
       tahun: y,
       level: integrationLevel.value,
       unitKerjaId: unitKerjaId.value,
-    })
-    levelLaporanServerReady.value = n !== -2
+    });
+    levelLaporanServerReady.value = n !== -2;
   } catch {
-    levelLaporanServerReady.value = false
+    levelLaporanServerReady.value = false;
   }
 }
 
 async function loadMaster() {
-  loading.value = true
+  loading.value = true;
   try {
-    const cfg = levelMeta.value
-    const uid = unitKerjaId.value
+    const cfg = levelMeta.value;
+    const uid = unitKerjaId.value;
     if (uid != null && cfg.masterUnitApi) {
       try {
-        const scoped = await $fetch<unknown>(cfg.masterUnitApi(uid))
+        const scoped = await $fetch<unknown>(cfg.masterUnitApi(uid));
         if (unwrapList(scoped).length) {
-          masterRaw.value = scoped
-          return
+          masterRaw.value = scoped;
+          return;
         }
       } catch {
         /* fallback */
       }
     }
-    masterRaw.value = await $fetch<unknown>(cfg.masterListApi)
+    masterRaw.value = await $fetch<unknown>(cfg.masterListApi);
   } catch {
-    masterRaw.value = []
+    masterRaw.value = [];
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 async function syncIntegrationFromApi() {
-  const y = Number(tahun.value)
-  const uid = unitKerjaId.value
-  if (!Number.isFinite(y)) return
-  raPaketReady.value = false
-  raPaketRows.value = []
+  const y = Number(tahun.value);
+  const uid = unitKerjaId.value;
+  if (!Number.isFinite(y)) return;
+  raPaketReady.value = false;
+  raPaketRows.value = [];
   try {
-    if (props.level === 'strategis') {
-      await hydrateStrategisPkFromApi({ tahun: y, unitKerjaId: uid })
-    } else if (props.level === 'program') {
-      await hydrateProgramPkFromApi({ tahun: y, unitKerjaId: uid })
+    if (props.level === "strategis") {
+      await hydrateStrategisPkFromApi({ tahun: y, unitKerjaId: uid });
+    } else if (props.level === "program") {
+      await hydrateProgramPkFromApi({ tahun: y, unitKerjaId: uid });
     } else {
-      await hydrateKegiatanPkFromApi({ tahun: y, unitKerjaId: uid })
+      await hydrateKegiatanPkFromApi({ tahun: y, unitKerjaId: uid });
     }
-    const packages = await hydrateRaPaketFromApi({ tahun: y, unitKerjaId: uid ?? undefined })
-    if (y !== Number(tahun.value) || uid !== unitKerjaId.value) return
-    raPaketRows.value = packages
-    raPaketReady.value = true
-    integrationRev.value++
+    const packages = await hydrateRaPaketFromApi({
+      tahun: y,
+      unitKerjaId: uid ?? undefined,
+    });
+    if (y !== Number(tahun.value) || uid !== unitKerjaId.value) return;
+    raPaketRows.value = packages;
+    raPaketReady.value = true;
+    integrationRev.value++;
   } catch (error) {
-    console.error('Gagal memuat data integrasi pemantauan:', error)
-    toast.error('Gagal memuat pemantauan', 'Data perencanaan belum dapat disinkronkan. Muat ulang halaman.')
+    console.error("Gagal memuat data integrasi pemantauan:", error);
+    toast.error(
+      "Gagal memuat pemantauan",
+      "Data perencanaan belum dapat disinkronkan. Muat ulang halaman.",
+    );
   }
 }
 
 async function refreshPemantauanData() {
-  await Promise.all([loadMaster(), syncIntegrationFromApi(), probeLaporanServer()])
+  await Promise.all([
+    loadMaster(),
+    syncIntegrationFromApi(),
+    probeLaporanServer(),
+  ]);
 }
 
-onMounted(() => void refreshPemantauanData())
-watch(tahun, () => void refreshPemantauanData())
-watch(() => props.level, () => void refreshPemantauanData())
+onMounted(() => void refreshPemantauanData());
+watch(tahun, () => void refreshPemantauanData());
+watch(
+  () => props.level,
+  () => void refreshPemantauanData(),
+);
 
 useKinerjaIntegrationSync(() => {
-  integrationRev.value++
-  void reloadInputAccess()
-  const rk = selectedRowKey.value
-  const tw = selectedTw.value
+  integrationRev.value++;
+  void reloadInputAccess();
+  const rk = selectedRowKey.value;
+  const tw = selectedTw.value;
   if (rk && tw) {
-    ensureForm(rk, tw)
-    const ind = activeInd.value
-    const f = forms[formStorageKey(rk, tw)]
+    ensureForm(rk, tw);
+    const ind = activeInd.value;
+    const f = forms[formStorageKey(rk, tw)];
     if (ind && f) {
-      const y = Number(tahun.value)
-      const lap = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw)
-      if (formHasUnsavedDraft(f, lap)) return
+      const y = Number(tahun.value);
+      const lap = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw);
+      if (formHasUnsavedDraft(f, lap)) return;
     }
   }
-  syncActiveForm()
-})
+  syncActiveForm();
+});
 
-const forms = reactive<Record<string, FormState>>({})
+const forms = reactive<Record<string, FormState>>({});
 
 function unwrapList(raw: unknown): Record<string, unknown>[] {
-  if (Array.isArray(raw)) return raw as Record<string, unknown>[]
-  if (raw && typeof raw === 'object' && Array.isArray((raw as { data?: unknown }).data)) {
-    return (raw as { data: Record<string, unknown>[] }).data
+  if (Array.isArray(raw)) return raw as Record<string, unknown>[];
+  if (
+    raw &&
+    typeof raw === "object" &&
+    Array.isArray((raw as { data?: unknown }).data)
+  ) {
+    return (raw as { data: Record<string, unknown>[] }).data;
   }
-  return []
+  return [];
 }
 
 const indicators = computed((): IndicatorModel[] => {
-  void integrationRev.value
+  void integrationRev.value;
   return buildUnitPemantauanIndicators(
     props.level,
     masterRaw.value,
     tahun.value,
     unitName.value.toLowerCase(),
     unitKerjaId.value,
-  )
-})
+  );
+});
 
 const sasaranGroups = computed(() => {
-  const grouped = groupBySasaranKey(indicators.value)
+  const grouped = groupBySasaranKey(indicators.value);
   return grouped.map((g) => {
-    const first = g.items[0]
+    const first = g.items[0];
     return {
       sasaranKey: g.sasaranKey,
-      kode: first?.kode ?? 'SK',
+      kode: first?.kode ?? "SK",
       sasaranTitle: first?.sasaranTitle ?? levelMeta.value.title,
       items: g.items,
-    }
-  })
-})
+    };
+  });
+});
 
 const activeInd = computed(() =>
-  selectedRowKey.value ? indicators.value.find((i) => i.rowKey === selectedRowKey.value) ?? null : null,
-)
+  selectedRowKey.value
+    ? (indicators.value.find((i) => i.rowKey === selectedRowKey.value) ?? null)
+    : null,
+);
 
-let raRequestId = 0
-watch([
-  () => props.level,
-  unitKerjaId,
-  tahun,
-  () => activeInd.value?.indikatorKinerjaId,
-  () => activeInd.value?.recordId,
-  selectedTw,
-], async () => {
-  const requestId = ++raRequestId
-  raApiRaw.value = []
-  raLoadError.value = ''
-  const ind = activeInd.value
-  const uid = unitKerjaId.value
-  const y = Number(tahun.value)
-  const indicatorId = Number(ind?.indikatorKinerjaId ?? ind?.recordId ?? 0)
-  if (!ind || !selectedTw.value) {
-    raPending.value = false
-    return
-  }
-  if (!(uid && uid > 0 && indicatorId > 0 && Number.isFinite(y))) {
-    raPending.value = false
-    raLoadError.value = 'Unit, indikator, atau tahun belum tersedia; rencana aksi tidak dapat dimuat.'
-    return
-  }
-  const level = props.level
-  const urlForYear = (year: number) => rencanaAksiApiUrl(scopedRencanaAksiQuery({
-    planningLevel: level,
-    unitKerjaId: uid,
-    tahun: year,
-    indikatorStrategisId: level === 'strategis' ? indicatorId : null,
-    indikatorProgramId: level === 'program' ? indicatorId : null,
-    indikatorKinerjaId: level === 'kegiatan' ? indicatorId : null,
-  }))
-  raPending.value = true
-  try {
-    const current = await $fetch<unknown>(urlForYear(y))
-    if (requestId !== raRequestId) return
-    raApiRaw.value = current
-  } catch (error) {
-    if (requestId !== raRequestId) return
-    console.error('Gagal memuat rencana aksi pemantauan:', error)
-    raLoadError.value = 'Gagal memuat rencana aksi dari server. Muat ulang halaman.'
-  } finally {
-    if (requestId === raRequestId) raPending.value = false
-  }
-}, { immediate: true })
+let raRequestId = 0;
+watch(
+  [
+    () => props.level,
+    unitKerjaId,
+    tahun,
+    () => activeInd.value?.indikatorKinerjaId,
+    () => activeInd.value?.recordId,
+    selectedTw,
+  ],
+  async () => {
+    const requestId = ++raRequestId;
+    raApiRaw.value = [];
+    raLoadError.value = "";
+    const ind = activeInd.value;
+    const uid = unitKerjaId.value;
+    const y = Number(tahun.value);
+    const indicatorId = Number(ind?.indikatorKinerjaId ?? ind?.recordId ?? 0);
+    if (!ind || !selectedTw.value) {
+      raPending.value = false;
+      return;
+    }
+    if (!(uid && uid > 0 && indicatorId > 0 && Number.isFinite(y))) {
+      raPending.value = false;
+      raLoadError.value =
+        "Unit, indikator, atau tahun belum tersedia; rencana aksi tidak dapat dimuat.";
+      return;
+    }
+    const level = props.level;
+    const urlForYear = (year: number) =>
+      rencanaAksiApiUrl(
+        scopedRencanaAksiQuery({
+          planningLevel: level,
+          unitKerjaId: uid,
+          tahun: year,
+          indikatorStrategisId: level === "strategis" ? indicatorId : null,
+          indikatorProgramId: level === "program" ? indicatorId : null,
+          indikatorKinerjaId: level === "kegiatan" ? indicatorId : null,
+        }),
+      );
+    raPending.value = true;
+    try {
+      const current = await $fetch<unknown>(urlForYear(y));
+      if (requestId !== raRequestId) return;
+      raApiRaw.value = current;
+    } catch (error) {
+      if (requestId !== raRequestId) return;
+      console.error("Gagal memuat rencana aksi pemantauan:", error);
+      raLoadError.value =
+        "Gagal memuat rencana aksi dari server. Muat ulang halaman.";
+    } finally {
+      if (requestId === raRequestId) raPending.value = false;
+    }
+  },
+  { immediate: true },
+);
 
 const activeRaApproved = computed(() => {
-  const ind = activeInd.value
-  const uid = unitKerjaId.value
-  const indicatorId = Number(ind?.indikatorKinerjaId ?? ind?.recordId ?? 0)
-  return raPaketReady.value && !!uid && indicatorId > 0 && raPaketRows.value.some((row) =>
-    row.planningLevel === props.level && Number(row.unitKerjaId) === uid &&
-    Number(row.tahun) === Number(tahun.value) &&
-    raPaketAnchorIndikatorId(row) === indicatorId && row.status === 'approved',
-  )
-})
+  const ind = activeInd.value;
+  const uid = unitKerjaId.value;
+  const indicatorId = Number(ind?.indikatorKinerjaId ?? ind?.recordId ?? 0);
+  return (
+    raPaketReady.value &&
+    !!uid &&
+    indicatorId > 0 &&
+    raPaketRows.value.some(
+      (row) =>
+        row.planningLevel === props.level &&
+        Number(row.unitKerjaId) === uid &&
+        Number(row.tahun) === Number(tahun.value) &&
+        raPaketAnchorIndikatorId(row) === indicatorId &&
+        row.status === "approved",
+    )
+  );
+});
 
 function formStorageKey(rowKey: string, tw: LaporanTriwulan) {
-  return `${rowKey}::${tw}`
+  return `${rowKey}::${tw}`;
 }
 
 function defaultFormState(): FormState {
   return {
-    realisasi: '',
-    linkReferensi: '',
-    analisaPencapaian: '',
-    analisaPermasalahan: '',
-    rencanaTindakLanjut: '',
+    realisasi: "",
+    linkReferensi: "",
+    analisaPencapaian: "",
+    analisaPermasalahan: "",
+    rencanaTindakLanjut: "",
     analisisCapaianKinerja: emptyAnalisisTw4Payload(),
-    usulanTargetTahunDepan: '',
-    usulanTargetAlasan: '',
+    usulanTargetTahunDepan: "",
+    usulanTargetAlasan: "",
     capaianAksi: [],
-  }
+  };
 }
 
 function ensureForm(rowKey: string, tw: LaporanTriwulan) {
-  const key = formStorageKey(rowKey, tw)
-  if (!forms[key]) forms[key] = defaultFormState()
+  const key = formStorageKey(rowKey, tw);
+  if (!forms[key]) forms[key] = defaultFormState();
 }
 
 const activeForm = computed((): FormState => {
-  const rk = selectedRowKey.value
-  const tw = selectedTw.value
+  const rk = selectedRowKey.value;
+  const tw = selectedTw.value;
   if (!rk || !tw) {
-    if (!forms.__idle__) forms.__idle__ = defaultFormState()
-    return forms.__idle__!
+    if (!forms.__idle__) forms.__idle__ = defaultFormState();
+    return forms.__idle__!;
   }
-  ensureForm(rk, tw)
-  return forms[formStorageKey(rk, tw)]!
-})
+  ensureForm(rk, tw);
+  return forms[formStorageKey(rk, tw)]!;
+});
 
 const analisaFieldWarn = computed(() => {
-  if (selectedTw.value === 'IV') {
+  if (selectedTw.value === "IV") {
     return {
       analisaPencapaian: false,
       analisaPermasalahan: false,
       rencanaTindakLanjut: false,
-    }
+    };
   }
-  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS
-  const f = activeForm.value
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS;
+  const f = activeForm.value;
   const fieldWarn = (text: string) => {
-    const len = text.trim().length
-    if (analisaSubmitWarn.value) return len < min
-    return len > 0 && len < min
-  }
+    const len = text.trim().length;
+    if (analisaSubmitWarn.value) return len < min;
+    return len > 0 && len < min;
+  };
   return {
     analisaPencapaian: fieldWarn(f.analisaPencapaian),
     analisaPermasalahan: fieldWarn(f.analisaPermasalahan),
     rencanaTindakLanjut: fieldWarn(f.rencanaTindakLanjut),
-  }
-})
+  };
+});
 
 function analisaTriwulanCharLen(text: string): number {
-  return String(text ?? '').trim().length
+  return String(text ?? "").trim().length;
 }
 
 function analisaTriwulanCountClass(text: string): string {
-  const len = analisaTriwulanCharLen(text)
-  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS
-  if (len >= min) return 'uk-analisis-count--ok'
-  if (len > 0) return 'uk-analisis-count--warn'
-  return ''
+  const len = analisaTriwulanCharLen(text);
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS;
+  if (len >= min) return "uk-analisis-count--ok";
+  if (len > 0) return "uk-analisis-count--warn";
+  return "";
 }
 
 const analisisTw4FieldWarn = computed(() => {
-  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS
-  if (!analisisTw4SubmitWarn.value || selectedTw.value !== 'IV') {
-    return activeForm.value.analisisCapaianKinerja.map(() => false)
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS;
+  if (!analisisTw4SubmitWarn.value || selectedTw.value !== "IV") {
+    return activeForm.value.analisisCapaianKinerja.map(() => false);
   }
   return activeForm.value.analisisCapaianKinerja.map((s) => {
-    const len = s.trim().length
-    return len > 0 && len < min
-  })
-})
+    const len = s.trim().length;
+    return len > 0 && len < min;
+  });
+});
 
 function analisisTw4CharLen(idx: number): number {
-  return (activeForm.value.analisisCapaianKinerja[idx] ?? '').trim().length
+  return (activeForm.value.analisisCapaianKinerja[idx] ?? "").trim().length;
 }
 
 function analisisTw4CountWarn(idx: number): boolean {
-  const len = analisisTw4CharLen(idx)
-  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS
-  return len > 0 && len < min
+  const len = analisisTw4CharLen(idx);
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS;
+  return len > 0 && len < min;
 }
 
 function analisisTw4CountClass(idx: number): string {
-  const len = analisisTw4CharLen(idx)
-  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS
-  if (len >= min) return 'uk-analisis-count--ok'
-  if (len > 0) return 'uk-analisis-count--warn'
-  return ''
+  const len = analisisTw4CharLen(idx);
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS;
+  if (len >= min) return "uk-analisis-count--ok";
+  if (len > 0) return "uk-analisis-count--warn";
+  return "";
 }
+
+const rencanaTw4FieldWarn = computed(() => {
+  if (selectedTw.value !== "IV") return false;
+  const min = PEMANTAUAN_ANALISIS_TW4_MIN_CHARS;
+  const len = analisaTriwulanCharLen(activeForm.value.rencanaTindakLanjut);
+  if (analisisTw4SubmitWarn.value) return len < min;
+  return len > 0 && len < min;
+});
 
 function aktivitasFromSources(
   recordId: number | string,
@@ -1038,7 +1424,7 @@ function aktivitasFromSources(
   y: number,
   lap?: ReturnType<typeof getLevelLaporan> | null,
 ): LevelLaporanCapaianLine[] {
-  if (!levelMeta.value.showRencanaAksi) return lap?.capaianAksi ?? []
+  if (!levelMeta.value.showRencanaAksi) return lap?.capaianAksi ?? [];
   return capaianAksiFromPerencanaan(raApiRaw.value, {
     level: props.level,
     indikatorId: Number(indikatorKinerjaId ?? recordId),
@@ -1046,130 +1432,151 @@ function aktivitasFromSources(
     tahun: y,
     approved: activeRaApproved.value,
     saved: lap?.capaianAksi,
-  })
+  });
 }
 
 function mergeCapaianAksiDraft(
   incoming: LevelLaporanCapaianLine[],
   previous: LevelLaporanCapaianLine[],
 ): LevelLaporanCapaianLine[] {
-  const prevById = new Map(previous.map((l) => [l.id, l.capaian]))
+  const prevById = new Map(previous.map((l) => [l.id, l.capaian]));
   return incoming.map((line) => {
-    const draft = prevById.get(line.id) ?? line.capaian
-    return { ...line, capaian: draft }
-  })
+    const draft = prevById.get(line.id) ?? line.capaian;
+    return { ...line, capaian: draft };
+  });
 }
 
 function formHasUnsavedDraft(
   f: FormState,
   lap: ReturnType<typeof getLevelLaporan> | null | undefined,
 ): boolean {
-  const lapR = lap?.realisasi != null ? String(lap.realisasi).trim() : ''
-  if (f.realisasi.trim() !== lapR) return true
+  const lapR = lap?.realisasi != null ? String(lap.realisasi).trim() : "";
+  if (f.realisasi.trim() !== lapR) return true;
 
-  const lapLink = (lap?.linkReferensi ?? '').trim()
-  if (f.linkReferensi.trim() !== lapLink) return true
+  const lapLink = (lap?.linkReferensi ?? "").trim();
+  if (f.linkReferensi.trim() !== lapLink) return true;
 
-  if (selectedTw.value !== 'IV') {
-    const ap = (lap?.analisaPencapaian ?? '').trim()
-    const am = (lap?.analisaPermasalahan ?? '').trim()
-    const rtl = (lap?.rencanaTindakLanjut ?? '').trim()
-    if (f.analisaPencapaian.trim() !== ap) return true
-    if (f.analisaPermasalahan.trim() !== am) return true
-    if (f.rencanaTindakLanjut.trim() !== rtl) return true
+  if (selectedTw.value !== "IV") {
+    const ap = (lap?.analisaPencapaian ?? "").trim();
+    const am = (lap?.analisaPermasalahan ?? "").trim();
+    const rtl = (lap?.rencanaTindakLanjut ?? "").trim();
+    if (f.analisaPencapaian.trim() !== ap) return true;
+    if (f.analisaPermasalahan.trim() !== am) return true;
+    if (f.rencanaTindakLanjut.trim() !== rtl) return true;
   } else {
     const lapUsulan =
-      lap?.usulanTargetTahunDepan != null ? String(lap.usulanTargetTahunDepan).trim() : ''
-    if (f.usulanTargetTahunDepan.trim() !== lapUsulan) return true
-    if (f.usulanTargetAlasan.trim() !== (lap?.usulanTargetAlasan ?? '').trim()) return true
-    const savedAnalisis = lap?.analisisCapaianKinerja ?? []
+      lap?.usulanTargetTahunDepan != null
+        ? String(lap.usulanTargetTahunDepan).trim()
+        : "";
+    if (f.usulanTargetTahunDepan.trim() !== lapUsulan) return true;
+    if (f.usulanTargetAlasan.trim() !== (lap?.usulanTargetAlasan ?? "").trim())
+      return true;
+    const savedAnalisis = lap?.analisisCapaianKinerja ?? [];
     if (
       f.analisisCapaianKinerja.some(
-        (s, i) => s.trim() !== (savedAnalisis[i] ?? '').trim(),
+        (s, i) => s.trim() !== (savedAnalisis[i] ?? "").trim(),
       )
     ) {
-      return true
+      return true;
     }
+    const rtl = (lap?.rencanaTindakLanjut ?? "").trim();
+    if (f.rencanaTindakLanjut.trim() !== rtl) return true;
   }
 
-  const savedAksi = lap?.capaianAksi ?? []
+  const savedAksi = lap?.capaianAksi ?? [];
   for (const line of f.capaianAksi) {
-    const t = line.capaian.trim()
-    const saved = savedAksi.find((s) => s.id === line.id)
-    const savedT = (saved?.capaian ?? '').trim()
-    if (t !== savedT) return true
+    const t = line.capaian.trim();
+    const saved = savedAksi.find((s) => s.id === line.id);
+    const savedT = (saved?.capaian ?? "").trim();
+    if (t !== savedT) return true;
   }
   for (const saved of savedAksi) {
-    const inForm = f.capaianAksi.find((l) => l.id === saved.id)
-    if (!inForm && saved.capaian.trim()) return true
+    const inForm = f.capaianAksi.find((l) => l.id === saved.id);
+    if (!inForm && saved.capaian.trim()) return true;
   }
 
-  return false
+  return false;
 }
 
 function syncActiveForm(options?: { force?: boolean }) {
-  const rk = selectedRowKey.value
-  const tw = selectedTw.value
-  const ind = activeInd.value
-  if (!rk || !tw || !ind) return
-  const y = Number(tahun.value)
-  ensureForm(rk, tw)
-  const lap = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw)
-  const f = forms[formStorageKey(rk, tw)]!
+  const rk = selectedRowKey.value;
+  const tw = selectedTw.value;
+  const ind = activeInd.value;
+  if (!rk || !tw || !ind) return;
+  const y = Number(tahun.value);
+  ensureForm(rk, tw);
+  const lap = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw);
+  const f = forms[formStorageKey(rk, tw)]!;
   if (!options?.force && formHasUnsavedDraft(f, lap)) {
-    return
+    return;
   }
-  f.realisasi = lap?.realisasi != null ? String(lap.realisasi) : ''
-  f.linkReferensi = lap?.linkReferensi || ''
-  f.analisaPencapaian = lap?.analisaPencapaian ?? ''
-  f.analisaPermasalahan = lap?.analisaPermasalahan ?? ''
-  f.rencanaTindakLanjut = lap?.rencanaTindakLanjut ?? ''
-  const savedAnalisis = lap?.analisisCapaianKinerja
+  f.realisasi = lap?.realisasi != null ? String(lap.realisasi) : "";
+  f.linkReferensi = lap?.linkReferensi || "";
+  f.analisaPencapaian = lap?.analisaPencapaian ?? "";
+  f.analisaPermasalahan = lap?.analisaPermasalahan ?? "";
+  f.rencanaTindakLanjut = lap?.rencanaTindakLanjut ?? "";
+  const savedAnalisis = lap?.analisisCapaianKinerja;
   f.analisisCapaianKinerja =
     savedAnalisis?.length === analisisTw4Labels.length
       ? [...savedAnalisis]
-      : emptyAnalisisTw4Payload()
+      : emptyAnalisisTw4Payload();
   f.usulanTargetTahunDepan =
-    lap?.usulanTargetTahunDepan != null ? String(lap.usulanTargetTahunDepan) : ''
-  f.usulanTargetAlasan = lap?.usulanTargetAlasan ?? ''
-  const nextAksi = aktivitasFromSources(ind.recordId, ind.indikatorKinerjaId, y, lap)
+    lap?.usulanTargetTahunDepan != null
+      ? String(lap.usulanTargetTahunDepan)
+      : "";
+  f.usulanTargetAlasan = lap?.usulanTargetAlasan ?? "";
+  const nextAksi = aktivitasFromSources(
+    ind.recordId,
+    ind.indikatorKinerjaId,
+    y,
+    lap,
+  );
   f.capaianAksi = options?.force
     ? nextAksi
-    : mergeCapaianAksiDraft(nextAksi, f.capaianAksi)
+    : mergeCapaianAksiDraft(nextAksi, f.capaianAksi);
 }
 
-watch([selectedRowKey, selectedTw, tahun], () => syncActiveForm({ force: true }), { immediate: true })
+watch(
+  [selectedRowKey, selectedTw, tahun],
+  () => syncActiveForm({ force: true }),
+  { immediate: true },
+);
 watch([raApiRaw, activeRaApproved, raPending, raPaketReady], () => {
-  if (raPending.value || !raPaketReady.value || raLoadError.value) return
-  const ind = activeInd.value
-  const tw = selectedTw.value
-  if (!ind || !tw) return
-  const form = forms[formStorageKey(ind.rowKey, tw)]
-  if (!form) return
-  const y = Number(tahun.value)
-  const lap = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw)
+  if (raPending.value || !raPaketReady.value || raLoadError.value) return;
+  const ind = activeInd.value;
+  const tw = selectedTw.value;
+  if (!ind || !tw) return;
+  const form = forms[formStorageKey(ind.rowKey, tw)];
+  if (!form) return;
+  const y = Number(tahun.value);
+  const lap = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw);
   form.capaianAksi = mergeCapaianAksiDraft(
     aktivitasFromSources(ind.recordId, ind.indikatorKinerjaId, y, lap),
     form.capaianAksi,
-  )
-})
+  );
+});
 
 const activeLaporan = computed(() => {
-  if (!activeInd.value || !selectedTw.value) return null
-  const y = Number(tahun.value)
-  return getLevelLaporan(integrationLevel.value, activeInd.value.recordId, y, selectedTw.value)
-})
+  if (!activeInd.value || !selectedTw.value) return null;
+  const y = Number(tahun.value);
+  return getLevelLaporan(
+    integrationLevel.value,
+    activeInd.value.recordId,
+    y,
+    selectedTw.value,
+  );
+});
 
 const activeLaporanSyncKey = computed(() => {
-  if (!activeInd.value || !selectedTw.value) return ''
+  if (!activeInd.value || !selectedTw.value) return "";
   return laporanSyncKey(
     integrationLevel.value,
     activeInd.value.recordId,
     Number(tahun.value),
     selectedTw.value,
-  )
-})
-const laporanServerSync = useLaporanSyncState(activeLaporanSyncKey)
+  );
+});
+const laporanServerSync = useLaporanSyncState(activeLaporanSyncKey);
 
 watch(
   () =>
@@ -1179,82 +1586,105 @@ watch(
       activeLaporan.value?.updatedAt,
     ] as const,
   () => {
-    const lap = activeLaporan.value
-    if (!lap || lap.status === 'draft') return
-    void syncLevelLaporanToBackendAsync(lap)
+    const lap = activeLaporan.value;
+    if (!lap || lap.status === "draft") return;
+    void syncLevelLaporanToBackendAsync(lap);
   },
-)
+);
 
 const showLaporanSyncCaution = computed(() => {
-  if (laporanServerSync.value === 'synced' || laporanServerSync.value === 'syncing') return false
-  if (!levelLaporanServerReady.value) return true
-  const st = activeLaporan.value?.status ?? 'draft'
-  return st === 'draft'
-})
+  if (
+    laporanServerSync.value === "synced" ||
+    laporanServerSync.value === "syncing"
+  )
+    return false;
+  if (!levelLaporanServerReady.value) return true;
+  const st = activeLaporan.value?.status ?? "draft";
+  return st === "draft";
+});
 
 const laporanSyncCautionTitle = computed(() =>
-  levelLaporanServerReady.value ? 'Draft hanya di browser ini' : 'Server laporan belum siap',
-)
+  levelLaporanServerReady.value
+    ? "Draft hanya di browser ini"
+    : "Server laporan belum siap",
+);
 
 const laporanSyncCautionMessage = computed(() => {
   if (!levelLaporanServerReady.value) {
-    return 'Backend atau tabel kinerja_level_laporan belum aktif. Pengisian hanya tersimpan di browser ini sampai server uji siap (port 8081 + migrasi DB).'
+    return "Backend atau tabel kinerja_level_laporan belum aktif. Pengisian hanya tersimpan di browser ini sampai server uji siap (port 8081 + migrasi DB).";
   }
-  return 'Status draft disimpan di browser ini. Klik «Ajukan laporan» untuk mengirim ke database agar verifikator dan browser lain bisa melihat.'
-})
+  return "Status draft disimpan di browser ini. Klik «Ajukan laporan» untuk mengirim ke database agar verifikator dan browser lain bisa melihat.";
+});
 
 const formStatusLabel = computed(() =>
   pemantauanLaporanStatusLabel(activeLaporan.value?.status),
-)
+);
 const formStatusTone = computed(() =>
   pemantauanLaporanStatusTone(
     activeLaporan.value?.status,
     activeLaporan.value?.realisasi != null,
   ),
-)
+);
 
 function lapStatusFor(recordId: number | string, tw: LaporanTriwulan) {
-  const y = Number(tahun.value)
-  return getLevelLaporan(integrationLevel.value, recordId, y, tw)?.status ?? null
+  const y = Number(tahun.value);
+  return (
+    getLevelLaporan(integrationLevel.value, recordId, y, tw)?.status ?? null
+  );
 }
 
 function laporanFor(recordId: number | string, tw: LaporanTriwulan) {
-  const y = Number(tahun.value)
-  return getLevelLaporan(integrationLevel.value, recordId, y, tw)
+  const y = Number(tahun.value);
+  return getLevelLaporan(integrationLevel.value, recordId, y, tw);
 }
 
 function laporanRiwayatEntries(
   recordId: number | string,
   tw: LaporanTriwulan,
 ): LevelLaporanRiwayatEntry[] {
-  const lap = laporanFor(recordId, tw)
-  if (!lap) return []
-  if (lap.riwayat?.length) return lap.riwayat
-  return synthesizeRiwayatFromLaporan(lap)
+  const lap = laporanFor(recordId, tw);
+  if (!lap) return [];
+  if (lap.riwayat?.length) return lap.riwayat;
+  return synthesizeRiwayatFromLaporan(lap);
 }
 
-const formRiwayat = computed(() => {
-  if (!activeInd.value || !selectedTw.value) return []
-  return laporanRiwayatEntries(activeInd.value.recordId, selectedTw.value)
-})
+const modalRiwayatEntries = computed(() => {
+  if (!activeInd.value || !riwayatModalTw.value) return [];
+  return laporanRiwayatEntries(activeInd.value.recordId, riwayatModalTw.value);
+});
+
+function openRiwayatModal(tw: LaporanTriwulan) {
+  riwayatVersiDetailOpen.value = false;
+  riwayatModalTw.value = tw;
+}
+
+function closeRiwayatModal() {
+  riwayatVersiDetailOpen.value = false;
+  riwayatModalTw.value = null;
+}
+
+function onRiwayatOverlayClick() {
+  if (riwayatVersiDetailOpen.value) return;
+  closeRiwayatModal();
+}
 
 type RekapMasukanItem = {
-  key: string
-  rowKey: string
-  kodeIk: string
-  indikatorLabel: string
-  tw: LaporanTriwulan
-  twLabel: string
-  text: string
-}
+  key: string;
+  rowKey: string;
+  kodeIk: string;
+  indikatorLabel: string;
+  tw: LaporanTriwulan;
+  twLabel: string;
+  text: string;
+};
 
 const rekapMasukanItems = computed((): RekapMasukanItem[] => {
-  void integrationRev.value
-  const out: RekapMasukanItem[] = []
+  void integrationRev.value;
+  const out: RekapMasukanItem[] = [];
   for (const ind of indicators.value) {
     for (const tw of twOrder) {
-      const text = ind.twCatatan[tw]?.trim()
-      if (!text || ind.twTone[tw] !== 'rejected') continue
+      const text = ind.twCatatan[tw]?.trim();
+      if (!text || ind.twTone[tw] !== "rejected") continue;
       out.push({
         key: `${ind.rowKey}::${tw}`,
         rowKey: ind.rowKey,
@@ -1263,156 +1693,188 @@ const rekapMasukanItems = computed((): RekapMasukanItem[] => {
         tw,
         twLabel: twShort[tw],
         text,
-      })
+      });
     }
   }
-  return out
-})
+  return out;
+});
 
 function openMasukanItem(item: RekapMasukanItem) {
-  openPanel(item.rowKey)
+  openPanel(item.rowKey);
 }
 
 function twLockShortLabel(ind: IndicatorModel, tw: LaporanTriwulan): string {
-  const hint = twAccessFor(ind, tw).hint
-  if (hint.includes('dikunci verifikator')) return 'Dikunci verifikator'
-  if (hint.includes('belum dibuka')) return 'Belum dibuka'
-  return 'Tidak dapat diisi'
+  const hint = twAccessFor(ind, tw).hint;
+  if (hint.includes("dikunci verifikator")) return "Dikunci verifikator";
+  if (hint.includes("belum dibuka")) return "Belum dibuka";
+  return "Tidak dapat diisi";
 }
 
 function twCellClass(ind: IndicatorModel, tw: LaporanTriwulan) {
-  const a = twAccessFor(ind, tw)
-  if (!a.canOpen) return 'uk-td-tw--locked'
-  if (a.phase === 'dibuka') return 'uk-td-tw--live'
-  return 'uk-td-tw--archive'
+  const a = twAccessFor(ind, tw);
+  if (!a.canOpen) return "uk-td-tw--locked";
+  if (a.phase === "dibuka") return "uk-td-tw--live";
+  return "uk-td-tw--archive";
 }
 
 function twAccessFor(ind: IndicatorModel, tw: LaporanTriwulan) {
-  void integrationRev.value
-  void tahun.value
-  const base = twAccess(tw, lapStatusFor(ind.recordId, tw))
+  void integrationRev.value;
+  void tahun.value;
+  const base = twAccess(tw, lapStatusFor(ind.recordId, tw));
   if (props.superAdminActor) {
     return {
       ...base,
       canOpen: true,
       canEdit: true,
       readOnly: false,
-      phase: base.phase === 'ditutup' ? 'dibuka' : base.phase,
-      hint: 'Super Admin — input atas nama unit.',
-    }
+      phase: base.phase === "ditutup" ? "dibuka" : base.phase,
+      hint: "Super Admin — input atas nama unit.",
+    };
   }
-  const lock = laporanInputLockLevel(ind)
-  if (lock === 'open') return base
-  const lockHint = unitInputLockIndikatorHint(lock, 'generic') || 'Input dikunci verifikator.'
+  const lock = laporanInputLockLevel(ind);
+  if (lock === "open") return base;
+  const lockHint =
+    unitInputLockIndikatorHint(lock, "generic") || "Input dikunci verifikator.";
   return {
     ...base,
     canEdit: false,
     readOnly: base.canOpen,
     hint: lockHint,
-  }
+  };
 }
 
 const formAccess = computed(() => {
-  if (!activeInd.value || !selectedTw.value) return null
-  return twAccessFor(activeInd.value, selectedTw.value)
-})
+  if (!activeInd.value || !selectedTw.value) return null;
+  return twAccessFor(activeInd.value, selectedTw.value);
+});
 
-const formAccessHint = computed(() => formAccess.value?.hint ?? '')
+const formAccessHint = computed(() => formAccess.value?.hint ?? "");
 
-const canEditForm = computed(() =>
-  canMutateRenstraData.value &&
-  formAccess.value?.canEdit === true &&
-  raPaketReady.value &&
-  !raPending.value &&
-  !raLoadError.value,
-)
+const canEditForm = computed(
+  () =>
+    canMutateRenstraData.value &&
+    formAccess.value?.canEdit === true &&
+    raPaketReady.value &&
+    !raPending.value &&
+    !raLoadError.value,
+);
 
-const tahunBerikut = computed(() => Number(tahun.value) + 1)
+const tahunBerikut = computed(() => Number(tahun.value) + 1);
 
-const capaianInputHintId = 'pemantauan-capaian-input-hint'
+const capaianInputHintId = "pemantauan-capaian-input-hint";
 
 const capaianInputGuidance = computed(() => {
-  const ind = activeInd.value
-  if (!ind) return pemantauanCapaianInputGuidance({})
+  const ind = activeInd.value;
+  if (!ind) return pemantauanCapaianInputGuidance({});
   return pemantauanCapaianInputGuidance({
     satuan: ind.satuanDisplay,
     targetPk: ind.targetPk,
-  })
-})
+  });
+});
 
-function capaianPctDisplay(target: number | null, realisasiRaw: string): string {
-  const num = parsePemantauanOptionalInput(realisasiRaw)
-  const pct = computeCapaianPct(target, num)
-  return pct != null ? `${pct}%` : '—'
+function capaianPctDisplay(
+  target: number | null,
+  realisasiRaw: string,
+): string {
+  const num = parsePemantauanOptionalInput(realisasiRaw);
+  const pct = computeCapaianPct(target, num);
+  return pct != null ? `${pct}%` : "—";
 }
 
 const capaianFormDisplayPk = computed(() => {
-  if (!activeInd.value) return '—'
-  return capaianPctDisplay(activeInd.value.targetPkNum, activeForm.value.realisasi)
-})
+  if (!activeInd.value) return "—";
+  return capaianPctDisplay(
+    activeInd.value.targetPkNum,
+    activeForm.value.realisasi,
+  );
+});
 
 const capaianFormDisplayRenstra = computed(() => {
-  if (!activeInd.value) return '—'
-  return capaianPctDisplay(activeInd.value.targetRenstraNum, activeForm.value.realisasi)
-})
+  if (!activeInd.value) return "—";
+  return capaianPctDisplay(
+    activeInd.value.targetRenstraNum,
+    activeForm.value.realisasi,
+  );
+});
 
 function aktivitasDisplay(uraian: string): string {
   return uraian
-    .replace(/\s*\(\s*ACC\s*\)\s*/gi, ' ')
-    .replace(/\s+ACC\s*$/i, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+    .replace(/\s*\(\s*ACC\s*\)\s*/gi, " ")
+    .replace(/\s+ACC\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function openPanel(rowKey: string) {
-  selectedRowKey.value = rowKey
-  selectedTw.value = null
+  selectedRowKey.value = rowKey;
+  selectedTw.value = null;
 }
 
 function closePanel() {
-  selectedRowKey.value = null
-  selectedTw.value = null
+  closeRiwayatModal();
+  selectedRowKey.value = null;
+  selectedTw.value = null;
 }
 
 function openForm(tw: LaporanTriwulan) {
-  const ind = activeInd.value
-  if (!ind) return
-  const acc = twAccessFor(ind, tw)
+  const ind = activeInd.value;
+  if (!ind) return;
+  const acc = twAccessFor(ind, tw);
   if (!acc.canOpen) {
-    toast.info('Triwulan tertutup', acc.hint || 'Belum dibuka verifikator.')
-    return
+    toast.info("Triwulan tertutup", acc.hint || "Belum dibuka verifikator.");
+    return;
   }
-  selectedTw.value = tw
-  syncActiveForm({ force: true })
+  selectedTw.value = tw;
+  syncActiveForm({ force: true });
 }
 
 function closeForm() {
-  selectedTw.value = null
+  selectedTw.value = null;
 }
 
-function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
-  if (!selectedTw.value) return false
+function persist(ind: IndicatorModel, status: "draft" | "proposed") {
+  if (!selectedTw.value) return false;
   if (!twAccessFor(ind, selectedTw.value).canEdit) {
-    toast.info('Tidak dapat mengubah', formAccessHint.value || 'Triwulan hanya baca.')
-    return false
+    toast.info(
+      "Tidak dapat mengubah",
+      formAccessHint.value || "Triwulan hanya baca.",
+    );
+    return false;
   }
-  const tw = selectedTw.value
-  const f = forms[formStorageKey(ind.rowKey, tw)]!
-  const y = Number(tahun.value)
-  const pk = resolveUnitPemantauanPk(props.level, ind.recordId, y, unitKerjaId.value)
-  if (!pk?.targetDisetujui) return false
+  const tw = selectedTw.value;
+  const f = forms[formStorageKey(ind.rowKey, tw)]!;
+  const y = Number(tahun.value);
+  const pk = resolveUnitPemantauanPk(
+    props.level,
+    ind.recordId,
+    y,
+    unitKerjaId.value,
+  );
+  if (!pk?.targetDisetujui) return false;
 
-  const realisasi = parsePemantauanOptionalInput(f.realisasi)
-  const analisisRows = f.analisisCapaianKinerja.map((s) => s.trim())
-  const usulanNum = parsePemantauanOptionalInput(f.usulanTargetTahunDepan)
+  const realisasi = parsePemantauanOptionalInput(f.realisasi);
+  const analisisRows = f.analisisCapaianKinerja.map((s) => s.trim());
+  const usulanNum = parsePemantauanOptionalInput(f.usulanTargetTahunDepan);
 
-  const narasiMode = status === 'proposed' ? 'proposed' : 'draft'
-  if (tw === 'IV') {
-    const analisisCheck = validatePemantauanAnalisisTw4(analisisRows, narasiMode)
+  const narasiMode = status === "proposed" ? "proposed" : "draft";
+  if (tw === "IV") {
+    const analisisCheck = validatePemantauanAnalisisTw4(
+      analisisRows,
+      narasiMode,
+    );
     if (!analisisCheck.ok) {
-      analisisTw4SubmitWarn.value = true
-      toast.error('Analisis capaian kinerja', analisisCheck.message)
-      return false
+      analisisTw4SubmitWarn.value = true;
+      toast.error("Analisis capaian kinerja", analisisCheck.message);
+      return false;
+    }
+    const rtlCheck = validatePemantauanRencanaTindakLanjut(
+      f.rencanaTindakLanjut,
+      narasiMode,
+    );
+    if (!rtlCheck.ok) {
+      analisisTw4SubmitWarn.value = true;
+      toast.error("Rencana tindak lanjut", rtlCheck.message);
+      return false;
     }
   } else {
     const analisaCheck = validatePemantauanAnalisaTriwulan(
@@ -1422,49 +1884,55 @@ function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
         rencanaTindakLanjut: f.rencanaTindakLanjut,
       },
       narasiMode,
-    )
+    );
     if (!analisaCheck.ok) {
-      analisaSubmitWarn.value = true
-      toast.error('Analisa triwulan', analisaCheck.message)
-      return false
+      analisaSubmitWarn.value = true;
+      toast.error("Analisa triwulan", analisaCheck.message);
+      return false;
     }
   }
 
-  if (status === 'proposed') {
+  if (status === "proposed") {
     if (realisasi == null) {
-      toast.error('Capaian', 'Isi capaian indikator (angka).')
-      return false
+      toast.error("Capaian", "Isi capaian indikator (angka).");
+      return false;
     }
     if (!f.linkReferensi.trim()) {
-      toast.error('Kertas kerja', 'Isi kertas kerja / link referensi.')
-      return false
+      toast.error("Kertas kerja", "Isi kertas kerja / link referensi.");
+      return false;
     }
-    if (tw === 'IV') {
+    if (tw === "IV") {
       if (usulanNum == null) {
-        toast.error('Usulan target', `Isi usulan target tahun ${y + 1}.`)
-        return false
+        toast.error("Usulan target", `Isi usulan target tahun ${y + 1}.`);
+        return false;
       }
       if (!f.usulanTargetAlasan.trim()) {
-        toast.error('Usulan target', 'Isi alasan usulan target tahun berikutnya.')
-        return false
+        toast.error(
+          "Usulan target",
+          "Isi alasan usulan target tahun berikutnya.",
+        );
+        return false;
       }
     }
   }
 
   const analisaLegacy =
-    tw === 'IV'
+    tw === "IV"
       ? analisisRows
           .map((text, i) => `${i + 1}. ${analisisTw4Labels[i]}\n${text}`)
-          .concat(
-            `8. ${usulanTargetLabel}\nUsulan ${y + 1}: ${usulanNum ?? '—'}\n${f.usulanTargetAlasan.trim()}`,
-          )
-          .join('\n\n')
+          .concat([
+            `8. ${usulanTargetLabel}\nUsulan ${y + 1}: ${usulanNum ?? "—"}\n${f.usulanTargetAlasan.trim()}`,
+          ])
+          .join("\n\n") +
+        (f.rencanaTindakLanjut.trim()
+          ? `\n\nRencana tindak lanjut\n${f.rencanaTindakLanjut.trim()}`
+          : "")
       : [f.analisaPencapaian, f.analisaPermasalahan, f.rencanaTindakLanjut]
           .map((s) => s.trim())
           .filter(Boolean)
-          .join('\n\n')
+          .join("\n\n");
 
-  const existing = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw)
+  const existing = getLevelLaporan(integrationLevel.value, ind.recordId, y, tw);
 
   const mergedRecord = {
     level: integrationLevel.value,
@@ -1472,7 +1940,7 @@ function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
     rowKey: ind.rowKey,
     tahun: y,
     triwulan: tw,
-    unitKerja: unitName.value || props.delegateUnitLabel || 'Unit Kerja',
+    unitKerja: unitName.value || props.delegateUnitLabel || "Unit Kerja",
     targetPkDisetujui: pk.targetDisetujui,
     targetRenstra: ind.targetRenstraNum,
     kodeIndikator: ind.kodeIk,
@@ -1480,65 +1948,88 @@ function persist(ind: IndicatorModel, status: 'draft' | 'proposed') {
     realisasi,
     linkReferensi: f.linkReferensi.trim(),
     analisa: analisaLegacy,
-    analisaPencapaian: tw === 'IV' ? '' : f.analisaPencapaian.trim(),
-    analisaPermasalahan: tw === 'IV' ? '' : f.analisaPermasalahan.trim(),
-    rencanaTindakLanjut: tw === 'IV' ? '' : f.rencanaTindakLanjut.trim(),
-    analisisCapaianKinerja: tw === 'IV' ? analisisRows : undefined,
-    usulanTargetTahunDepan: tw === 'IV' ? usulanNum : undefined,
-    usulanTargetAlasan: tw === 'IV' ? f.usulanTargetAlasan.trim() : undefined,
-    capaianAksi: f.capaianAksi.map((l) => ({ ...l, capaian: l.capaian.trim() })),
+    analisaPencapaian: tw === "IV" ? "" : f.analisaPencapaian.trim(),
+    analisaPermasalahan: tw === "IV" ? "" : f.analisaPermasalahan.trim(),
+    rencanaTindakLanjut: f.rencanaTindakLanjut.trim(),
+    analisisCapaianKinerja: tw === "IV" ? analisisRows : undefined,
+    usulanTargetTahunDepan: tw === "IV" ? usulanNum : undefined,
+    usulanTargetAlasan: tw === "IV" ? f.usulanTargetAlasan.trim() : undefined,
+    capaianAksi: f.capaianAksi.map((l) => ({
+      ...l,
+      capaian: l.capaian.trim(),
+    })),
     status,
     catatanVerifikator: existing?.catatanVerifikator,
     updatedAt: new Date().toISOString(),
+  };
+  if (status === "draft") {
+    saveLevelLaporan(mergedRecord, {
+      riwayatActor: props.superAdminActor ? "sistem" : "unit",
+    });
+    integrationRev.value++;
   }
-  if (status === 'draft') {
-    saveLevelLaporan(mergedRecord, { riwayatActor: props.superAdminActor ? 'sistem' : 'unit' })
-    integrationRev.value++
-  }
-  analisaSubmitWarn.value = false
-  analisisTw4SubmitWarn.value = false
-  return mergedRecord
+  analisaSubmitWarn.value = false;
+  analisisTw4SubmitWarn.value = false;
+  return mergedRecord;
 }
 
 function saveDraft(ind: IndicatorModel) {
-  analisaSubmitWarn.value = false
-  analisisTw4SubmitWarn.value = false
-  if (persist(ind, 'draft')) toast.info('Draft tersimpan di browser', 'Laporan belum tersinkron ke server.')
+  analisaSubmitWarn.value = false;
+  analisisTw4SubmitWarn.value = false;
+  if (persist(ind, "draft"))
+    toast.info(
+      "Draft tersimpan di browser",
+      "Laporan belum tersinkron ke server.",
+    );
 }
 
 async function kirimLaporan(ind: IndicatorModel) {
-  if (submittingLaporan.value) return
-  submittingLaporan.value = true
+  if (submittingLaporan.value) return;
+  submittingLaporan.value = true;
   try {
-    const lap = persist(ind, 'proposed')
-    if (!lap) return
-    const ok = await syncLevelLaporanToBackendAsync(lap)
+    const lap = persist(ind, "proposed");
+    if (!lap) return;
+    const ok = await syncLevelLaporanToBackendAsync(lap);
     if (!ok) {
-      const previous = getLevelLaporan(lap.level, lap.recordId, lap.tahun, lap.triwulan)
-      saveLevelLaporan({ ...lap, status: previous?.status ?? 'draft' }, {
-        riwayatActor: props.superAdminActor ? 'sistem' : 'unit',
-        sync: false,
-      })
-      integrationRev.value++
+      const previous = getLevelLaporan(
+        lap.level,
+        lap.recordId,
+        lap.tahun,
+        lap.triwulan,
+      );
+      saveLevelLaporan(
+        { ...lap, status: previous?.status ?? "draft" },
+        {
+          riwayatActor: props.superAdminActor ? "sistem" : "unit",
+          sync: false,
+        },
+      );
+      integrationRev.value++;
       toast.warn(
-        'Pengajuan belum terkonfirmasi',
-        'Isian tersimpan di browser. Periksa koneksi server dan status laporan sebelum mencoba lagi.',
-      )
-      return
+        "Pengajuan belum terkonfirmasi",
+        "Isian tersimpan di browser. Periksa koneksi server dan status laporan sebelum mencoba lagi.",
+      );
+      return;
     }
-    saveLevelLaporan(lap, { riwayatActor: props.superAdminActor ? 'sistem' : 'unit', sync: false })
-    integrationRev.value++
-    toast.success('Laporan berhasil diajukan', 'Tersimpan di server — siap untuk diverifikasi.')
-    riwayatServerRefresh.value += 1
-    if (props.embeddedAdmin) emit('submitted')
-    else closeForm()
+    saveLevelLaporan(lap, {
+      riwayatActor: props.superAdminActor ? "sistem" : "unit",
+      sync: false,
+    });
+    integrationRev.value++;
+    toast.success(
+      "Laporan berhasil diajukan",
+      "Tersimpan di server — siap untuk diverifikasi.",
+    );
+    riwayatServerRefresh.value += 1;
+    if (props.embeddedAdmin) emit("submitted");
+    else closeForm();
   } finally {
-    submittingLaporan.value = false
+    submittingLaporan.value = false;
   }
 }
 
 function findIndicatorByFocusId(id: number): IndicatorModel | null {
-  if (!(id > 0)) return null
+  if (!(id > 0)) return null;
   return (
     indicators.value.find(
       (row) =>
@@ -1546,29 +2037,37 @@ function findIndicatorByFocusId(id: number): IndicatorModel | null {
         Number(row.recordId) === id ||
         String(row.recordId).startsWith(`${id}@`),
     ) ?? null
-  )
+  );
 }
 
 function applyEmbeddedFocus() {
-  if (!props.embeddedAdmin) return
-  const focusId = props.initialIndicatorId
-  const tw = props.initialTriwulan
-  if (!focusId || !tw) return
-  const ind = findIndicatorByFocusId(focusId)
-  if (!ind) return
-  selectedRowKey.value = ind.rowKey
+  if (!props.embeddedAdmin) return;
+  const focusId = props.initialIndicatorId;
+  const tw = props.initialTriwulan;
+  if (!focusId || !tw) return;
+  const ind = findIndicatorByFocusId(focusId);
+  if (!ind) return;
+  selectedRowKey.value = ind.rowKey;
   if (!props.initialTriwulan) {
-    selectedTw.value = null
-    return
+    selectedTw.value = null;
+    return;
   }
-  selectedTw.value = tw
-  syncActiveForm({ force: true })
+  selectedTw.value = tw;
+  syncActiveForm({ force: true });
 }
 
-watch([indicators, loading, () => props.initialIndicatorId, () => props.initialTriwulan], () => {
-  if (loading.value) return
-  applyEmbeddedFocus()
-})
+watch(
+  [
+    indicators,
+    loading,
+    () => props.initialIndicatorId,
+    () => props.initialTriwulan,
+  ],
+  () => {
+    if (loading.value) return;
+    applyEmbeddedFocus();
+  },
+);
 </script>
 
 <style scoped>
@@ -1761,7 +2260,8 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
 }
 .uk-td-tw--live {
   background: color-mix(in srgb, var(--sv-brand-600, #2457d6) 6%, #fff);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sv-brand-600, #2457d6) 14%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--sv-brand-600, #2457d6) 14%, transparent);
 }
 .uk-tw-lock-cell {
   display: flex;
@@ -2055,7 +2555,8 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
 }
 .uk-tw-card--live:not(:disabled) {
   border-color: var(--sv-brand-600, #2457d6);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sv-brand-600, #2457d6) 28%, transparent);
+  box-shadow: 0 0 0 1px
+    color-mix(in srgb, var(--sv-brand-600, #2457d6) 28%, transparent);
 }
 .uk-tw-card--archive:not(:disabled) {
   background: #fafbfc;
@@ -2195,7 +2696,17 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
+}
+.uk-form-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.uk-btn-info--form {
+  width: 2rem;
+  height: 2rem;
 }
 .uk-btn-laporan {
   display: inline-flex;
@@ -2320,16 +2831,16 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
   color: #475569;
 }
 .uk-riwayat-catatan {
-.uk-riwayat-archive {
-  margin-left: 0.5rem;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: #1d4ed8;
-  text-decoration: none;
-}
-.uk-riwayat-archive:hover {
-  text-decoration: underline;
-}
+  .uk-riwayat-archive {
+    margin-left: 0.5rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #1d4ed8;
+    text-decoration: none;
+  }
+  .uk-riwayat-archive:hover {
+    text-decoration: underline;
+  }
   margin: 0.2rem 0 0;
   color: #334155;
   line-height: 1.35;
@@ -2347,6 +2858,329 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
   margin: 0.35rem 0 1rem;
   font-size: 0.8125rem;
   color: #64748b;
+}
+.uk-tw-pick {
+  margin-top: 1.25rem;
+}
+.uk-tw-pick__head {
+  margin-bottom: 0.75rem;
+}
+.uk-tw-pick__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+}
+.uk-tw-pick__desc {
+  margin: 0.3rem 0 0;
+  font-size: 0.8125rem;
+  color: #64748b;
+  line-height: 1.45;
+  max-width: 36rem;
+}
+.uk-tw-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #dbe3ee;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.06);
+}
+.uk-tw-table {
+  width: 100%;
+  min-width: 34rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.875rem;
+}
+.uk-tw-col-tw {
+  width: 33.33%;
+}
+.uk-tw-col-status {
+  width: 33.34%;
+}
+.uk-tw-col-act {
+  width: 33.33%;
+}
+.uk-tw-table thead tr {
+  background: #1e4f83;
+}
+.uk-tw-th {
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #f1f5f9;
+  padding: 0.78rem 0.75rem;
+  border: none;
+  border-right: 1px solid rgb(255 255 255 / 0.12);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.uk-tw-th:last-child {
+  border-right: none;
+}
+.uk-tw-td {
+  padding: 0.78rem 0.75rem;
+  border-bottom: 1px solid #eef2f7;
+  border-right: 1px solid #f1f5f9;
+  text-align: center;
+  vertical-align: middle;
+}
+.uk-tw-td:last-child {
+  border-right: none;
+}
+.uk-tw-td-status {
+  text-align: center;
+}
+.uk-tw-td-act {
+  text-align: center;
+}
+.uk-tw-status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0 auto;
+  max-width: 100%;
+}
+.uk-tw-row:last-child .uk-tw-td {
+  border-bottom: none;
+}
+.uk-tw-row:not(.uk-tw-row--locked):hover .uk-tw-td {
+  background: #fafbff;
+}
+.uk-tw-row--period-active .uk-tw-td {
+  background: color-mix(in srgb, var(--sv-brand-600, #2457d6) 5%, #fff);
+  box-shadow: inset 0 2px 0 var(--sv-brand-600, #2457d6);
+}
+.uk-tw-row-tw {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.uk-tw-ordinal {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+.uk-tw-ordinal--live {
+  color: var(--sv-brand-700, #1d4ed8);
+  background: color-mix(in srgb, var(--sv-brand-600, #2457d6) 12%, #fff);
+  border-color: color-mix(in srgb, var(--sv-brand-600, #2457d6) 35%, #e2e8f0);
+}
+.uk-tw-row-label {
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+}
+.uk-tw-row--locked .uk-tw-row-label {
+  font-weight: 600;
+  color: #94a3b8;
+}
+.uk-tw-row--locked {
+  background: #fafbfc;
+}
+.uk-tw-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.35rem;
+  line-height: 1.2;
+}
+.uk-tw-status-pill--locked {
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+}
+.uk-tw-status-pill--draft,
+.uk-tw-status-pill--empty {
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+.uk-tw-status-pill--proposed {
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+.uk-tw-status-pill--approved {
+  color: #166534;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+.uk-tw-status-pill--rejected {
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+.uk-tw-row-note {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #64748b;
+  line-height: 1.35;
+  text-align: center;
+  max-width: 14rem;
+}
+.uk-tw-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  margin: 0 auto;
+}
+.uk-btn-isi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid color-mix(in srgb, #16a34a 75%, #0f172a);
+  border-radius: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff;
+  background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%);
+  box-shadow: 0 1px 2px rgb(22 163 74 / 0.35);
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    filter 0.12s ease;
+}
+.uk-btn-isi-txt {
+  white-space: nowrap;
+}
+.uk-btn-isi:hover:not(:disabled) {
+  filter: brightness(1.03);
+  box-shadow: 0 2px 8px rgb(22 163 74 / 0.28);
+}
+.uk-btn-isi:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.uk-btn-isi:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+  filter: grayscale(0.15);
+}
+.uk-btn-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #fff;
+  color: #64748b;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    color 0.12s ease,
+    background 0.12s ease;
+}
+.uk-btn-info:hover {
+  border-color: color-mix(in srgb, var(--sv-brand-600, #2663a3) 55%, #e2e8f0);
+  color: var(--sv-brand-600, #2663a3);
+  background: #f8fafc;
+}
+.uk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.uk-riwayat-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 0.45);
+}
+.uk-riwayat-dialog {
+  width: min(100%, 42rem);
+  max-height: min(90vh, 40rem);
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 0.75rem;
+  box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+}
+.uk-riwayat-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.15rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+.uk-riwayat-dialog__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+.uk-riwayat-dialog__sub {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  color: #64748b;
+  line-height: 1.35;
+}
+.uk-riwayat-dialog__close {
+  flex-shrink: 0;
+  border: none;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+.uk-riwayat-dialog__close:hover {
+  background: #e2e8f0;
+}
+.uk-riwayat-dialog__body {
+  padding: 1rem 1.15rem 1.15rem;
+  overflow-y: auto;
 }
 .uk-tw-grid {
   display: grid;
@@ -2454,14 +3288,18 @@ watch([indicators, loading, () => props.initialIndicatorId, () => props.initialT
 .uk-input--sm {
   font-size: 0.8125rem;
 }
-.uk-ra {
+.uk-ra,
+.uk-rtl {
   margin-top: 1rem;
   border-top: 1px solid #e2e8f0;
   padding-top: 1rem;
 }
-.uk-ra-title {
+.uk-ra-title,
+.uk-rtl-title {
   font-weight: 800;
-  margin: 0;
+  margin: 0 0 0.65rem;
+  font-size: 0.875rem;
+  color: #0f172a;
 }
 .uk-ra-table {
   width: 100%;

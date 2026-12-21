@@ -10,7 +10,7 @@ export type PemantauanTwAccessState = {
   twPaksaKunci: Partial<Record<LaporanTriwulan, boolean>>
 }
 
-const LS_KEY = 'sireva_pemantauan_tw_access_v1'
+const LS_KEY = 'sireva_pemantauan_tw_access_v2'
 const API_PATH = '/api/pemantauan-tw-access'
 
 const memoryCache = new Map<string, PemantauanTwAccessState>()
@@ -74,14 +74,7 @@ export function getPemantauanTwAccess(
       twPaksaKunci: { ...mem.twPaksaKunci },
     }
   }
-  const st = readAll()[key]
-  return st
-    ? {
-        twPaksaBuka: { ...st.twPaksaBuka },
-        revBuka: { ...st.revBuka },
-        twPaksaKunci: { ...st.twPaksaKunci },
-      }
-    : emptyState()
+  return emptyState()
 }
 
 export async function loadPemantauanTwAccess(
@@ -149,12 +142,12 @@ export async function savePemantauanTwAccess(
   dispatchIntegrationChange('pemantauan-tw')
 }
 
-export function togglePemantauanTwFlag(
+export async function togglePemantauanTwFlag(
   level: KinerjaIntegrationLevel,
   tahun: number,
   field: keyof PemantauanTwAccessState,
   tw: LaporanTriwulan,
-) {
+): Promise<void> {
   const st = getPemantauanTwAccess(level, tahun)
   const map = { ...st[field] }
   const turningOn = !map[tw]
@@ -166,7 +159,9 @@ export function togglePemantauanTwFlag(
       patch.revBuka = { ...st.revBuka, [tw]: false }
     } else if (field === 'twPaksaBuka') {
       patch.twPaksaKunci = { ...st.twPaksaKunci, [tw]: false }
+    } else if (field === 'revBuka') {
+      patch.twPaksaKunci = { ...st.twPaksaKunci, [tw]: false }
     }
   }
-  void savePemantauanTwAccess(level, tahun, patch)
+  await savePemantauanTwAccess(level, tahun, patch)
 }

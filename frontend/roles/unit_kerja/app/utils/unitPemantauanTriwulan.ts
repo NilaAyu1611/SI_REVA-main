@@ -2,9 +2,13 @@ import type { KinerjaIntegrationLevel, LaporanTriwulan, LevelLaporanCapaianLine 
 import type { PkUsulanStatus } from '@/utils/kinerjaTargetDisplay'
 import { formatPemantauanNum } from '@/utils/pemantauanDisplay'
 import type { PemantauanTwAccessState } from './pemantauanTwAccessStore'
+import { jakartaCalendarParts } from '@/utils/appTime'
 import {
   activeTriwulanFromCalendar,
+  capaianTriwulanForJakartaDate,
+  formatPengisianRange,
   isDateInPengisianWindow,
+  isInCapaianReportingPeriod,
   PEMANTAUAN_TW_ORDER,
   twPengisianAkhirDate,
   twPengisianMulaiDate,
@@ -66,16 +70,18 @@ export function activeTriwulanForMonth(month1to12: number): LaporanTriwulan {
 }
 
 export function activeTriwulanForDate(date: Date, tahunRenstra: number): LaporanTriwulan | null {
-  const calYear = date.getFullYear()
+  const calYear = jakartaCalendarParts(date).year
   if (tahunRenstra > calYear) return null
   if (tahunRenstra < calYear) return 'IV'
   const calendar = getPemantauanTwCalendarCached(tahunRenstra)
-  return activeTriwulanFromCalendar(date, tahunRenstra, calendar)
+  const fromWindow = activeTriwulanFromCalendar(date, tahunRenstra, calendar)
+  if (fromWindow) return fromWindow
+  return capaianTriwulanForJakartaDate(date)
 }
 
 /** Triwulan capaian kalender (periode laporan), tidak tergantung jendela pengisian. */
 export function capaianTriwulanForDate(date: Date): LaporanTriwulan {
-  return activeTriwulanForMonth(date.getMonth() + 1)
+  return capaianTriwulanForJakartaDate(date)
 }
 
 /** TW yang ditonjolkan di dashboard: jendela pengisian aktif, atau TW capaian berjalan. */
@@ -123,6 +129,14 @@ export function resolvePemantauanTwUnitAccess(options: {
   const now = options.now ?? new Date()
   const activeTw = activeTriwulanForDate(now, options.tahun)
   let phase = twCalendarPhase(options.tw, activeTw, { now, tahun: options.tahun })
+  const st = options.laporanStatus ?? null
+  const calendar = getPemantauanTwCalendarCached(options.tahun)
+  const w = calendar[options.tw]
+  const calParts = jakartaCalendarParts(now)
+  const triwulanCapaianBerjalan =
+    calParts.year === options.tahun &&
+    options.tw === capaianTriwulanForJakartaDate(now) &&
+    isInCapaianReportingPeriod(now, options.tw, options.tahun, w)
 
   if (options.access.twPaksaKunci[options.tw]) {
     return {
@@ -136,9 +150,13 @@ export function resolvePemantauanTwUnitAccess(options: {
 
   if (options.access.twPaksaBuka[options.tw]) {
     phase = 'dibuka'
+  } else if (options.access.revBuka[options.tw] && st === 'rejected') {
+    phase = 'dibuka'
+  } else if (triwulanCapaianBerjalan && phase === 'belum') {
+    /** TW capaian sedang berjalan (mis. Okt–Des = TW IV) — unit boleh isi walau jendela resmi belum lewat. */
+    phase = 'dibuka'
   }
 
-  const st = options.laporanStatus ?? null
   const workflowLocked = st === 'proposed' || st === 'approved'
 
   if (phase === 'belum') {
@@ -152,7 +170,9 @@ export function resolvePemantauanTwUnitAccess(options: {
   }
 
   const revAllowed =
-    phase === 'ditutup' && st === 'rejected' && options.access.revBuka[options.tw] === true
+    st === 'rejected' &&
+    options.access.revBuka[options.tw] === true &&
+    (phase === 'ditutup' || phase === 'dibuka')
 
   const canEdit =
     !workflowLocked &&
@@ -164,6 +184,8 @@ export function resolvePemantauanTwUnitAccess(options: {
   let hint = ''
   if (workflowLocked) {
     hint = st === 'proposed' ? 'Menunggu verifikator.' : 'Sudah disetujui.'
+  } else if (phase === 'dibuka' && triwulanCapaianBerjalan && !isDateInPengisianWindow(now, w)) {
+    hint = `Periode capaian ${PEMANTAUAN_TW_LABEL[options.tw]} berjalan — dapat mengisi. (Jadwal resmi pengisian: ${formatPengisianRange(w)}.)`
   } else if (phase === 'dibuka') {
     hint = 'Triwulan berjalan — dapat mengisi.'
   } else if (revAllowed) {
@@ -173,6 +195,38 @@ export function resolvePemantauanTwUnitAccess(options: {
   }
 
   return { phase, canOpen, canEdit, readOnly, hint }
+}
+
+/** Akses kartu laporan kinerja triwulan — buka saat periode capaian berjalan (selaras dashboard). */
+export function resolveLaporanTriwulanUnitAccess(options: {
+  tw: LaporanTriwulan
+  tahun: number
+  level: KinerjaIntegrationLevel
+  access: PemantauanTwAccessState
+  laporanStatus?: PkUsulanStatus | null
+  now?: Date
+}): PemantauanTwUnitAccess {
+  const now = options.now ?? new Date()
+  const base = resolvePemantauanTwUnitAccess(options)
+  if (options.access.twPaksaKunci[options.tw]) return base
+  if (base.phase === 'dibuka' || options.access.twPaksaBuka[options.tw]) return base
+
+  const calendar = getPemantauanTwCalendarCached(options.tahun)
+  const w = calendar[options.tw]
+  if (
+    base.phase === 'belum' &&
+    isInCapaianReportingPeriod(now, options.tw, options.tahun, w)
+  ) {
+    return {
+      ...base,
+      phase: 'dibuka',
+      canOpen: true,
+      canEdit: false,
+      readOnly: true,
+      hint: 'Masa pelaporan triwulan sedang berjalan.',
+    }
+  }
+  return base
 }
 
 export const PEMANTAUAN_TW_LABEL: Record<LaporanTriwulan, string> = {

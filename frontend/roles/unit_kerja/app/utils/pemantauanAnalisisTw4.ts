@@ -12,6 +12,8 @@ export const PEMANTAUAN_ANALISIS_TW4_LABELS: readonly string[] = [
 export const PEMANTAUAN_USULAN_TARGET_LABEL =
   'Usulan target tahun berikutnya'
 
+export const PEMANTAUAN_RENCANA_TINDAK_LANJUT_LABEL = 'Rencana tindak lanjut'
+
 export const PEMANTAUAN_ANALISIS_TW4_COUNT = PEMANTAUAN_ANALISIS_TW4_LABELS.length
 
 /** Panjang minimal narasi laporan (analisa TW I–III & poin TW IV). */
@@ -61,6 +63,36 @@ export function validatePemantauanAnalisisTw4(
         index: i,
         message: `Poin ${i + 1} belum ${min} karakter — lengkapi atau kosongkan sebelum simpan draft.`,
       }
+    }
+  }
+  return { ok: true }
+}
+
+/** Draft / ajukan untuk kolom rencana tindak lanjut (TW I–III & TW IV). */
+export function validatePemantauanRencanaTindakLanjut(
+  value: string,
+  mode: 'draft' | 'proposed',
+): PemantauanAnalisisTw4Validation {
+  const min = PEMANTAUAN_LAPORAN_NARASI_MIN_CHARS
+  const max = PEMANTAUAN_LAPORAN_NARASI_MAX_CHARS
+  const label = PEMANTAUAN_RENCANA_TINDAK_LANJUT_LABEL
+  const len = String(value ?? '').trim().length
+  if (len > max) {
+    return { ok: false, index: -1, message: `${label} melebihi ${max} karakter.` }
+  }
+  if (mode === 'proposed') {
+    if (len < min) {
+      return {
+        ok: false,
+        index: -1,
+        message: `${label} wajib minimal ${min} karakter.`,
+      }
+    }
+  } else if (len > 0 && len < min) {
+    return {
+      ok: false,
+      index: -1,
+      message: `${label} belum ${min} karakter — lengkapi atau kosongkan sebelum simpan draft.`,
     }
   }
   return { ok: true }
