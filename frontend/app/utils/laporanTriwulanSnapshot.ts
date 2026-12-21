@@ -45,7 +45,14 @@ function unwrapSnapshot(raw: unknown): LaporanTriwulanSnapshot | null {
   if (!parsed || typeof parsed !== 'object') return null
   const o = parsed as LaporanTriwulanSnapshot
   if (!Array.isArray(o.pkRows) || !Array.isArray(o.capaianRows)) return null
-  return o
+  return {
+    ...o,
+    capaianRows: o.capaianRows.map((r) => ({
+      ...r,
+      targetRenstra: r.targetRenstra ?? '—',
+      capaianPctRenstra: r.capaianPctRenstra ?? '—',
+    })),
+  }
 }
 
 export function parseLaporanTriwulanSnapshotFromReport(

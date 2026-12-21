@@ -4,9 +4,10 @@ import { loadPemantauanTwCalendar } from '@/utils/pemantauanTwCalendarStore'
 import {
   PEMANTAUAN_TW_LABEL,
   PEMANTAUAN_TW_ORDER,
-  resolvePemantauanTwUnitAccess,
+  resolveLaporanTriwulanUnitAccess,
 } from '@/utils/unitPemantauanTriwulan'
 import { triwulanLabelToRoman, triwulanRomanToFormLabel } from '@/utils/laporanTriwulanCompile'
+import { resolveLaporanHeaderSavedAt } from '@/utils/laporanHeaderSavedAt'
 
 export type LaporanTriwulanHeaderRecord = {
   id?: number | string
@@ -15,7 +16,13 @@ export type LaporanTriwulanHeaderRecord = {
   unitKerja?: string
   unit_kerja?: string
   status?: string
+  /** ISO dari backend — waktu terakhir disimpan (sama dengan savedAt di ringkasan API). */
+  createdAt?: string
+  savedAt?: string
 }
+
+/** TW I–III: laporan triwulanan; TW IV → modul laporan tahunan. */
+export const LAPORAN_KINERJA_TW_TRIWULAN: LaporanTriwulan[] = ['I', 'II', 'III']
 
 export type LaporanTriwulanIndexSlot = {
   tw: LaporanTriwulan
@@ -28,16 +35,18 @@ export type LaporanTriwulanIndexSlot = {
   laporanStatusLabel: string
   canBuat: boolean
   canLihat: boolean
+  canEdit: boolean
   canHapus: boolean
+  /** ISO — waktu terakhir disimpan di server. */
+  savedAt: string | null
 }
 
 export function mapLaporanHeaderStatusLabel(raw: string | null | undefined): string {
   if (!raw?.trim()) return 'Belum dibuat'
   const s = raw.trim().toLowerCase()
-  if (s === 'draft') return 'Draft'
-  if (s === 'submitted') return 'Menunggu persetujuan'
-  if (s === 'approved' || s === 'disetujui') return 'Disetujui'
-  if (s === 'rejected' || s === 'ditolak') return 'Ditolak'
+  if (s === 'draft') return 'Tersimpan'
+  if (s === 'submitted' || s === 'approved' || s === 'disetujui') return 'Tersimpan'
+  if (s === 'rejected' || s === 'ditolak') return 'Tersimpan'
   return raw.trim()
 }
 
@@ -86,7 +95,7 @@ export function slotPeriodeBadgeLabel(phase: LaporanTriwulanIndexSlot['periodePh
 
 function canCreateNewLaporan(
   tw: LaporanTriwulan,
-  accessRes: ReturnType<typeof resolvePemantauanTwUnitAccess>,
+  accessRes: ReturnType<typeof resolveLaporanTriwulanUnitAccess>,
   access: PemantauanTwAccessState,
 ): boolean {
   if (access.twPaksaKunci[tw]) return false
@@ -101,30 +110,33 @@ export async function buildLaporanTriwulanIndexSlots(opts: {
   unitKerja: string
   level: KinerjaIntegrationLevel
   laporanRecords: LaporanTriwulanHeaderRecord[]
+  /** Default: hanya TW I–III (TW IV lewat laporan tahunan). */
+  twOrder?: readonly LaporanTriwulan[]
 }): Promise<LaporanTriwulanIndexSlot[]> {
   await loadPemantauanTwCalendar(opts.tahun)
   const access = await loadPemantauanTwAccess(opts.level, opts.tahun)
+  const order = opts.twOrder ?? LAPORAN_KINERJA_TW_TRIWULAN
 
-  return PEMANTAUAN_TW_ORDER.map((tw) => {
+  return order.map((tw) => {
     const formLabel = triwulanRomanToFormLabel(tw)
     const hit = findLaporanForTw(opts.laporanRecords, opts.tahun, tw, opts.unitKerja)
     const hasLaporan = hit?.id != null && String(hit.id).trim() !== ''
-    const accessRes = resolvePemantauanTwUnitAccess({
+    const accessRes = resolveLaporanTriwulanUnitAccess({
       tw,
       tahun: opts.tahun,
       level: opts.level,
       access,
     })
 
-    const periodLocked = !hasLaporan && !canCreateNewLaporan(tw, accessRes, access)
+    const periodLocked = false
     const laporanStatusLabel = hasLaporan
       ? mapLaporanHeaderStatusLabel(hit?.status)
       : 'Belum dibuat'
 
-    const rawStatus = hit?.status?.trim().toLowerCase() ?? ''
-    const canHapus = hasLaporan && (rawStatus === 'draft' || rawStatus === 'submitted')
-    const canBuat = !hasLaporan && canCreateNewLaporan(tw, accessRes, access)
+    const canHapus = hasLaporan
+    const canBuat = !hasLaporan
     const canLihat = hasLaporan
+    const canEdit = hasLaporan
 
     let periodeHint = accessRes.hint?.trim() || ''
     if (!periodeHint) {
@@ -144,7 +156,9 @@ export async function buildLaporanTriwulanIndexSlots(opts: {
       laporanStatusLabel,
       canBuat,
       canLihat,
+      canEdit,
       canHapus,
+      savedAt: hasLaporan ? resolveLaporanHeaderSavedAt(hit) : null,
     }
   })
 }

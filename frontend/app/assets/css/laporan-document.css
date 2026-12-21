@@ -1,0 +1,330 @@
+/* Pratinjau & cetak laporan kinerja triwulan/tahunan — format dokumen resmi */
+
+.laporan-doc-root {
+  position: relative;
+  z-index: 0;
+  max-width: 210mm;
+  margin: 0 auto;
+  background: #fff;
+  color: #0f172a;
+  font-family: 'Times New Roman', Times, Georgia, serif;
+  font-size: 11pt;
+  line-height: 1.55;
+  overflow: hidden;
+}
+
+.laporan-doc--draft .doc-body,
+.laporan-doc--draft .doc-pre {
+  opacity: 0.98;
+}
+
+.laporan-doc-watermark {
+  position: absolute;
+  z-index: 1;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-24deg);
+  font-size: 4rem;
+  font-weight: bold;
+  color: rgba(148, 163, 184, 0.2);
+  pointer-events: none;
+  user-select: none;
+}
+
+.doc-page {
+  padding: 1.2cm 1.5cm 1.4cm;
+}
+
+.doc-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+@media screen {
+  .doc-cover {
+    min-height: 297mm;
+    border-bottom: 1px solid #e2e8f0;
+  }
+}
+
+@media print {
+  .laporan-doc-root {
+    overflow: visible;
+  }
+
+  .doc-cover {
+    min-height: auto;
+  }
+}
+
+.doc-cover-inner {
+  width: 100%;
+}
+
+.doc-logo {
+  width: 88px;
+  height: auto;
+  margin: 0 auto 1.5rem;
+  display: block;
+  filter: brightness(0);
+}
+
+.doc-instansi {
+  font-size: 13pt;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 2rem;
+}
+
+.doc-judul {
+  font-size: 16pt;
+  font-weight: bold;
+  letter-spacing: 0.06em;
+  margin: 0 0 0.75rem;
+}
+
+.doc-tahun {
+  font-size: 14pt;
+  font-weight: bold;
+  margin: 0 0 0.25rem;
+}
+
+.doc-tahun-utama {
+  margin-bottom: 3rem;
+}
+
+.doc-tahun-sub {
+  font-size: 12pt;
+  font-weight: bold;
+  margin-bottom: 2.5rem;
+}
+
+.doc-cover-meta {
+  font-size: 12pt;
+  font-weight: bold;
+}
+
+/* Judul babak / bab — rata tengah seperti laporan resmi */
+.doc-h2 {
+  font-size: 12pt;
+  font-weight: bold;
+  text-align: center;
+  text-transform: uppercase;
+  margin: 0 0 1.25rem;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+}
+
+.doc-bab-heading {
+  text-align: center;
+  margin: 0 0 1.75rem;
+  padding: 0 0.5rem;
+}
+
+.doc-bab-heading .doc-h2 {
+  margin-bottom: 0;
+}
+
+.doc-bab-title {
+  font-size: 12pt;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.doc-bab-name {
+  font-size: 12pt;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0.45rem 0 0;
+  line-height: 1.4;
+}
+
+.doc-bab-name--solo {
+  margin: 0;
+}
+
+.doc-sub {
+  font-size: 11pt;
+  font-weight: bold;
+  margin: 1.25rem 0 0.5rem;
+  text-align: left;
+}
+
+.doc-bab .doc-sub:first-of-type {
+  margin-top: 0.25rem;
+}
+
+.doc-mt {
+  margin-top: 1.75rem;
+}
+
+.doc-body,
+.doc-pre {
+  text-align: justify;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.doc-caption {
+  font-size: 10pt;
+  font-style: italic;
+  margin-bottom: 0.75rem;
+  color: #334155;
+}
+
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5pt;
+  margin: 0.5rem 0 1rem;
+}
+
+.doc-table th,
+.doc-table td {
+  border: 1px solid #1e293b;
+  padding: 6px 8px;
+  vertical-align: top;
+}
+
+.doc-table thead th {
+  background: #f1f5f9;
+  font-weight: bold;
+  text-transform: uppercase;
+  font-size: 8.5pt;
+}
+
+.w-no {
+  width: 2.2rem;
+}
+
+.w-target {
+  width: 4.2rem;
+}
+
+.w-tw {
+  width: 3.2rem;
+}
+
+.doc-matrix-sasaran {
+  font-size: 8.5pt;
+  color: #475569;
+}
+
+.doc-matrix-pct {
+  font-size: 8pt;
+  color: #64748b;
+}
+
+.doc-empty,
+.doc-empty-block,
+.doc-muted-block {
+  font-style: italic;
+  color: #64748b;
+}
+
+.doc-indicator-block {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #cbd5e1;
+}
+
+.doc-indicator-title {
+  font-size: 11pt;
+  font-weight: bold;
+  margin: 0 0 0.35rem;
+}
+
+.doc-indicator-meta {
+  font-size: 10pt;
+  margin: 0 0 0.75rem;
+  color: #475569;
+}
+
+.doc-capaian-detail :deep(.border) {
+  border-color: #cbd5e1 !important;
+}
+
+.doc-capaian-detail :deep(article) {
+  border-radius: 0;
+  padding: 0.75rem 0;
+}
+
+.doc-muted {
+  color: #94a3b8;
+}
+
+.doc-lampiran-item {
+  margin-bottom: 1.5rem;
+}
+
+.doc-lampiran-name {
+  font-weight: bold;
+  margin-bottom: 0.5rem;
+}
+
+.doc-lampiran-img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid #cbd5e1;
+}
+
+.doc-new-page {
+  break-before: page;
+  page-break-before: always;
+}
+
+.doc-table thead {
+  display: table-header-group;
+}
+
+.doc-table tbody tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.doc-avoid-break {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+@media print {
+  .laporan-doc-watermark {
+    display: none !important;
+  }
+
+  .doc-cover {
+    break-after: page;
+    page-break-after: always;
+    padding-top: 35mm;
+    padding-bottom: 20mm;
+  }
+
+  .doc-new-page {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .doc-bab-heading,
+  .doc-h2 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .doc-bab-title,
+  .doc-bab-name {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .doc-sub {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}

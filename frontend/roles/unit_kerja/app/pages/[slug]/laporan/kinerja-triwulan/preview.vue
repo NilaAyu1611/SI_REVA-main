@@ -14,14 +14,6 @@
         </div>
         <div class="preview-actions">
           <button
-            v-if="canApprove"
-            type="button"
-            class="preview-button preview-button-approve"
-            @click="approveLaporan"
-          >
-            Setujui
-          </button>
-          <button
             type="button"
             class="preview-button preview-button-print"
             :disabled="loading || !!loadError"
@@ -68,10 +60,9 @@
 definePageMeta({ layout: 'laporan-dokumen' })
 
 import { ref, computed, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { IconArrowLeft, IconPrinter } from '@tabler/icons-vue'
 import { useAuthUser } from '~/composables/useAuthUser'
-import { isOrgWideKinerjaRole } from '@/utils/kinerjaOrgAudience'
 import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
 import {
   compileLaporanTriwulanData,
@@ -89,10 +80,16 @@ import LaporanKinerjaTriwulanDocument, {
   type LaporanTriwulanManualFields,
 } from '@/components/laporan/doc/LaporanKinerjaTriwulanDocument.vue'
 import { printLaporanTriwulanDocument } from '@/utils/laporanTriwulanPrint'
+import {
+  preferSavedCapaianSnapshotTriwulan,
+  resolveUnitKerjaIdForLaporanPreview,
+} from '@/utils/laporanPreviewUnit'
+import { normalizeUnitList } from '@/utils/sasaranUnitFilter'
 
 const route = useRoute()
-const router = useRouter()
-const { authUser, role } = useAuthUser()
+const { authUser } = useAuthUser()
+const { data: unitListRaw } = useFetch('/api/unit-kerja', { lazy: true, default: () => [] })
+const unitList = computed(() => normalizeUnitList(unitListRaw.value))
 
 const reportId = computed(() => String(route.query.id ?? '').trim())
 const isDraftPreview = computed(() => !reportId.value || route.query.mode === 'draft')
@@ -106,7 +103,6 @@ const manual = ref<LaporanTriwulanManualFields>({
   ringkasanEksekutif: '',
   kataPengantar: '',
   rencanaTindakLanjut: '',
-  informasiTambahan: '',
 })
 const pkRows = ref<LaporanTriwulanPkRow[]>([])
 const capaianRows = ref<LaporanTriwulanCapaianRow[]>([])
@@ -125,12 +121,6 @@ const backHref = computed(() =>
     : `/${route.params.slug}/laporan/kinerja-triwulan`,
 )
 const backLabel = computed(() => (isDraftPreview.value ? 'Kembali mengisi' : 'Daftar laporan'))
-
-const canApprove = computed(() => {
-  if (isDraftPreview.value || !isOrgWideKinerjaRole(role.value) || !reportId.value) return false
-  const st = reportStatus.value.toLowerCase()
-  return st === 'submitted' || st === 'menunggu persetujuan'
-})
 
 function resolveDraftTriwulan(): string {
   const q = String(route.query.periode ?? route.query.tw ?? '').trim()
@@ -158,7 +148,6 @@ async function loadFromReport() {
     ringkasanEksekutif: String(report.ringkasanEksekutif ?? ''),
     kataPengantar: String(report.kataPengantar ?? ''),
     rencanaTindakLanjut: String(report.rencanaTindakLanjut ?? ''),
-    informasiTambahan: String(report.informasiTambahan ?? ''),
   }
 
   try {
@@ -168,18 +157,25 @@ async function loadFromReport() {
   }
 
   const snap = parseLaporanTriwulanSnapshotFromReport(report)
-  if (laporanUsesFrozenSnapshot(reportStatus.value) && snap) {
-    pkRows.value = snap.pkRows
-    capaianRows.value = snap.capaianRows
+  if (
+    preferSavedCapaianSnapshotTriwulan(reportStatus.value, snap, laporanUsesFrozenSnapshot)
+  ) {
+    pkRows.value = snap!.pkRows
+    capaianRows.value = snap!.capaianRows
     return
   }
 
-  const authId = Number(authUser.value?.unit_kerja_id ?? 0)
+  const unitKerjaId = resolveUnitKerjaIdForLaporanPreview({
+    unitKerja: unitKerja.value,
+    report: report as Record<string, unknown>,
+    authUser: authUser.value,
+    units: unitList.value,
+  })
   const compiled = await compileLaporanTriwulanData({
     tahun: tahun.value,
     triwulanFormLabel: triwulanLabel.value,
     unitKerja: unitKerja.value,
-    unitKerjaId: Number.isFinite(authId) && authId > 0 ? authId : null,
+    unitKerjaId,
   })
   pkRows.value = compiled.pkRows
   capaianRows.value = compiled.capaianRows
@@ -188,6 +184,8 @@ async function loadFromReport() {
 async function loadFromDraft() {
   unitKerja.value = (authUser.value?.unit_kerja || '').trim()
   triwulanLabel.value = resolveDraftTriwulan()
+  const qYear = Number(String(route.query.tahun ?? '').trim())
+  if (Number.isFinite(qYear) && qYear >= 2020 && qYear <= 2035) tahun.value = qYear
 
   try {
     const d = JSON.parse(localStorage.getItem(draftKey.value) || '{}') as Partial<
@@ -197,7 +195,6 @@ async function loadFromDraft() {
       ringkasanEksekutif: String(d.ringkasanEksekutif ?? ''),
       kataPengantar: String(d.kataPengantar ?? ''),
       rencanaTindakLanjut: String(d.rencanaTindakLanjut ?? ''),
-      informasiTambahan: String(d.informasiTambahan ?? ''),
     }
     lampiran.value = d.lampiranFiles ?? []
   } catch {
@@ -239,16 +236,6 @@ function printDoc() {
   } catch {
     alert('Dokumen belum siap.')
   }
-}
-
-async function approveLaporan() {
-  if (!reportId.value || !confirm('Setujui laporan kinerja triwulan ini?')) return
-  await $fetch(`/api/laporan-kinerja-triwulan/${reportId.value}/approve`, { method: 'POST' })
-  await router.replace({
-    path: route.path,
-    query: { id: reportId.value },
-  })
-  await bootstrap()
 }
 
 onMounted(bootstrap)

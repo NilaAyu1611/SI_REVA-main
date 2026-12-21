@@ -16,12 +16,30 @@
         </h4>
 
         <p v-if="presentation === 'dokumen'" class="cap-dok-ringkasan">
-          Target PK {{ item.target }} · Realisasi {{ item.realisasi }} · Capaian {{ item.capaianPct }}
+          <template v-if="isTw4 && item.targetRenstra && item.targetRenstra !== '—'">
+            Target Renstra {{ item.targetRenstra }} · Target PK {{ item.target }} · Realisasi
+            {{ item.realisasi }} · Capaian th. PK {{ item.capaianPct }} · Capaian th. Renstra
+            {{ item.capaianPctRenstra }}
+          </template>
+          <template v-else>
+            Target PK {{ item.target }} · Realisasi {{ item.realisasi }} · Capaian {{ item.capaianPct }}
+          </template>
         </p>
         <div v-else class="flex flex-wrap gap-4 text-sm font-medium text-slate-500 mt-2">
+          <span v-if="isTw4 && item.targetRenstra && item.targetRenstra !== '—'">
+            Target Renstra:
+            <span class="text-slate-800 tabular-nums">{{ item.targetRenstra }}</span>
+          </span>
           <span>Target PK: <span class="text-slate-800 tabular-nums">{{ item.target }}</span></span>
           <span>Realisasi: <span class="text-slate-800 tabular-nums">{{ item.realisasi }}</span></span>
-          <span>Capaian: <span class="text-[#2663A3] tabular-nums font-bold">{{ item.capaianPct }}</span></span>
+          <span>
+            Capaian th. PK:
+            <span class="text-[#1e4f83] tabular-nums font-bold">{{ item.capaianPct }}</span>
+          </span>
+          <span v-if="isTw4 && item.capaianPctRenstra && item.capaianPctRenstra !== '—'">
+            Capaian th. Renstra:
+            <span class="text-[#1e4f83] tabular-nums font-bold">{{ item.capaianPctRenstra }}</span>
+          </span>
         </div>
       </header>
 
@@ -118,6 +136,24 @@
             </template>
           </li>
         </ol>
+
+        <div
+          :class="
+            presentation === 'dokumen'
+              ? 'cap-dok-rtl'
+              : 'border-t border-slate-100 pt-4 mt-4 space-y-2'
+          "
+        >
+          <p v-if="presentation === 'dokumen'" class="cap-dok-sub">{{ rencanaLabel }}</p>
+          <p v-else class="text-xs font-black text-[#2663A3] uppercase tracking-widest">{{ rencanaLabel }}</p>
+          <p
+            :class="
+              presentation === 'dokumen'
+                ? 'cap-dok-analisis-body whitespace-pre-wrap'
+                : 'text-sm text-slate-700 whitespace-pre-wrap leading-relaxed'
+            "
+          >{{ item.rencanaTindakLanjut?.trim() || '—' }}</p>
+        </div>
       </div>
     </article>
 
@@ -139,6 +175,7 @@ import { computed } from 'vue'
 import type { LaporanTriwulanCapaianRow } from '@/utils/laporanTriwulanCompile'
 import {
   PEMANTAUAN_ANALISIS_TW4_LABELS,
+  PEMANTAUAN_RENCANA_TINDAK_LANJUT_LABEL,
   PEMANTAUAN_USULAN_TARGET_LABEL,
 } from '@/utils/pemantauanAnalisisTw4'
 
@@ -154,6 +191,7 @@ const props = withDefaults(
 
 const analisisLabels = PEMANTAUAN_ANALISIS_TW4_LABELS
 const usulanLabel = PEMANTAUAN_USULAN_TARGET_LABEL
+const rencanaLabel = PEMANTAUAN_RENCANA_TINDAK_LANJUT_LABEL
 
 const rootClass = computed(() =>
   props.presentation === 'dokumen' ? 'cap-dok-root' : 'space-y-6',

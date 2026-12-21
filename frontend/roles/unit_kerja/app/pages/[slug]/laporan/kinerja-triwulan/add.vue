@@ -1,323 +1,319 @@
 <template>
-  <div id="laporan-triwulan-print" class="max-w-6xl mx-auto pb-20 space-y-8 print:max-w-full print:pb-0 print:space-y-6">
-    <!-- Header Section -->
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 px-2 print:hidden">
-      <div class="flex items-start gap-4">
-        <NuxtLink :to="`/${route.params.slug}/laporan/kinerja-triwulan`" class="mt-1 p-2 bg-slate-100 text-slate-500 hover:text-slate-700 hover:bg-slate-200 rounded-xl transition-all">
-          <IconArrowLeft :size="24" />
+  <div id="laporan-triwulan-print" class="unit-laporan unit-laporan--form print:max-w-full">
+    <header class="unit-laporan-form-head print:hidden">
+      <div class="unit-laporan-form-head__main">
+        <NuxtLink :to="`/${route.params.slug}/laporan/kinerja-triwulan`" class="unit-laporan-back" title="Kembali">
+          <IconArrowLeft :size="20" />
         </NuxtLink>
         <div>
-          <h1 class="text-3xl font-black text-slate-900 tracking-tight">Tambah Laporan Kinerja</h1>
-          <p class="text-slate-500 font-medium text-sm mt-0.5">
-            Formulir pelaporan kinerja triwulanan unit kerja Anda.
+          <h1 class="unit-laporan-form-title">
+            {{ editReportId ? 'Edit' : 'Isi' }} laporan kinerja triwulan
+          </h1>
+          <p class="unit-laporan-form-sub">
+            {{ form.triwulan }} · tahun {{ laporanTahun }} · {{ authUnitKerja || 'Unit kerja' }}
           </p>
+          <div class="unit-laporan-form-meta">
+            <span class="unit-laporan-pill">Status: {{ form.status }}</span>
+            <span class="unit-laporan-pill">Draft lokal: {{ isDraftExist ? 'Tersimpan' : 'Kosong' }}</span>
+          </div>
         </div>
       </div>
+    </header>
 
-      <button
-        type="button"
-        class="px-4 py-2.5 rounded-xl bg-[#2663A3] text-white text-xs font-black shrink-0"
-        @click="bukaPratinjau"
-      >
-        Pratinjau dokumen
-      </button>
-    </div>
+    <LaporanFormStepNav :steps="formSteps" />
 
     <div
       v-if="periodBlockedMessage"
-      class="mx-2 p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-sm font-semibold print:hidden"
+      class="unit-laporan-alert unit-laporan-alert--warn print:hidden"
+      role="alert"
     >
       {{ periodBlockedMessage }}
     </div>
 
-    <!-- Quick Alerts -->
-    <div v-if="submittedStatusMessage" class="mx-2 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between print:hidden">
-      <div class="flex items-center gap-3 text-emerald-800 font-semibold text-sm">
-        <IconCheck :size="20" class="text-emerald-600" />
-        <span>{{ submittedStatusMessage }}</span>
-      </div>
-      <button @click="submittedStatusMessage = ''" class="text-emerald-500 hover:text-emerald-700">
-        <IconX :size="16" />
-      </button>
+    <p v-if="submittedStatusMessage" class="unit-laporan-alert unit-laporan-alert--ok print:hidden">
+      {{ submittedStatusMessage }}
+    </p>
+
+    <div class="unit-laporan-toolbar print:hidden">
+      <p class="unit-laporan-toolbar__text">
+        Perencanaan dan capaian kinerja terisi otomatis dari Modul Pemantauan. 
+        Anda hanya perlu melengkapi narasi awal, kesimpulan, dan lampiran (opsional).
+      </p>
     </div>
 
-    <!-- Toolbar / Status Indicator -->
-    <div class="mx-2 bg-slate-50 border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-4 print:hidden">
-      <div class="flex items-center gap-3">
-        <span class="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded bg-white text-slate-500 border border-slate-200">
-          Status: {{ form.status }}
-        </span>
-        <span class="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded bg-white text-slate-500 border border-slate-200">
-          Draft Lokal: {{ isDraftExist ? 'Tersimpan' : 'Kosong' }}
-        </span>
-      </div>
-      
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          @click="saveDraft"
-          class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 text-xs font-bold transition-all flex items-center gap-1.5"
-        >
-          <IconDeviceFloppy :size="16" /> Simpan Draft
-        </button>
-      </div>
-    </div>
-
-    <form id="laporan-triwulan-form" @submit.prevent="submitReport" class="space-y-8 print:max-w-full">
-      <!-- Section 1: Setup Laporan -->
-      <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden transition-all hover:shadow-md">
-        <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center gap-3">
-          <IconSettings class="text-slate-500" :size="20" stroke-width="2.5" />
-          <h2 class="text-slate-800 font-extrabold text-sm uppercase tracking-wider">SECTION 1: SETUP LAPORAN</h2>
-        </div>
-        
-        <div class="p-6 md:p-8 space-y-4">
-          <div class="max-w-md space-y-2">
-            <label class="block text-xs font-black text-slate-500 uppercase tracking-widest">
-              Pilih Periode Triwulan <span class="text-red-500">*</span>
-            </label>
-            <div class="relative">
-              <select
-                v-model="form.triwulan"
-                @change="handlePeriodChange"
-                :disabled="submitting"
-                class="w-full appearance-none bg-white border-2 border-slate-200 rounded-xl px-4 py-2.5 font-bold text-slate-700 focus:outline-none focus:border-[#2663A3] transition-all text-sm"
-              >
-                <option value="Triwulan I">Triwulan I</option>
-                <option value="Triwulan II">Triwulan II</option>
-                <option value="Triwulan III">Triwulan III</option>
-                <option value="Triwulan IV">Triwulan IV</option>
-              </select>
-              <IconChevronDown class="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" :size="16" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Section 2: Bagian Awal Dokumen -->
-      <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden transition-all hover:shadow-md">
-        <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center gap-3">
-          <IconClipboardList class="text-slate-500" :size="20" stroke-width="2.5" />
-          <h2 class="text-slate-800 font-extrabold text-sm uppercase tracking-wider">SECTION 2: BAGIAN AWAL DOKUMEN</h2>
-        </div>
-
-        <div class="p-6 md:p-8 space-y-6">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div class="space-y-2">
-              <label class="block text-xs font-black text-slate-500 uppercase tracking-widest">
-                Ringkasan Eksekutif <span class="text-red-500">*</span>
-              </label>
-              <textarea
-                v-model="form.ringkasanEksekutif"
-                rows="8"
-                required
-                maxlength="1500"
-                class="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 font-medium text-slate-700 text-sm focus:outline-none focus:border-[#2663A3] transition-all"
-                placeholder="Tuliskan ringkasan eksekutif laporan..."
-              ></textarea>
-              <div class="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                <span>Minimal 10 karakter</span>
-                <span>{{ form.ringkasanEksekutif.length }} / 1500</span>
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <label class="block text-xs font-black text-slate-500 uppercase tracking-widest">
-                Kata Pengantar <span class="text-red-500">*</span>
-              </label>
-              <textarea
-                v-model="form.kataPengantar"
-                rows="8"
-                required
-                maxlength="1500"
-                class="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 font-medium text-slate-700 text-sm focus:outline-none focus:border-[#2663A3] transition-all"
-                placeholder="Tuliskan kata pengantar laporan..."
-              ></textarea>
-              <div class="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                <span>Minimal 10 karakter</span>
-                <span>{{ form.kataPengantar.length }} / 1500</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Section 3: BAB 1 - Perencanaan Kinerja -->
-      <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden transition-all hover:shadow-md">
-        <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center gap-3">
-          <IconFileText class="text-slate-500" :size="20" stroke-width="2.5" />
-          <h2 class="text-slate-800 font-extrabold text-sm uppercase tracking-wider">
-            SECTION 3: BAB 1 - PERENCANAAN KINERJA TAHUN BERJALAN
-          </h2>
-        </div>
-
-        <div class="p-6 md:p-8 space-y-4">
-          <div class="flex items-center justify-between">
-            <p class="text-xs font-semibold text-slate-500">
-              Target Perjanjian Kinerja (PK) ditampilkan untuk indikator yang capaiannya telah disetujui pada triwulan ini.
+    <form id="laporan-triwulan-form" class="print:max-w-full" @submit.prevent="submitReport">
+      <section id="lap-step-periode" class="unit-laporan-section">
+        <header class="unit-laporan-section__head">
+          <span class="unit-laporan-section__num">1</span>
+          <div>
+            <h2>Periode laporan</h2>
+            <p v-if="triwulanLocked">
+              Periode laporan yang sedang disusun.
             </p>
-            <span class="px-2 py-0.5 text-[9px] font-bold uppercase rounded bg-slate-100 text-slate-600 border border-slate-200">
-              Sistem Auto-Pull
-            </span>
+            <p v-else>Pilih triwulan yang akan dilaporkan untuk tahun berjalan.</p>
           </div>
+        </header>
+        <div class="unit-laporan-section__body">
+          <div v-if="triwulanLocked" class="lap-periode-fixed">
+            <p class="lap-periode-fixed__label">Triwulan laporan</p>
+            <p class="lap-periode-fixed__value">
+              {{ form.triwulan }}
+              <span class="lap-periode-fixed__sep">·</span>
+              Tahun {{ laporanTahun }}
+            </p>            
+          </div>
+          <div v-else class="unit-laporan-field max-w-md relative">
+            <label>Pilih triwulan <span class="req">*</span></label>
+            <select v-model="form.triwulan" :disabled="submitting" @change="handlePeriodChange">
+              <option value="Triwulan I">Triwulan I</option>
+              <option value="Triwulan II">Triwulan II</option>
+              <option value="Triwulan III">Triwulan III</option>
+            </select>
+            <IconChevronDown
+              class="absolute right-3 bottom-3 text-slate-400 pointer-events-none"
+              :size="16"
+            />
+          </div>
+        </div>
+      </section>
 
-          <div v-if="loadingPk" class="py-12 text-center flex flex-col items-center gap-2">
-            <div class="w-8 h-8 border-2 border-slate-200 border-t-[#2663A3] rounded-full animate-spin"></div>
-            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Menarik Data PK...</span>
+      <section id="lap-step-ringkasan" class="unit-laporan-section">
+        <header class="unit-laporan-section__head">
+          <span class="unit-laporan-section__num">2</span>
+          <div>
+            <h2>Ringkasan eksekutif</h2>
+            <p>Ringkasan capaian kinerja dan isu utama selama triwulan berjalan.</p>
           </div>
-          <div v-else class="overflow-x-auto border border-slate-200 rounded-2xl">
-            <table class="w-full text-xs text-left border-collapse">
+        </header>
+        <div class="unit-laporan-section__body">
+          <div class="unit-laporan-field">
+            <label>Isi ringkasan eksekutif <span class="req">*</span></label>
+            <textarea
+              v-model="form.ringkasanEksekutif"
+              rows="8"
+              required
+              maxlength="1500"
+              placeholder="Tuliskan ringkasan eksekutif laporan…"
+            />
+            <div class="unit-laporan-field-hint">
+              <span>Minimal 10 karakter</span>
+              <span>{{ form.ringkasanEksekutif.length }} / 1500</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="lap-step-pengantar" class="unit-laporan-section">
+        <header class="unit-laporan-section__head">
+          <span class="unit-laporan-section__num">3</span>
+          <div>
+            <h2>Kata pengantar</h2>
+            <p>Tuliskan kata pengantar laporan.</p>
+          </div>
+        </header>
+        <div class="unit-laporan-section__body">
+          <div class="unit-laporan-field">
+            <label>Isi kata pengantar <span class="req">*</span></label>
+            <textarea
+              v-model="form.kataPengantar"
+              rows="8"
+              required
+              maxlength="1500"
+              placeholder="Tuliskan kata pengantar laporan…"
+            />
+            <div class="unit-laporan-field-hint">
+              <span>Minimal 10 karakter</span>
+              <span>{{ form.kataPengantar.length }} / 1500</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="lap-step-pk" class="unit-laporan-section unit-laporan-section--auto">
+        <header class="unit-laporan-section__head">
+          <span class="unit-laporan-section__num">4</span>
+          <div>
+            <h2>Bab I — Perencanaan kinerja</h2>
+            <p>Data perencanaan kinerja ditampilkan secara otomatis berdasarkan Perjanjian Kinerja (PK) yang telah ditetapkan.</p>
+          </div>
+          <span class="unit-laporan-tag ml-auto">Otomatis</span>
+        </header>
+        <div class="unit-laporan-section__body">
+          <div v-if="loadingPk" class="unit-laporan-loading py-8">
+            <div class="unit-laporan-spinner" />
+            <span>Memuat data PK…</span>
+          </div>
+          <div v-else class="unit-laporan-data-table-wrap unit-laporan-data-table-wrap--rekapan">
+            <table class="unit-laporan-data-table unit-laporan-data-table--rekapan unit-laporan-data-table--planning">
+              <colgroup>
+                <col class="unit-laporan-rekapan-col unit-laporan-rekapan-col--no" />
+                <col class="unit-laporan-rekapan-col unit-laporan-rekapan-col--sasaran" />
+                <col class="unit-laporan-rekapan-col unit-laporan-rekapan-col--indikator" />
+                <col class="unit-laporan-rekapan-col unit-laporan-rekapan-col--num" />
+              </colgroup>
               <thead>
-                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-black tracking-wider">
-                  <th class="px-6 py-4 text-center w-12 border-r border-slate-200">No</th>
-                  <th class="px-6 py-4 w-1/2 border-r border-slate-200">Sasaran Kinerja</th>
-                  <th class="px-6 py-4 w-1/3 border-r border-slate-200">Indikator Kinerja</th>
-                  <th class="px-6 py-4 text-center">Target PK</th>
+                <tr>
+                  <th scope="col" class="unit-laporan-rekapan-th unit-laporan-rekapan-th--no">No</th>
+                  <th scope="col" class="unit-laporan-rekapan-th unit-laporan-rekapan-th--text">Sasaran kinerja</th>
+                  <th scope="col" class="unit-laporan-rekapan-th unit-laporan-rekapan-th--text">Indikator kinerja</th>
+                  <th scope="col" class="unit-laporan-rekapan-th unit-laporan-rekapan-th--num">Target<br />PK</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(item, index) in targetPkList" :key="item.id || index" class="border-b border-slate-100 hover:bg-slate-50/50">
-                  <td class="px-6 py-4 text-center font-bold text-slate-400 border-r border-slate-100">{{ index + 1 }}</td>
-                  <td class="px-6 py-4 font-semibold text-slate-800 border-r border-slate-100 leading-relaxed">{{ item.sasaranKinerja || item.sasaranText || '-' }}</td>
-                  <td class="px-6 py-4 text-slate-600 border-r border-slate-100 leading-relaxed">{{ item.indikatorName || item.indikatorKinerja || '-' }}</td>
-                  <td class="px-6 py-4 text-center font-black text-[#2663A3]">{{ item.target || '-' }}</td>
+                <tr v-for="(item, index) in targetPkList" :key="item.id || index">
+                  <td class="unit-laporan-rekapan-td unit-laporan-rekapan-td--no">{{ index + 1 }}</td>
+                  <td class="unit-laporan-rekapan-td unit-laporan-rekapan-td--sasaran">
+                    {{ item.sasaranKinerja || item.sasaranText || '—' }}
+                  </td>
+                  <td class="unit-laporan-rekapan-td unit-laporan-rekapan-td--indikator">
+                    {{ item.indikatorName || item.indikatorKinerja || '—' }}
+                  </td>
+                  <td class="unit-laporan-rekapan-td unit-laporan-plan-td--target">{{ item.target || '—' }}</td>
                 </tr>
                 <tr v-if="targetPkList.length === 0">
-                  <td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-medium">
-                    Tidak ada data Perjanjian Kinerja (PK) yang ditemukan.
+                  <td colspan="4" class="unit-laporan-rekapan-empty">
+                    Tidak ada data Perjanjian Kinerja (PK) untuk triwulan ini.
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Section 4: BAB 2 - Capaian Kinerja -->
-      <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden transition-all hover:shadow-md">
-        <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center gap-3">
-          <IconFileText class="text-slate-500" :size="20" stroke-width="2.5" />
-          <h2 class="text-slate-800 font-extrabold text-sm uppercase tracking-wider">
-            SECTION 4: BAB 2 - CAPAIAN KINERJA S.D. TRIWULAN
-          </h2>
-        </div>
-
-        <div class="p-6 md:p-8 space-y-6">
-          <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-            <h3 class="text-xs font-black text-[#2663A3] uppercase tracking-widest">
-              Sub-section 2.1: Matriks Capaian dan Rencana Tindak Lanjut
-            </h3>
-            <span class="px-2 py-0.5 text-[9px] font-bold uppercase rounded bg-slate-100 text-slate-600 border border-slate-200">
-              Sistem Auto-Pull
-            </span>
+      <section id="lap-step-capaian" class="unit-laporan-section unit-laporan-section--auto">
+        <header class="unit-laporan-section__head">
+          <span class="unit-laporan-section__num">5</span>
+          <div>
+            <h2>Bab II — Akuntabilitas kinerja</h2>
+            <p>Data capaian kinerja dan analisis indikator diambil secara otomatis dari Pemantauan.</p>
           </div>
-
-          <div v-if="loadingCapaian" class="py-12 text-center flex flex-col items-center gap-2">
-            <div class="w-8 h-8 border-2 border-slate-200 border-t-[#2663A3] rounded-full animate-spin"></div>
-            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Menarik Data Capaian...</span>
+          <span class="unit-laporan-tag ml-auto">Otomatis</span>
+        </header>
+        <div class="unit-laporan-section__body">
+          <div v-if="loadingCapaian" class="unit-laporan-loading py-8">
+            <div class="unit-laporan-spinner" />
+            <span>Memuat capaian…</span>
           </div>
-          <div v-else class="space-y-6">
-            <p v-if="capaianLoadError" role="alert" class="text-sm text-red-700">
+          <template v-else>
+            <p v-if="capaianLoadError" role="alert" class="text-sm text-red-700 m-0">
               {{ capaianLoadError }}
             </p>
-            <LaporanTriwulanCapaianReadonly
-              v-else
-              :rows="capaianRows"
-              :is-tw4="isTw4Selected"
-              :hint="`Hanya capaian yang sudah disetujui untuk triwulan ini dimasukkan ke laporan. Saat ini ${capaianRows.length} indikator masuk.`"
-            />
-
-            <!-- Single text area for kesimpulan / rencana kedepannya -->
-            <div v-if="capaianRows.length > 0" class="space-y-2 border-t border-slate-100 pt-6 mt-6">
-              <label class="block text-xs font-black text-slate-500 uppercase tracking-widest">
-                Kesimpulan / Rencana Kedepannya <span class="text-red-500">*</span>
-              </label>
-              <textarea
-                v-model="form.rencanaTindakLanjut"
-                rows="6"
-                required
-                class="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 font-medium text-slate-700 text-sm focus:outline-none focus:border-[#2663A3] transition-all"
-                placeholder="Tuliskan kesimpulan atau rencana kedepannya apa yang akan dilakukan oleh instansi terkait kegiatan tersebut..."
-              ></textarea>
-              <div class="flex justify-between items-center text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                <span>Minimal 10 karakter</span>
-                <span>{{ (form.rencanaTindakLanjut || '').length }} Karakter</span>
+            <template v-else>
+              <p class="unit-laporan-bab-label">A. Capaian kinerja {{ form.triwulan }}</p>
+              <LaporanRekapanCapaianSummaryTable
+                :rows="capaianRows"
+                :show-renstra-capaian="isTw4Selected"
+                section-prefix="3"
+                title=""
+              />
+              <div class="unit-laporan-subsection">
+                <h3 class="unit-laporan-subsection__title">Analisis dan tindak lanjut per indikator</h3>
+                <LaporanTriwulanCapaianReadonly
+                  :rows="capaianRows"
+                  :is-tw4="isTw4Selected"
+                  :hint="`Capaian disetujui untuk triwulan ini: ${capaianRows.length} indikator.`"
+                />
               </div>
+            </template>
+          </template>
+        </div>
+      </section>
+
+      <section id="lap-step-kesimpulan" class="unit-laporan-section">
+        <header class="unit-laporan-section__head">
+          <span class="unit-laporan-section__num">6</span>
+          <div>
+            <h2>Kesimpulan</h2>
+            <p>Tuliskan kesimpulan hasil pelaksanaan kinerja selama triwulan berjalan.</p>
+          </div>
+        </header>
+        <div class="unit-laporan-section__body">
+          <div class="unit-laporan-field">
+            <label>Kesimpulan <span class="req">*</span></label>
+            <textarea
+              v-model="form.rencanaTindakLanjut"
+              rows="6"
+              required
+              maxlength="5000"
+              placeholder="Ringkas capaian triwulan dan arah kebijakan unit…"
+            />
+            <div class="unit-laporan-field-hint">
+              <span>Minimal 10 karakter</span>
+              <span>{{ (form.rencanaTindakLanjut || '').length }} karakter</span>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Section 5: Lampiran -->
-      <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden transition-all hover:shadow-md">
-        <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center gap-3">
-          <IconPaperclip class="text-slate-500" :size="20" stroke-width="2.5" />
-          <h2 class="text-slate-800 font-extrabold text-sm uppercase tracking-wider">
-            SECTION 5: LAMPIRAN (OPSIONAL)
-          </h2>
-        </div>
-
-        <div class="p-6 md:p-8 space-y-6">
-          <div
+      <section id="lap-step-lampiran" class="unit-laporan-section">
+        <header class="unit-laporan-section__head">
+          <span class="unit-laporan-section__num">7</span>
+          <div>
+            <h2>Lampiran</h2>
+            <p>Unggah dokumen pendukung (opsional).</p>
+          </div>
+        </header>
+        <div class="unit-laporan-section__body space-y-4">
+          <div  
+            class="unit-laporan-dropzone"
+            :class="{ 'unit-laporan-dropzone--active': dragOver }"
             @dragover.prevent="dragOver = true"
             @dragleave.prevent="dragOver = false"
             @drop.prevent="handleDrop"
-            :class="[
-              'border-2 border-dashed rounded-3xl p-10 flex flex-col items-center justify-center gap-4 transition-all',
-              dragOver ? 'border-[#2663A3] bg-blue-50' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'
-            ]"
           >
-            <div class="p-4 bg-white rounded-full shadow-sm text-slate-400">
-              <IconUpload :size="32" />
-            </div>
-            <div class="text-center space-y-1">
-              <p class="font-bold text-slate-700">Drag & drop file di sini</p>
-              <p class="text-xs font-medium text-slate-500">atau klik untuk memilih (Max 5MB)</p>
-            </div>
+            <IconUpload :size="28" class="text-slate-400" />
+            <p class="m-0 font-bold text-slate-700 text-sm">Seret file ke sini atau pilih dari perangkat</p>
+            <p class="m-0 mt-1 text-xs text-slate-500">
+              PNG, JPG, PDF · maks. 5 MB per berkas
+            </p>
             <input
+              ref="fileInput"
               type="file"
               multiple
+              accept="image/png,image/jpeg,image/jpg,image/webp,application/pdf,.pdf"
               class="hidden"
-              ref="fileInput"
               @change="handleFileSelected"
             />
-            <button
-              type="button"
-              @click="triggerFileInput"
-              class="px-5 py-2.5 bg-white border-2 border-slate-200 rounded-xl font-bold text-slate-600 text-sm hover:border-[#2663A3] hover:text-[#2663A3] transition-all"
-            >
-              Browse Files
+            <button type="button" class="unit-laporan-btn unit-laporan-btn--ghost" @click="triggerFileInput">
+              Pilih file
             </button>
           </div>
-
-          <div v-if="form.lampiranFiles.length > 0" class="space-y-3">
-            <h3 class="text-xs font-black text-slate-500 uppercase tracking-widest">Daftar Lampiran</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div v-for="(file, idx) in form.lampiranFiles" :key="idx" class="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-xl">
-                <div class="flex items-center gap-3 overflow-hidden">
-                  <IconFileText class="text-[#2663A3] flex-shrink-0" :size="20" />
-                  <span class="text-sm font-medium text-slate-700 truncate">{{ file.name }}</span>
-                </div>
-                <button type="button" @click="removeAttachment(idx)" class="text-slate-400 hover:text-red-500 transition-colors p-1">
-                  <IconX :size="16" />
-                </button>
+          <div v-if="form.lampiranFiles.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div
+              v-for="(file, idx) in form.lampiranFiles"
+              :key="idx"
+              class="flex items-center justify-between p-3 border border-slate-200 rounded-lg bg-slate-50"
+            >
+              <div class="flex items-center gap-2 overflow-hidden min-w-0">
+                <IconFileText class="text-[#1e4f83] shrink-0" :size="18" />
+                <span class="text-sm font-medium text-slate-700 truncate">{{ file.name }}</span>
               </div>
+              <button
+                type="button"
+                class="text-slate-400 hover:text-red-600 p-1"
+                @click="removeAttachment(idx)"
+              >
+                <IconX :size="16" />
+              </button>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Action Buttons Footer -->
-      <div class="flex justify-end gap-4 pt-4">
-        <button
-          type="submit"
-          :disabled="submitting || loadingCapaian || !!capaianLoadError"
-          class="px-8 py-3.5 bg-[#2663A3] text-white rounded-2xl font-black hover:bg-blue-700 transition-all shadow-lg shadow-blue-900/20 disabled:opacity-50 flex items-center gap-2"
-        >
-          <span v-if="submitting" class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-          {{ submitting ? 'Menyimpan...' : 'Submit Laporan' }}
-        </button>
-      </div>
+      <LaporanFormActionsFooter
+        :is-edit-mode="isEditMode"
+        :submitting="submitting"
+        :submit-disabled="loadingCapaian || !!capaianLoadError"
+        :hint="
+          isEditMode
+            ? 'Perubahan belum tersimpan sampai Anda menekan Simpan laporan. Batalkan edit untuk kembali ke daftar.'
+            : 'Simpan draft menyimpan sementara di perangkat. Simpan laporan mengirim ke sistem.'
+        "
+        @cancel="batalkanEdit"
+        @preview="bukaPratinjau"
+        @save-draft="saveDraft"
+      />
     </form>
   </div>
 </template>
@@ -328,6 +324,7 @@ definePageMeta({ layout: 'dashboard' })
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthUser } from '~/composables/useAuthUser'
+import { useToast } from '#imports'
 import { getRenstraDefaultYear } from '@/utils/masterSasaranDisplay'
 import {
   compileLaporanTriwulanData,
@@ -338,20 +335,38 @@ import {
   type LaporanTriwulanPkRow,
 } from '@/utils/laporanTriwulanCompile'
 import LaporanTriwulanCapaianReadonly from '@/components/laporan/LaporanTriwulanCapaianReadonly.vue'
+import LaporanRekapanCapaianSummaryTable from '@/components/laporan/LaporanRekapanCapaianSummaryTable.vue'
+import LaporanFormActionsFooter from '@/components/laporan/LaporanFormActionsFooter.vue'
+import LaporanFormStepNav from '@/components/laporan/LaporanFormStepNav.vue'
 import { buildLaporanTriwulanIndexSlots } from '@/utils/laporanTriwulanIndexSlots'
 import {
   buildLaporanTriwulanSnapshot,
   serializeLaporanTriwulanSnapshot,
 } from '@/utils/laporanTriwulanSnapshot'
+import { LAMPIRAN_MAX_BYTES } from '@/utils/laporanLampiran'
 import { resolveUnitKinerjaScope } from '@/utils/unitKinerjaScope'
 import type { KinerjaIntegrationLevel } from '@/utils/kinerjaIntegrationStore'
-import { 
-  IconFileText, IconSettings, IconChevronDown, IconClipboardList, 
-  IconCheck, IconX, IconDeviceFloppy, IconUpload, IconPaperclip, IconArrowLeft 
+import {
+  IconFileText,
+  IconChevronDown,
+  IconX,
+  IconUpload,
+  IconArrowLeft,
 } from '@tabler/icons-vue'
+
+const formSteps = [
+  { id: 'lap-step-periode', num: '1', label: 'Periode' },
+  { id: 'lap-step-ringkasan', num: '2', label: 'Ringkasan' },
+  { id: 'lap-step-pengantar', num: '3', label: 'Pengantar' },
+  { id: 'lap-step-pk', num: '4', label: 'Bab I' },
+  { id: 'lap-step-capaian', num: '5', label: 'Akuntabilitas' },
+  { id: 'lap-step-kesimpulan', num: '6', label: 'Kesimpulan' },
+  { id: 'lap-step-lampiran', num: '7', label: 'Lampiran' },
+] as const
 
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
 const { authUser } = useAuthUser()
 
 const authUnitKerja = computed(() => (authUser.value?.unit_kerja || '').trim())
@@ -359,7 +374,34 @@ const authUnitKerjaId = computed(() => {
   const id = Number(authUser.value?.unit_kerja_id ?? 0)
   return Number.isFinite(id) && id > 0 ? id : null
 })
-const laporanTahun = computed(() => Number(getRenstraDefaultYear()))
+const laporanTahun = computed(() => {
+  const raw = route.query.tahun
+  if (raw != null && String(raw).trim() !== '') {
+    const n = Number(String(raw).trim())
+    if (Number.isFinite(n) && n > 0) return n
+  }
+  return Number(getRenstraDefaultYear())
+})
+const editReportId = computed(() => {
+  const raw = route.query.id
+  if (raw == null || String(raw).trim() === '') return null
+  return String(raw).trim()
+})
+const isEditMode = computed(() => editReportId.value != null)
+
+const triwulanFromRoute = computed(() => {
+  const raw = route.query.tw
+  if (raw == null || String(raw).trim() === '') return null
+  const roman = triwulanLabelToRoman(decodeURIComponent(String(raw)).trim())
+  if (roman === 'I' || roman === 'II' || roman === 'III') {
+    return triwulanRomanToFormLabel(roman)
+  }
+  return null
+})
+
+/** Periode dari daftar (Isi/Edit) — tidak diubah lagi di form. */
+const triwulanLocked = computed(() => triwulanFromRoute.value != null || isEditMode.value)
+const formBaseline = ref('')
 const isTw4Selected = computed(() => triwulanLabelToRoman(form.value.triwulan) === 'IV')
 const form = ref({
   status: 'Draft',
@@ -367,7 +409,6 @@ const form = ref({
   ringkasanEksekutif: '',
   kataPengantar: '',
   rencanaTindakLanjut: '',
-  informasiTambahan: '',
   lampiranFiles: [] as {name: string, url: string}[]
 })
 
@@ -417,7 +458,7 @@ async function guardPeriodeLaporan() {
     })
     const slot = slots.find((s) => s.formLabel === form.value.triwulan)
     if (!slot) return
-    if (slot.canLihat && slot.laporanId) {
+    if (slot.canLihat && slot.laporanId && !editReportId.value) {
       await router.replace(
         `/${route.params.slug}/laporan/kinerja-triwulan/preview?id=${slot.laporanId}`,
       )
@@ -436,8 +477,38 @@ function applyTriwulanFromQuery() {
   const raw = route.query.tw
   if (raw == null || raw === '') return
   const decoded = decodeURIComponent(String(raw)).trim()
-  if (/^(?:triwulan\s*)?(?:iv|iii|ii|i|[1-4])$/i.test(decoded)) {
-    form.value.triwulan = triwulanRomanToFormLabel(triwulanLabelToRoman(decoded))
+  const roman = triwulanLabelToRoman(decoded)
+  if (roman === 'IV') {
+    void router.replace(`/${route.params.slug}/laporan/kinerja-tahunan`)
+    return
+  }
+  if (roman === 'I' || roman === 'II' || roman === 'III') {
+    form.value.triwulan = triwulanRomanToFormLabel(roman)
+  }
+}
+
+async function loadReportForEdit() {
+  const id = editReportId.value
+  if (!id) return
+  try {
+    const report = await $fetch<Record<string, unknown>>(`/api/laporan-kinerja-triwulan?id=${encodeURIComponent(id)}`)
+    const row = (report as { data?: Record<string, unknown> })?.data ?? report
+    if (!row || typeof row !== 'object') return
+    if (row.triwulan) form.value.triwulan = String(row.triwulan)
+    form.value.ringkasanEksekutif = String(row.ringkasanEksekutif ?? row.ringkasan_eksekutif ?? '')
+    form.value.kataPengantar = String(row.kataPengantar ?? row.kata_pengantar ?? '')
+    form.value.rencanaTindakLanjut = String(row.rencanaTindakLanjut ?? row.rencana_tindak_lanjut ?? '')
+    const lamp = row.lampiranUrl ?? row.lampiran_url
+    if (lamp && typeof lamp === 'string') {
+      try {
+        const parsed = JSON.parse(lamp)
+        if (Array.isArray(parsed)) form.value.lampiranFiles = parsed
+      } catch { /* ignore */ }
+    }
+    form.value.status = String(row.status ?? 'Draft')
+    isDraftExist.value = true
+  } catch (e) {
+    console.error('Gagal memuat laporan untuk edit', e)
   }
 }
 
@@ -448,10 +519,10 @@ async function checkSubmittedRecord() {
     })
     
     const data = Array.isArray(res) ? res : ((res as any)?.data || [])
-    if (data && data.length > 0) {
-      submittedStatusMessage.value = `Laporan untuk ${form.value.triwulan} sudah diajukan.`
+    if (data && data.length > 0 && !editReportId.value) {
+      submittedStatusMessage.value = `Laporan ${form.value.triwulan} sudah tersimpan — gunakan Edit dari daftar untuk mengubah.`
       form.value.status = data[0].status
-    } else {
+    } else if (!editReportId.value) {
       submittedStatusMessage.value = ''
       loadDraft()
     }
@@ -469,7 +540,6 @@ function loadDraft() {
       if (data.ringkasanEksekutif) form.value.ringkasanEksekutif = data.ringkasanEksekutif
       if (data.kataPengantar) form.value.kataPengantar = data.kataPengantar
       if (data.rencanaTindakLanjut) form.value.rencanaTindakLanjut = data.rencanaTindakLanjut
-      if (data.informasiTambahan) form.value.informasiTambahan = data.informasiTambahan
       if (data.lampiranFiles) form.value.lampiranFiles = data.lampiranFiles
       isDraftExist.value = true
     } catch(e) {}
@@ -478,7 +548,6 @@ function loadDraft() {
     form.value.ringkasanEksekutif = ''
     form.value.kataPengantar = ''
     form.value.rencanaTindakLanjut = ''
-    form.value.informasiTambahan = ''
     form.value.lampiranFiles = []
   }
 }
@@ -527,12 +596,26 @@ async function handlePeriodChange() {
   await fetchTargetAndCapaian()
 }
 
+function captureFormBaseline() {
+  formBaseline.value = JSON.stringify(form.value)
+}
+
+function isFormDirty(): boolean {
+  return JSON.stringify(form.value) !== formBaseline.value
+}
+
+function batalkanEdit() {
+  if (isFormDirty() && !confirm('Batalkan pengeditan? Perubahan yang belum disimpan tidak akan disimpan.')) {
+    return
+  }
+  void router.push(`/${route.params.slug}/laporan/kinerja-triwulan`)
+}
+
 function persistDraftLocal() {
   const payload = {
     ringkasanEksekutif: form.value.ringkasanEksekutif,
     kataPengantar: form.value.kataPengantar,
     rencanaTindakLanjut: form.value.rencanaTindakLanjut,
-    informasiTambahan: form.value.informasiTambahan,
     lampiranFiles: form.value.lampiranFiles,
     status: 'Draft',
   }
@@ -542,7 +625,7 @@ function persistDraftLocal() {
 
 function saveDraft() {
   persistDraftLocal()
-  alert(`Draft ${form.value.triwulan} berhasil disimpan secara lokal!`)
+  toast.info('Draft tersimpan', `Laporan ${form.value.triwulan} dapat dilanjutkan kapan saja di perangkat ini.`)
 }
 
 function handleDrop(e: DragEvent) {
@@ -570,7 +653,10 @@ function handleFileSelected(e: Event) {
 }
 
 function processFile(file: File) {
-  if (file.size > 5 * 1024 * 1024) { alert(`File "${file.name}" melebihi 5MB!`); return }
+  if (file.size > LAMPIRAN_MAX_BYTES) {
+    toast.error('Ukuran berkas', `Berkas "${file.name}" melebihi batas 5 MB.`)
+    return
+  }
   const reader = new FileReader()
   reader.onload = (e) => form.value.lampiranFiles.push({ name: file.name, url: e.target?.result as string })
   reader.readAsDataURL(file)
@@ -591,16 +677,20 @@ function bukaPratinjau() {
 
 async function submitReport() {
   if (periodBlockedMessage.value) {
-    alert(periodBlockedMessage.value)
+    toast.warn('Periode tidak tersedia', periodBlockedMessage.value)
     return
   }
   if (form.value.ringkasanEksekutif.trim().length < 10 || form.value.kataPengantar.trim().length < 10) {
-    alert('Validasi Gagal: Ringkasan Eksekutif dan Kata Pengantar wajib diisi minimal 10 karakter.')
+    toast.error('Data belum lengkap', 'Ringkasan eksekutif dan kata pengantar wajib diisi minimal 10 karakter.')
     return
   }
-  
+
   if (form.value.rencanaTindakLanjut.trim().length < 10) {
-    alert('Validasi Gagal: Kesimpulan / Rencana Kedepannya wajib diisi minimal 10 karakter.')
+    toast.error('Data belum lengkap', 'Kesimpulan wajib diisi minimal 10 karakter.')
+    return
+  }
+  if (isTw4Selected.value) {
+    toast.info('Gunakan laporan tahunan', 'Capaian triwulan IV diisi melalui menu Laporan Kinerja Tahunan.')
     return
   }
   
@@ -629,24 +719,30 @@ async function submitReport() {
         ringkasanEksekutif:   form.value.ringkasanEksekutif,
         kataPengantar:        form.value.kataPengantar,
         rencanaTindakLanjut:  form.value.rencanaTindakLanjut,
-        informasiTambahan:    form.value.informasiTambahan,
+        informasiTambahan:    '',
         lampiranUrl:          JSON.stringify(form.value.lampiranFiles),
         snapshotCapaian:      serializeLaporanTriwulanSnapshot(snapshot),
-        status:               'Submitted'
+        status:               'Draft'
       }
     })
     
-    form.value.status = 'Submitted'
+    form.value.status = 'Draft'
     localStorage.removeItem(draftStorageKey.value)
     isDraftExist.value = false
-    alert(`Laporan ${form.value.triwulan} berhasil disubmit!`)
-    
-    router.push(`/${route.params.slug}/laporan/kinerja-triwulan`) // back to list
-  } catch (err: any) {
+    toast.success(
+      'Laporan tersimpan',
+      `Laporan ${form.value.triwulan} tersedia di daftar laporan kinerja triwulan.`,
+    )
+
+    router.push(`/${route.params.slug}/laporan/kinerja-triwulan`)
+  } catch (err: unknown) {
     console.error('Error submitting report:', err)
-    alert(err instanceof LaporanTargetPkConflictError
-      ? err.message
-      : 'Gagal mengirimkan laporan. Silakan periksa jaringan Anda.')
+    toast.error(
+      'Gagal menyimpan',
+      err instanceof LaporanTargetPkConflictError
+        ? err.message
+        : 'Periksa koneksi jaringan atau hubungi administrator sistem.',
+    )
   } finally {
     submitting.value = false
   }
@@ -654,9 +750,17 @@ async function submitReport() {
 
 async function initForm() {
   applyTriwulanFromQuery()
+  if (!triwulanFromRoute.value && !editReportId.value) {
+    toast.info('Pilih triwulan dulu', 'Buka daftar laporan dan gunakan tombol Isi laporan pada baris triwulan yang diinginkan.')
+    await router.replace(`/${route.params.slug}/laporan/kinerja-triwulan`)
+    return
+  }
+  if (isTw4Selected.value) return
+  await loadReportForEdit()
   await guardPeriodeLaporan()
-  await checkSubmittedRecord()
+  if (!editReportId.value) await checkSubmittedRecord()
   await fetchTargetAndCapaian()
+  captureFormBaseline()
 }
 
 onMounted(() => {
@@ -672,4 +776,54 @@ onMounted(() => {
   }
 })
 </script>
+
+<style scoped src="../../../../../../../app/assets/css/unit-laporan.css"></style>
+
+<style scoped>
+.lap-periode-fixed {
+  max-width: 28rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.65rem;
+  border: 1px solid #cfe0f2;
+  background: linear-gradient(180deg, #f8fafc 0%, #f0f7ff 100%);
+}
+
+.lap-periode-fixed__label {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.lap-periode-fixed__value {
+  margin: 0.35rem 0 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  color: #1e4f83;
+}
+
+.lap-periode-fixed__sep {
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.lap-periode-fixed__hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.lap-periode-fixed__link {
+  font-weight: 700;
+  color: #1e4f83;
+  text-decoration: none;
+}
+
+.lap-periode-fixed__link:hover {
+  text-decoration: underline;
+}
+</style>
 

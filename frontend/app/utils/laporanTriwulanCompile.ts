@@ -1,9 +1,21 @@
 import type { KinerjaIntegrationLevel, LaporanTriwulan, LevelLaporanRecord } from '@/utils/kinerjaIntegrationStore'
-import { computeCapaianPct } from '@/utils/kinerjaIntegrationStore'
-import { apiListLevelLaporan, recordIdMatches } from '@/utils/levelLaporanApi'
+import { computeCapaianPct, laporanRecordRichness, listLevelLaporan } from '@/utils/kinerjaIntegrationStore'
+import {
+  apiListLevelLaporan,
+  hydrateLevelLaporanFromServer,
+  PEMANTAUAN_SASARAN_LEVELS,
+  pushLevelLaporanCacheToServer,
+  recordIdMatches,
+} from '@/utils/levelLaporanApi'
 import { pkUsulanStoreRecordId } from '@/utils/kinerjaPkRecordId'
 import { formatPemantauanNum } from '@/utils/pemantauanDisplay'
-import { masterIndikatorIdFromRow, planningLevelToSasaranLevel } from '@/utils/kinerjaMasterBridge'
+import {
+  masterIndikatorIdFromRow,
+  masterIndikatorKodeDisplay,
+  masterRenstraTargetDisplay,
+  planningLevelToSasaranLevel,
+} from '@/utils/kinerjaMasterBridge'
+import { parseRenstraTargetNumber } from '@/utils/buildUnitPemantauanIndicators'
 
 const LEVEL_ORDER: KinerjaIntegrationLevel[] = ['strategis', 'program', 'kegiatan']
 
@@ -20,16 +32,32 @@ export type LaporanTriwulanPkRow = {
   sasaranKinerja: string
   indikatorName: string
   target: string
+  kodeIk: string
+  sasaranKode: string
+  sasaranTitle: string
+  layerTag: string
 }
 
 export type LaporanTriwulanCapaianRow = {
   id: string
   level: KinerjaIntegrationLevel
   sasaranKinerja: string
+  /** Kode sasaran (mis. SK.01) untuk header grup — pola pemantauan. */
+  sasaranKode: string
+  /** Judul sasaran tanpa prefix [SK]. */
+  sasaranTitle: string
+  layerTag: string
+  kodeIk: string
   indikatorName: string
+  /** Target PK (tampilan). */
   target: string
+  /** Target Renstra tahun berjalan (tampilan). */
+  targetRenstra: string
   realisasi: string
+  /** Capaian terhadap target PK. */
   capaianPct: string
+  /** Capaian terhadap target Renstra. */
+  capaianPctRenstra: string
   linkReferensi: string
   analisaPencapaian: string
   analisaPermasalahan: string
@@ -177,6 +205,26 @@ function resolveMasterLabels(
   return labels
 }
 
+function splitSasaranLabel(sasaran: string): { layerTag: string; sasaranTitle: string } {
+  const m = sasaran.match(/^\[([^\]]+)\]\s*([\s\S]*)$/)
+  if (m) {
+    return { layerTag: m[1]!.trim(), sasaranTitle: m[2]!.trim() || '—' }
+  }
+  return { layerTag: 'SK', sasaranTitle: sasaran.trim() || '—' }
+}
+
+function sasaranKodeFromMaster(
+  level: KinerjaIntegrationLevel,
+  master: Record<string, unknown>,
+  kodeIk: string,
+): string {
+  const fromRow = String(master.kode ?? master.kode_sk ?? master.kode_sp ?? master.kode_ss ?? '').trim()
+  if (fromRow && fromRow !== '—') return fromRow
+  const m = kodeIk.match(/^([A-Z]{2}\.\d{2})/i)
+  if (m) return m[1]!.toUpperCase()
+  return LEVEL_TAG[level] ?? 'SK'
+}
+
 function masterLabels(
   level: KinerjaIntegrationLevel,
   row: Record<string, unknown> | undefined,
@@ -288,17 +336,43 @@ export function capaianRowsFromLaporan(
       continue
     }
     const { sasaran, indikator } = masterLabels(level, master)
+    const sasaranLevel = planningLevelToSasaranLevel(level)
+    const kodeIk =
+      String(lap.kodeIndikator ?? '').trim() ||
+      masterIndikatorKodeDisplay(master, sasaranLevel)
+    const { layerTag, sasaranTitle } = splitSasaranLabel(sasaran)
+    const sasaranKode = sasaranKodeFromMaster(level, master, kodeIk)
     const target = lap.targetPkDisetujui
+    const tahunRow = Number(lap.tahun) > 0 ? Number(lap.tahun) : new Date().getFullYear()
+    let targetRs: number | null =
+      lap.targetRenstra != null && Number.isFinite(Number(lap.targetRenstra))
+        ? Number(lap.targetRenstra)
+        : null
+    if (targetRs == null) {
+      const rsDisplay = masterRenstraTargetDisplay(
+        master,
+        String(tahunRow),
+        planningLevelToSasaranLevel(level),
+      )
+      targetRs = parseRenstraTargetNumber(rsDisplay)
+    }
     const realisasi = lap.realisasi
-    const pct = computeCapaianPct(target, realisasi)
+    const pctPk = computeCapaianPct(target, realisasi)
+    const pctRs = computeCapaianPct(targetRs, realisasi)
     out.push({
       id: `${level}-${lap.recordId}`,
       level,
       sasaranKinerja: sasaran,
+      sasaranKode,
+      sasaranTitle,
+      layerTag,
+      kodeIk: kodeIk || '—',
       indikatorName: indikator,
       target: displayNum(target),
+      targetRenstra: displayNum(targetRs),
       realisasi: displayNum(realisasi),
-      capaianPct: pct != null ? `${pct}%` : '—',
+      capaianPct: pctPk != null ? `${pctPk}%` : '—',
+      capaianPctRenstra: pctRs != null ? `${pctRs}%` : '—',
       linkReferensi: lap.linkReferensi?.trim() || '—',
       analisaPencapaian: lap.analisaPencapaian?.trim() || lap.analisa?.trim() || '—',
       analisaPermasalahan: lap.analisaPermasalahan?.trim() || '—',
@@ -368,12 +442,21 @@ export async function fetchPkApprovedRows(
         sasaran !== UNMAPPED_LABEL && sasaran !== '—'
           ? sasaran
           : String(pk.sasaranText ?? pk.sasaran_kinerja ?? UNMAPPED_LABEL)
+      const master = findMasterRow(level, recordId, ukId, masters)
+      const sasaranLevel = planningLevelToSasaranLevel(level)
+      const kodeIk = master ? masterIndikatorKodeDisplay(master, sasaranLevel) : ''
+      const { layerTag, sasaranTitle } = splitSasaranLabel(sasaranKinerja)
+      const sasaranKode = master ? sasaranKodeFromMaster(level, master, kodeIk) : layerTag
       rows.push({
         id: `${level}-${recordId}`,
         level,
         sasaranKinerja,
         indikatorName,
         target: displayNum(targetNum != null && Number.isFinite(targetNum) ? targetNum : null),
+        kodeIk: kodeIk || '—',
+        sasaranKode,
+        sasaranTitle,
+        layerTag,
       })
     }
   }
@@ -406,6 +489,48 @@ export async function loadUnitMasters(unitKerja: string, unitKerjaId: number | n
   }
 }
 
+function laporanRecordRank(r: LevelLaporanRecord): number {
+  const statusRank =
+    r.status === 'approved' ? 3 : r.status === 'proposed' ? 2 : r.status === 'rejected' ? 1 : 0
+  return statusRank * 100_000 + laporanRecordRichness(r)
+}
+
+function unionLevelLaporanRecords(
+  server: LevelLaporanRecord[],
+  local: LevelLaporanRecord[],
+): LevelLaporanRecord[] {
+  const map = new Map<string, LevelLaporanRecord>()
+  const keyOf = (r: LevelLaporanRecord) =>
+    `${r.level}:${r.recordId}:${r.tahun}:${r.triwulan}`
+  for (const r of [...server, ...local]) {
+    const k = keyOf(r)
+    const prev = map.get(k)
+    if (!prev || laporanRecordRank(r) > laporanRecordRank(prev)) map.set(k, r)
+  }
+  return [...map.values()]
+}
+
+function filterLaporanForUnit(
+  laps: LevelLaporanRecord[],
+  opts: {
+    tahun: number
+    triwulan?: LaporanTriwulan
+    unitKerja: string
+    unitKerjaId: number | null
+  },
+): LevelLaporanRecord[] {
+  return laps.filter(
+    (lap) =>
+      lap.tahun === opts.tahun &&
+      (!opts.triwulan || lap.triwulan === opts.triwulan) &&
+      (opts.unitKerjaId == null ||
+        lap.unitKerjaId == null ||
+        lap.unitKerjaId === opts.unitKerjaId) &&
+      (!opts.unitKerja ||
+        normalizeUnitName(lap.unitKerja) === normalizeUnitName(opts.unitKerja)),
+  )
+}
+
 export async function fetchLevelLaporanForUnit(opts: {
   tahun: number
   unitKerja: string
@@ -416,23 +541,38 @@ export async function fetchLevelLaporanForUnit(opts: {
   const unitKerjaId = opts.unitKerjaId != null && opts.unitKerjaId > 0 ? opts.unitKerjaId : null
   if (!unitKerja && unitKerjaId == null) return []
 
-  const base = {
+  const query = {
     tahun: opts.tahun,
     triwulan: opts.triwulan,
+    unitKerjaId: unitKerjaId ?? undefined,
+    unitKerja: unitKerja || undefined,
   }
 
-  const laps = await apiListLevelLaporan({
-    ...base,
-    unitKerjaId: unitKerja ? undefined : unitKerjaId ?? undefined,
-    unitKerja: unitKerja || undefined,
-  })
+  if (import.meta.client) {
+    for (const level of PEMANTAUAN_SASARAN_LEVELS) {
+      await hydrateLevelLaporanFromServer(
+        { tahun: opts.tahun, level, unitKerjaId },
+        { force: true },
+      )
+    }
+    await pushLevelLaporanCacheToServer({ tahun: opts.tahun })
+  }
 
-  return laps.filter((lap) =>
-    lap.tahun === opts.tahun &&
-    (!opts.triwulan || lap.triwulan === opts.triwulan) &&
-    (unitKerjaId == null || lap.unitKerjaId == null || lap.unitKerjaId === unitKerjaId) &&
-    (!unitKerja || normalizeUnitName(lap.unitKerja) === normalizeUnitName(unitKerja)),
-  )
+  let serverLaps: LevelLaporanRecord[] = []
+  try {
+    serverLaps = await apiListLevelLaporan(query)
+  } catch (err) {
+    if (import.meta.dev) console.warn('[laporan-triwulan] API kinerja-level-laporan gagal', err)
+  }
+
+  const localLaps = import.meta.client ? listLevelLaporan() : []
+  const merged = unionLevelLaporanRecords(serverLaps, localLaps)
+  return filterLaporanForUnit(merged, {
+    tahun: opts.tahun,
+    triwulan: opts.triwulan,
+    unitKerja,
+    unitKerjaId,
+  })
 }
 
 export async function compileLaporanTriwulanData(opts: {
@@ -464,12 +604,27 @@ export async function compileLaporanTriwulanData(opts: {
     if (new Set(matches.map((pk) => pk.target)).size > 1) {
       throw new LaporanTargetPkConflictError(`Target PK disetujui untuk indikator "${c.indikatorName}" berbeda. Minta admin memeriksa data perencanaan.`)
     }
-    return matches[0] ?? {
+    if (matches[0]) {
+      return {
+        ...matches[0],
+        kodeIk: c.kodeIk,
+        sasaranKode: c.sasaranKode,
+        sasaranTitle: c.sasaranTitle,
+        layerTag: c.layerTag,
+        sasaranKinerja: c.sasaranKinerja,
+        indikatorName: c.indikatorName,
+      }
+    }
+    return {
       id: c.id,
       level: c.level,
       sasaranKinerja: c.sasaranKinerja,
       indikatorName: c.indikatorName,
       target: c.target,
+      kodeIk: c.kodeIk,
+      sasaranKode: c.sasaranKode,
+      sasaranTitle: c.sasaranTitle,
+      layerTag: c.layerTag,
     }
   })
 

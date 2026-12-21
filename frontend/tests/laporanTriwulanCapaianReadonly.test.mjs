@@ -32,7 +32,12 @@ test('panel and document retain every activity and its full description', async 
   }))
   const rows = [{
     id: 'kegiatan-1@3', sasaranKinerja: 'Sasaran', indikatorName: 'Indikator A',
-    target: '100', realisasi: '90', capaianPct: '90%', linkReferensi: '—',
+    target: '100',
+    targetRenstra: '100',
+    realisasi: '90',
+    capaianPct: '90%',
+    capaianPctRenstra: '90%',
+    linkReferensi: '—',
     capaianAksi, analisisCapaianKinerja: [], usulanTargetTahunDepan: '—',
     usulanTargetAlasan: '—',
   }]
