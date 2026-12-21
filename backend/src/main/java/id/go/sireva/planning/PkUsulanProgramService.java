@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import id.go.sireva.common.JsonValues;
 import id.go.sireva.indikatorprogram.IndikatorProgram;
 import id.go.sireva.indikatorprogram.IndikatorProgramService;
+import id.go.sireva.notification.NotificationService;
 import id.go.sireva.periode.ActiveRenstraPolicy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,16 +26,19 @@ public class PkUsulanProgramService {
     private final PkUsulanProgramHistoryRepository historyRepository;
     private final IndikatorProgramService indikatorProgramService;
     private final ActiveRenstraPolicy activeRenstraPolicy;
+    private final NotificationService notificationService;
 
     public PkUsulanProgramService(
             PkUsulanProgramRepository repository,
             PkUsulanProgramHistoryRepository historyRepository,
             IndikatorProgramService indikatorProgramService,
-            ActiveRenstraPolicy activeRenstraPolicy) {
+            ActiveRenstraPolicy activeRenstraPolicy,
+            NotificationService notificationService) {
         this.repository = repository;
         this.historyRepository = historyRepository;
         this.indikatorProgramService = indikatorProgramService;
         this.activeRenstraPolicy = activeRenstraPolicy;
+        this.notificationService = notificationService;
     }
 
     private void assertWritableTahun(JsonNode body) {
@@ -249,6 +253,14 @@ public class PkUsulanProgramService {
         }
 
         appendHistoryFromRow(row, submit ? "submitted" : "draft_saved", "unit", null);
+        if (submit) {
+            String label = usulanIndikatorLabel(row);
+            notificationService.notifyVerificationAudience(
+                    "pk_submitted",
+                    "Usulan PK program diajukan",
+                    "Ada usulan PK \"" + label + "\" tahun " + tahun + " menunggu verifikasi.",
+                    "/verifikator/verifikasi-usulan/program");
+        }
         long indOut = historyIndikatorId(row);
         Long pkId = row.get("id") != null ? ((Number) row.get("id")).longValue() : pkUsulanId;
         return enrichResponse(row, indOut, unitKerjaId, tahun, pkId);
@@ -460,5 +472,17 @@ public class PkUsulanProgramService {
             return null;
         }
         return new BigDecimal(s);
+    }
+
+    private static String usulanIndikatorLabel(Map<String, Object> row) {
+        String nama = String.valueOf(row.getOrDefault("namaIkuUsulan", "")).trim();
+        if (!nama.isBlank() && !"null".equalsIgnoreCase(nama)) {
+            return nama;
+        }
+        nama = String.valueOf(row.getOrDefault("indikatorProgram", "")).trim();
+        if (!nama.isBlank() && !"null".equalsIgnoreCase(nama)) {
+            return nama;
+        }
+        return "Indikator program";
     }
 }

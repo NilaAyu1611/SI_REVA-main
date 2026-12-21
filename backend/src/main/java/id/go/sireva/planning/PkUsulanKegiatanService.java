@@ -336,8 +336,7 @@ public class PkUsulanKegiatanService {
                     "Baseline usulan disesuaikan Super Admin",
                     bodyNotif,
                     "/unit-kerja/perencanaan/sasaran-kegiatan");
-            notificationService.notifyRole(
-                    "verifikator",
+            notificationService.notifyVerificationAudience(
                     "pk_baseline_admin_edit",
                     "Perubahan baseline oleh Super Admin",
                     bodyNotif,
@@ -480,8 +479,7 @@ public class PkUsulanKegiatanService {
         appendHistoryFromRow(row, submit ? "submitted" : "draft_saved", "unit", null);
         if (submit) {
             String label = pkIndikatorLabel(row);
-            notificationService.notifyRole(
-                    "verifikator",
+            notificationService.notifyVerificationAudience(
                     "pk_submitted",
                     "Usulan PK kegiatan diajukan",
                     "Ada usulan PK \"" + label + "\" tahun " + tahun + " menunggu verifikasi.",
