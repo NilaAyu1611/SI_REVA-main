@@ -17,13 +17,13 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class IndikatorStrategisRepository {
-    private static final String COLUMNS = "id, sasaran_strategis_id, kode, nama, satuan, deskripsi, formula";
+    private static final String COLUMNS = "id, sasaran_strategis_id, kode, nama, satuan, deskripsi, formula, instansi_terkait";
     private static final RowMapper<IndikatorStrategis> ROW_MAPPER = (result, rowNumber) -> {
         int sasaranId = result.getInt("sasaran_strategis_id");
         Integer nullableSasaranId = result.wasNull() ? null : sasaranId;
         return new IndikatorStrategis(result.getLong("id"), nullableSasaranId, result.getString("kode"),
                 result.getString("nama"), result.getString("satuan"), result.getString("deskripsi"),
-                result.getString("formula"));
+                result.getString("formula"), result.getString("instansi_terkait"));
     };
 
     private final JdbcTemplate jdbcTemplate;
@@ -82,11 +82,12 @@ public class IndikatorStrategisRepository {
         for (IndikatorStrategis indicator : indicators) {
             created.addAll(jdbcTemplate.query("""
                     INSERT INTO sireva.indikator_strategis
-                        (sasaran_strategis_id, kode, nama, satuan, deskripsi, formula)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                        (sasaran_strategis_id, kode, nama, satuan, deskripsi, formula, instansi_terkait)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     RETURNING %s
                     """.formatted(COLUMNS), ROW_MAPPER, indicator.sasaranStrategisId(), indicator.kode(),
-                    indicator.nama(), indicator.satuan(), indicator.deskripsi(), indicator.formula()));
+                    indicator.nama(), indicator.satuan(), indicator.deskripsi(), indicator.formula(),
+                    indicator.instansiTerkait()));
         }
         return created;
     }
@@ -100,6 +101,7 @@ public class IndikatorStrategisRepository {
         addUpdate(body, "satuan", "satuan", assignments, parameters);
         addUpdate(body, "deskripsi", "deskripsi", assignments, parameters);
         addUpdate(body, "formula", "formula", assignments, parameters);
+        addInstansiTerkaitUpdate(body, assignments, parameters);
         parameters.add(body.path("id").asLong());
         return jdbcTemplate.query("UPDATE sireva.indikator_strategis SET " + assignments
                 + " WHERE id = ? RETURNING " + COLUMNS, ROW_MAPPER, parameters.toArray());
@@ -304,6 +306,20 @@ public class IndikatorStrategisRepository {
 
     public int nextIkssSequenceForSasaran(int sasaranStrategisId) {
         return maxIkssSequenceForSasaran(sasaranStrategisId) + 1;
+    }
+
+    private void addInstansiTerkaitUpdate(JsonNode body, StringJoiner assignments, List<Object> parameters) {
+        if (!body.has("instansi_terkait") && !body.has("instansiTerkait")) {
+            return;
+        }
+        assignments.add("instansi_terkait = ?");
+        JsonNode value = body.has("instansi_terkait") ? body.get("instansi_terkait") : body.get("instansiTerkait");
+        if (value == null || value.isNull()) {
+            parameters.add(null);
+            return;
+        }
+        String text = value.asText().trim();
+        parameters.add(text.isEmpty() ? null : text);
     }
 
     private void addUpdate(JsonNode body, String field, String column, StringJoiner assignments,

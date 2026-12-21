@@ -32,7 +32,7 @@ class IndikatorProgramServiceTest {
     @Test
     void findForwardsSasaranFilter() {
         List<IndikatorProgram> indicators = List.of(
-                new IndikatorProgram(1L, 12, "IK-1", "Indikator", "persen", null, null,
+                new IndikatorProgram(1L, 12, "IK-1", "Indikator", "persen", null, null, null,
                         "10", "20", null, null, null));
         when(repository.find(12)).thenReturn(indicators);
 
@@ -45,9 +45,10 @@ class IndikatorProgramServiceTest {
                 [{"id":9,"sasaranProgramId":12,"kode":"IK-1","nama":"Indikator","satuan":"persen"}]
                 """);
         List<IndikatorProgram> created = List.of(
-                new IndikatorProgram(1L, 12, "IK-1", "Indikator", "persen", null, null, null, null, null, null, null));
+                new IndikatorProgram(1L, 12, "IK-1", "Indikator", "persen", null, null, null,
+                        null, null, null, null, null));
         when(repository.createBatch(List.of(
-                new IndikatorProgramRequest(9L, 12, "IK-1", "Indikator", "persen", null, null))))
+                new IndikatorProgramRequest(9L, 12, "IK-1", "Indikator", "persen", null, null, null))))
                 .thenReturn(created);
 
         assertEquals(created, service.create(body));
@@ -66,7 +67,8 @@ class IndikatorProgramServiceTest {
     void deleteForwardsId() throws Exception {
         var body = objectMapper.readTree("{\"id\":5}");
         List<IndikatorProgram> deleted = List.of(
-                new IndikatorProgram(5L, 12, "IK-1", "Indikator", "persen", null, null, null, null, null, null, null));
+                new IndikatorProgram(5L, 12, "IK-1", "Indikator", "persen", null, null, null,
+                        null, null, null, null, null));
         when(repository.delete(5L)).thenReturn(deleted);
 
         assertEquals(deleted, service.delete(body));

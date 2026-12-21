@@ -34,7 +34,7 @@ class IndikatorStrategisServiceTest {
 
     @Test
     void findForwardsParentFilter() {
-        List<IndikatorStrategis> rows = List.of(new IndikatorStrategis(1L, 9, "IK-1", "Indikator", "persen", null, null));
+        List<IndikatorStrategis> rows = List.of(new IndikatorStrategis(1L, 9, "IK-1", "Indikator", "persen", null, null, null));
         when(repository.find(9)).thenReturn(rows);
 
         assertEquals(rows, service.find(9));
@@ -46,7 +46,7 @@ class IndikatorStrategisServiceTest {
                 [{"sasaranStrategisId":9,"kode":"IK-1","nama":"Indikator","satuan":"persen"}]
                 """);
         List<IndikatorStrategis> expected = List.of(
-                new IndikatorStrategis(1L, 9, "IK-1", "Indikator", "persen", null, null));
+                new IndikatorStrategis(1L, 9, "IK-1", "Indikator", "persen", null, null, null));
         when(repository.resolvePrimarySasaranId(9)).thenReturn(9);
         when(repository.existsKodeInKodeGroup(eq(9), any(String.class), isNull())).thenReturn(false);
         when(repository.createBatch(anyList())).thenReturn(expected);

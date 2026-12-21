@@ -10,6 +10,7 @@ public record IndikatorProgram(
         String satuan,
         String deskripsi,
         String formula,
+        String instansiTerkait,
         @JsonProperty("target_1") String target1,
         @JsonProperty("target_2") String target2,
         @JsonProperty("target_3") String target3,

@@ -9,5 +9,6 @@ public record IndikatorProgramRequest(
         String nama,
         String satuan,
         String deskripsi,
-        String formula
+        String formula,
+        String instansiTerkait
 ) {}

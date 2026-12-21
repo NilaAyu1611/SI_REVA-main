@@ -113,7 +113,7 @@ public class IndikatorStrategisService {
         int primaryId = repository.resolvePrimarySasaranId(ssId);
         String kode = buildNextIndikatorKode(primaryId);
         String sat = SasaranStrategisIndikatorCodeHelper.normalizeSatuan(nama.trim(), satuan);
-        var built = new IndikatorStrategis(null, primaryId, kode, nama.trim(), sat, null, null);
+        var built = new IndikatorStrategis(null, primaryId, kode, nama.trim(), sat, null, null, null);
         var created = repository.createBatch(List.of(built));
         if (created.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Gagal membuat indikator strategis.");
@@ -135,9 +135,22 @@ public class IndikatorStrategisService {
             kode = buildIndikatorKodeForSasaran(primarySasaranId, suffix);
         }
         String satuan = SasaranStrategisIndikatorCodeHelper.normalizeSatuan(text(row, "nama"), text(row, "satuan"));
+        String instansi = nullableInstansi(row);
         return new IndikatorStrategis(row.hasNonNull("id") ? row.path("id").asLong() : null,
                 primarySasaranId > 0 ? primarySasaranId : readSasaranId(row), kode, text(row, "nama"),
-                satuan, text(row, "deskripsi"), text(row, "formula"));
+                satuan, text(row, "deskripsi"), text(row, "formula"), instansi);
+    }
+
+    private String nullableInstansi(JsonNode row) {
+        if (row.has("instansiTerkait") && !row.path("instansiTerkait").isNull()) {
+            String v = row.path("instansiTerkait").asText("");
+            return v.isBlank() ? null : v.trim();
+        }
+        if (row.has("instansi_terkait") && !row.path("instansi_terkait").isNull()) {
+            String v = row.path("instansi_terkait").asText("");
+            return v.isBlank() ? null : v.trim();
+        }
+        return null;
     }
 
     private String buildNextIndikatorKode(int primarySasaranId) {
