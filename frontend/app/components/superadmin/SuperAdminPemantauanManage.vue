@@ -4,8 +4,8 @@
     <div>
       <p class="sa-pemantauan__eyebrow">Super Admin</p>
       <p class="sa-pemantauan__hint">
-        Isi per triwulan sama dengan halaman verifikator (realisasi, analisa, rencana aksi). Data diambil dari server;
-        klik <strong>Kelola</strong> pada baris untuk edit atau hapus.
+       Kelola data pemantauan kinerja per triwulan. Pilih
+        <strong>Kelola</strong> pada baris data untuk mengubah atau menghapus isian.
       </p>
     </div>
     <NuxtLink :to="addPath" class="sa-pemantauan__add">+ Input laporan triwulan</NuxtLink>

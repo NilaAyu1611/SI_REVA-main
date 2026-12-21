@@ -90,7 +90,13 @@
       </template>
     </VerifikatorRencanaAksiReviewPanel>
     <section v-show="!raDetailActive" class="vk-table-panel">
-      <div class="vk-toolbar" :class="{ 'vk-toolbar--ra': isRaLevel }">
+      <div
+        class="vk-toolbar"
+        :class="{
+          'vk-toolbar--ra': isRaLevel,
+          'vk-toolbar--sa-pk': superAdminPkToolbar,
+        }"
+      >
         <template v-if="isRaLevel">
           <div class="vk-filter-grid">
             <input
@@ -163,64 +169,66 @@
           </div>
         </template>
         <template v-else>
-          <input
-            v-model="searchQuery"
-            type="search"
-            class="vk-search"
-            placeholder="Cari kode IK, unit, sasaran, indikator…"
-          />
-          <FilterDropdown
-            v-model="unitFilter"
-            :options="unitFilterOptions"
-            :icon="IconBuilding"
-            placeholder="Unit"
-            class="vk-unit-dd"
-          />
-          <FilterDropdown
-            v-model="tahun"
-            :options="yearOptions"
-            :icon="IconCalendarEvent"
-            placeholder="Tahun"
-            class="vk-year-dd"
-          />
           <button
-            v-if="isSuperAdminAudience && meta.verifyUsulanActive && props.level !== 'rencana-aksi'"
+            v-if="superAdminPkToolbar"
             type="button"
-            class="vk-btn-add-usulan"
+            class="vk-btn-add-usulan vk-toolbar-sa-add"
             @click="focusManualUsulanAdd"
           >
             + Tambah usulan
           </button>
-          <select v-if="meta.verifyUsulanActive" v-model="statusFilter" class="vk-select">
-            <option value="all">Semua yang ada usulan</option>
-            <option v-if="isSuperAdminAudience" value="master">Semua indikator (master)</option>
-            <option value="diusulkan">Diusulkan</option>
-            <option value="disetujui">Disetujui</option>
-            <option value="ditolak">Ditolak</option>
-            <option value="belum">Belum ada usulan</option>
-            <option value="draft">Draft</option>
-          </select>
-          <div class="vk-expand-btns">
-            <VerifikatorInputLockButton
-              v-if="!isSuperAdminAudience"
-              lock-scope="global"
-              :open="allRowsOpen"
-              show-label
-              @update:open="onGlobalInputOpen"
+          <div class="vk-toolbar-filters">
+            <input
+              v-model="searchQuery"
+              type="search"
+              class="vk-search"
+              placeholder="Cari kode IK, unit, sasaran, indikator…"
             />
-            <button type="button" class="vk-btn-xs" @click="expandAll">Buka semua unit</button>
-            <button type="button" class="vk-btn-xs" @click="collapseAll">Tutup semua unit</button>
-            <button
-              v-if="(props.level === 'program' || props.level === 'kegiatan') && meta.verifyUsulanActive"
-              type="button"
-              class="vk-btn-xs vk-btn-sync vk-btn-reload"
-              :disabled="syncingPk"
-              :title="pkReloadTitle"
-              :aria-label="pkReloadTitle"
-              @click="pullPkFromDatabase({ userInitiated: true })"
-            >
-              <IconRefresh :size="16" :class="{ 'vk-spin': syncingPk }" aria-hidden="true" />
-            </button>
+            <FilterDropdown
+              v-model="unitFilter"
+              :options="unitFilterOptions"
+              :icon="IconBuilding"
+              placeholder="Unit"
+              class="vk-unit-dd"
+            />
+            <FilterDropdown
+              v-model="tahun"
+              :options="yearOptions"
+              :icon="IconCalendarEvent"
+              placeholder="Tahun"
+              class="vk-year-dd"
+            />
+            <select v-if="meta.verifyUsulanActive" v-model="statusFilter" class="vk-select">
+              <option value="all">Semua yang ada usulan</option>
+              <option v-if="isSuperAdminAudience" value="master">Semua indikator (master)</option>
+              <option value="diusulkan">Diusulkan</option>
+              <option value="disetujui">Disetujui</option>
+              <option value="ditolak">Ditolak</option>
+              <option value="belum">Belum ada usulan</option>
+              <option value="draft">Draft</option>
+            </select>
+            <div class="vk-expand-btns">
+              <VerifikatorInputLockButton
+                v-if="!isSuperAdminAudience"
+                lock-scope="global"
+                :open="allRowsOpen"
+                show-label
+                @update:open="onGlobalInputOpen"
+              />
+              <button type="button" class="vk-btn-xs" @click="expandAll">Buka semua unit</button>
+              <button type="button" class="vk-btn-xs" @click="collapseAll">Tutup semua unit</button>
+              <button
+                v-if="(props.level === 'program' || props.level === 'kegiatan') && meta.verifyUsulanActive"
+                type="button"
+                class="vk-btn-xs vk-btn-sync vk-btn-reload"
+                :disabled="syncingPk"
+                :title="pkReloadTitle"
+                :aria-label="pkReloadTitle"
+                @click="pullPkFromDatabase({ userInitiated: true })"
+              >
+                <IconRefresh :size="16" :class="{ 'vk-spin': syncingPk }" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </template>
       </div>
@@ -529,6 +537,15 @@ const meta = computed(
     VERIFIKATOR_PERENCANAAN_LEVEL['rencana-aksi'],
 )
 const isSuperAdminAudience = computed(() => props.audience === 'super_admin')
+
+/** Super Admin PK (SS/SP/SK): tombol tambah di baris terpisah di atas filter. */
+const superAdminPkToolbar = computed(
+  () =>
+    isSuperAdminAudience.value &&
+    !isRaLevel.value &&
+    meta.value.verifyUsulanActive &&
+    props.level !== 'rencana-aksi',
+)
 const toast = useToast()
 const route = useRoute()
 const { data: unitDirectory } = useFetch<UnitKerjaRow[]>('/api/unit-kerja', {
@@ -1969,6 +1986,70 @@ watch(tahun, () => {
   border-bottom: 1px solid #e2e8f0;
   background: #f8fafc;
 }
+.vk-toolbar--sa-pk {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem 0.75rem;
+}
+.vk-toolbar-sa-add {
+  align-self: flex-end;
+  flex-shrink: 0;
+}
+.vk-toolbar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+.vk-toolbar--sa-pk .vk-toolbar-filters {
+  padding-top: 0.55rem;
+  border-top: 1px solid #e2e8f0;
+}
+.vk-toolbar--sa-pk .vk-expand-btns {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .vk-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .vk-toolbar-sa-add {
+    align-self: stretch;
+    width: 100%;
+    text-align: center;
+  }
+  .vk-toolbar-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .vk-toolbar-filters .vk-search,
+  .vk-toolbar-filters .vk-select,
+  .vk-toolbar-filters :deep(.vk-unit-dd),
+  .vk-toolbar-filters :deep(.vk-year-dd) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .vk-toolbar--sa-pk .vk-expand-btns {
+    margin-left: 0;
+    width: 100%;
+    justify-content: stretch;
+  }
+  .vk-toolbar--sa-pk .vk-expand-btns .vk-btn-xs {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .unit-card-body {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 .vk-search {
   flex: 1;
   min-width: 10rem;

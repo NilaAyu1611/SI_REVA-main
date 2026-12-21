@@ -46,51 +46,53 @@
 
     <div class="vk-main" :class="{ 'has-panel': selectedRow }">
       <section class="vk-table-panel">
-        <div class="vk-toolbar">
-          <input
-            v-model="searchQuery"
-            type="search"
-            class="vk-search"
-            placeholder="Cari kode IK, nama indikator, unit…"
-          />
-          <FilterDropdown
-            v-model="unitFilter"
-            :options="unitFilterOptions"
-            :icon="IconBuilding"
-            placeholder="Unit"
-            class="vk-unit-dd"
-          />
+        <div class="vk-toolbar" :class="{ 'vk-toolbar--sa-pk': isSuperAdminAudience }">
           <button
             v-if="isSuperAdminAudience"
             type="button"
-            class="vk-btn-add-usulan"
+            class="vk-btn-add-usulan vk-toolbar-sa-add"
             @click="focusManualUsulanAdd"
           >
             + Tambah usulan
           </button>
-          <select v-model="statusFilter" class="vk-select">
-            <option value="all">Semua yang ada usulan</option>
-            <option value="master">Semua indikator (master)</option>
-            <option value="diusulkan">Diusulkan</option>
-            <option value="disetujui">Disetujui</option>
-            <option value="ditolak">Ditolak</option>
-            <option value="belum">Belum diusulkan</option>
-            <option value="draft">Draft usulan</option>
-          </select>
-          <FilterDropdown
-            v-model="tahun"
-            :options="yearOptions"
-            :icon="IconCalendarEvent"
-            placeholder="Tahun"
-            class="vk-year-dd"
-          />
-          <label v-if="!isSuperAdminAudience" class="vk-queue-toggle">
-            <input v-model="queueOnly" type="checkbox" />
-            <span>Hanya antrian</span>
-          </label>
-          <div class="vk-expand-btns">
-            <button type="button" class="vk-btn-xs" @click="expandAll">Buka semua</button>
-            <button type="button" class="vk-btn-xs" @click="collapseAll">Tutup semua</button>
+          <div class="vk-toolbar-filters">
+            <input
+              v-model="searchQuery"
+              type="search"
+              class="vk-search"
+              placeholder="Cari kode IK, nama indikator, unit…"
+            />
+            <FilterDropdown
+              v-model="unitFilter"
+              :options="unitFilterOptions"
+              :icon="IconBuilding"
+              placeholder="Unit"
+              class="vk-unit-dd"
+            />
+            <select v-model="statusFilter" class="vk-select">
+              <option value="all">Semua yang ada usulan</option>
+              <option value="master">Semua indikator (master)</option>
+              <option value="diusulkan">Diusulkan</option>
+              <option value="disetujui">Disetujui</option>
+              <option value="ditolak">Ditolak</option>
+              <option value="belum">Belum diusulkan</option>
+              <option value="draft">Draft usulan</option>
+            </select>
+            <FilterDropdown
+              v-model="tahun"
+              :options="yearOptions"
+              :icon="IconCalendarEvent"
+              placeholder="Tahun"
+              class="vk-year-dd"
+            />
+            <label v-if="!isSuperAdminAudience" class="vk-queue-toggle">
+              <input v-model="queueOnly" type="checkbox" />
+              <span>Hanya antrian</span>
+            </label>
+            <div class="vk-expand-btns">
+              <button type="button" class="vk-btn-xs" @click="expandAll">Buka semua</button>
+              <button type="button" class="vk-btn-xs" @click="collapseAll">Tutup semua</button>
+            </div>
           </div>
         </div>
 
@@ -1051,6 +1053,32 @@ async function reject() {
   padding: 0.75rem;
   border-bottom: 1px solid #e2e8f0;
   background: #f8fafc;
+}
+.vk-toolbar--sa-pk {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem 0.75rem;
+}
+.vk-toolbar-sa-add {
+  align-self: flex-end;
+  flex-shrink: 0;
+}
+.vk-toolbar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+.vk-toolbar--sa-pk .vk-toolbar-filters {
+  padding-top: 0.55rem;
+  border-top: 1px solid #e2e8f0;
+}
+.vk-toolbar--sa-pk .vk-expand-btns {
+  margin-left: auto;
 }
 .vk-search {
   flex: 1;

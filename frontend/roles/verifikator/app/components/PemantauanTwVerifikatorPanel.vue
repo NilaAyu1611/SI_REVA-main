@@ -149,10 +149,11 @@ const twMeta = computed(() => {
   return map
 })
 
-function toggle(field: keyof PemantauanTwAccessState, tw: LaporanTriwulan) {
+async function toggle(field: keyof PemantauanTwAccessState, tw: LaporanTriwulan) {
   const y = tahunNum.value
   if (!Number.isFinite(y)) return
-  togglePemantauanTwFlag(props.level, y, field, tw)
+  await togglePemantauanTwFlag(props.level, y, field, tw)
+  await loadPemantauanTwAccess(props.level, y)
   tick.value++
 }
 </script>
