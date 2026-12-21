@@ -55,6 +55,30 @@ export const useI18n = () => {
       slidePrev: 'Slide sebelumnya',
       slideNext: 'Slide berikutnya',
 
+      cascadeHomeKicker: 'Tata kelola kinerja',
+      cascadeHomeTitle: 'Cascading Kinerja',
+      cascadeEntryLevelsAria: 'Tingkat sasaran dalam pohon cascading',
+      cascadeEntryChipSs: 'Sasaran strategis',
+      cascadeEntryChipSp: 'Sasaran program',
+      cascadeEntryChipSk: 'Sasaran kegiatan',
+      cascadeHomeLead:
+        'Alur formal perencanaan dan evaluasi dari tingkat lembaga hingga unit kerja, sehingga sasaran strategis, program, kegiatan, dan perjanjian kinerja saling selaras.',
+      cascadeStepLanTitle: 'Tingkat Lembaga',
+      cascadeStepLanDesc: 'Visi, misi, tujuan, dan arah kebijakan kinerja LAN RI.',
+      cascadeStepSsTitle: 'Sasaran Strategis',
+      cascadeStepSsDesc: 'Sasaran strategis dan indikator strategis (Renstra).',
+      cascadeStepSpTitle: 'Sasaran Program',
+      cascadeStepSpDesc: 'Sasaran program dan indikator program per unit pengampu.',
+      cascadeStepSkTitle: 'Sasaran Kegiatan',
+      cascadeStepSkDesc: 'Sasaran kegiatan dan indikator kinerja unit kerja.',
+      cascadeStepPkTitle: 'Perjanjian Kinerja',
+      cascadeStepPkDesc: 'Target PK, pemantauan triwulan, rencana aksi, dan capaian.',
+      cascadeHomeNote:
+        'Pohon cascading interaktif seluruh LAN, capaian laporan yang disetujui, dan cetak dokumen dapat diakses tanpa akun.',
+      cascadeHomeCta: 'Buka cascading kinerja',
+      cascadePageDescription: 'Peta cascading kinerja Lembaga Administrasi Negara.',
+      cascadeNav: 'Cascading Kinerja',
+
       // Visi & Misi Page
       visionMissionTitle: 'VISI, MISI DAN TUJUAN LEMBAGA LAN RI',
       vision: 'VISI',
@@ -133,6 +157,30 @@ export const useI18n = () => {
       carouselSlide3Desc: 'Use monitoring dashboards and tables to review quarterly progress, evaluate targets, and follow up on priority action plans.',
       slidePrev: 'Previous slide',
       slideNext: 'Next slide',
+
+      cascadeHomeKicker: 'Performance governance',
+      cascadeHomeTitle: 'Performance cascading',
+      cascadeEntryLevelsAria: 'Goal levels in the cascading tree',
+      cascadeEntryChipSs: 'Strategic goals',
+      cascadeEntryChipSp: 'Program goals',
+      cascadeEntryChipSk: 'Activity goals',
+      cascadeHomeLead:
+        'The formal planning and evaluation chain from institution level to work units, aligning strategic goals, programs, activities, and performance agreements.',
+      cascadeStepLanTitle: 'Institution level',
+      cascadeStepLanDesc: 'Vision, mission, goals, and LAN RI performance policy direction.',
+      cascadeStepSsTitle: 'Strategic goals',
+      cascadeStepSsDesc: 'Strategic goals and strategic indicators (Renstra).',
+      cascadeStepSpTitle: 'Program goals',
+      cascadeStepSpDesc: 'Program goals and program indicators per responsible unit.',
+      cascadeStepSkTitle: 'Activity goals',
+      cascadeStepSkDesc: 'Activity goals and performance indicators of work units.',
+      cascadeStepPkTitle: 'Performance agreement',
+      cascadeStepPkDesc: 'PK targets, quarterly monitoring, action plans, and achievements.',
+      cascadeHomeNote:
+        'Interactive agency-wide cascading, approved report achievements, and PDF export are available without an account.',
+      cascadeHomeCta: 'Open performance cascading',
+      cascadePageDescription: 'National Civil Service Agency performance cascading map.',
+      cascadeNav: 'Performance cascading',
 
       // Visi & Misi Page
       visionMissionTitle: 'VISION, MISSION AND GOALS OF LAN RI',

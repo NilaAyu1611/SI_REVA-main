@@ -13,7 +13,7 @@ export default defineNuxtRouteMiddleware((to, from) => {
   const { authUser } = useAuthUser()
 
   // 1. Rute publik — tetap bisa diakses tanpa login, kecuali sudah punya sesi
-  const publicRoutes = ['/login', '/', '/visi-misi', '/produk-hukum']
+  const publicRoutes = ['/login', '/', '/visi-misi', '/produk-hukum', '/cascading-kinerja']
   if (publicRoutes.includes(to.path)) {
     if (to.path === '/login') {
       if (authUser.value?.id) {

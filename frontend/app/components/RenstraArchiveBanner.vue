@@ -5,7 +5,7 @@
     role="status"
   >
     <span class="renstra-archive-banner__text">
-      Mode arsip — hanya baca. Data PK dan laporan tidak dapat diubah pada periode ini.
+      Mode arsip. Data PK dan laporan pada periode ini hanya dapat dilihat, tidak dapat diubah.
     </span>
     <button
       type="button"
