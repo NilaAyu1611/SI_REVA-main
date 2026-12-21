@@ -22,6 +22,10 @@ body, html {
 	--sv-brand-700: #2c78c8;
 	--sv-brand-100: #cbdeec;
 	--sv-brand-50: #f3f8fc;
+	/* Cascading kinerja: legenda info & garis pohon (CascadingKinerjaTree) */
+	--cascade-ss: #1e40af;
+	--cascade-sp: #d97706;
+	--cascade-sk: #059669;
 }
 
 .btn-page-primary {
