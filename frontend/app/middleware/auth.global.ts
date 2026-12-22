@@ -13,8 +13,8 @@ export default defineNuxtRouteMiddleware((to, from) => {
   const { authUser } = useAuthUser()
 
   // 1. Rute publik — tetap bisa diakses tanpa login, kecuali sudah punya sesi
-  const publicRoutes = ['/login', '/', '/visi-misi', '/produk-hukum']
-  if (publicRoutes.includes(to.path)) {
+  const publicRoutes = ['/login', '/', '/visi-misi', '/dokumen', '/berita']
+  if (publicRoutes.includes(to.path) || to.path.startsWith('/berita/')) {
     if (to.path === '/login') {
       if (authUser.value?.id) {
         return navigateTo(resolvePostLoginPath(authUser.value))
@@ -111,6 +111,8 @@ export default defineNuxtRouteMiddleware((to, from) => {
           '/laporan',
           '/indikator-kinerja',
           '/manajemen-baseline',
+          '/manajemen-dokumen',
+          '/manajemen-berita',
           '/pengaturan-password-eselon',
         ]
       } else if (userRole === 'user_admin') {

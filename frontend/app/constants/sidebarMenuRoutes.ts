@@ -19,6 +19,8 @@ export const SIDEBAR_MENU_ROUTES = {
   /** Master data — referensi rencana aksi (CRUD induk). */
   masterRencanaAksi: '/rencana-aksi',
   manajemenBaseline: '/manajemen-baseline',
+  manajemenDokumen: '/manajemen-dokumen',
+  manajemenBerita: '/manajemen-berita',
   /** @deprecated gunakan masterRencanaAksi — alias sementara */
   rencanaAksi: '/rencana-aksi',
   /** Perencanaan Renstra — bukan master, bukan pemantauan. */

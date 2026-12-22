@@ -42,6 +42,16 @@ const superAdminMenuItems: SidebarMenuItem[] = [
     icon: 'IconSitemap',
   },
   {
+    label: 'Manajemen Dokumen',
+    href: SIDEBAR_MENU_ROUTES.manajemenDokumen,
+    icon: 'IconFileText',
+  },
+  {
+    label: 'Manajemen Berita',
+    href: SIDEBAR_MENU_ROUTES.manajemenBerita,
+    icon: 'IconNews',
+  },
+  {
     label: 'Master Data',
     icon: 'IconSettings',
     children: [

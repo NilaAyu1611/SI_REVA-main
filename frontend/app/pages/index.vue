@@ -19,11 +19,14 @@
         <p class="mt-3 text-sm leading-6 text-slate-600">{{ t('evaluationDesc') }}</p>
       </div>
     </section>
+
+    <HomeBerita />
   </div>
 </template>
 
 <script setup lang="ts">
 import HomeCarousel from '@/components/HomeCarousel.vue'
+import HomeBerita from '@/components/HomeBerita.vue'
 import { useI18n } from '@/composables/useI18n'
 
 const { t } = useI18n()

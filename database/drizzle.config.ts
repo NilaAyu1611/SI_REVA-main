@@ -7,7 +7,7 @@ dotenv.config({ path: resolve(dirname(fileURLToPath(import.meta.url)), "../.env"
 
 const databaseUrl = process.env.DATABASE_URL;
 const databaseSchema = "sireva";
-const expectedSupabaseProjectRef = "tdncwmbtnfsycepulzfs";
+const expectedSupabaseProjectRef = "ejpacopczgieltowljur";
 
 if (!databaseUrl) {
   throw new Error("DATABASE_URL is not set");

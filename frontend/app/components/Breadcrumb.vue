@@ -49,6 +49,8 @@ const labelMap: Record<string, string> = {
   'pemantauan-kinerja': 'Pemantauan',
   'riwayat-laporan': 'Riwayat Laporan',
   laporan: 'Laporan',
+  'manajemen-dokumen': 'Manajemen Dokumen',
+  'manajemen-berita': 'Manajemen Berita',
   'master-unit-kerja': 'Master Unit Kerja',
   'master-user': 'Master User',
   'kelola-periode': 'Kelola Periode',
