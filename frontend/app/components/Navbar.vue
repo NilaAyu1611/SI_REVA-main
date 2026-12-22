@@ -19,7 +19,7 @@
           <NuxtLink :to="{ path: '/visi-misi' }" class="text-white hover:text-yellow-400 font-medium px-3 py-1">{{ t('visionMission') }}</NuxtLink>
         </li>
         <li>
-          <NuxtLink :to="{ path: '/produk-hukum' }" class="text-white hover:text-yellow-400 font-medium px-3 py-1">{{ t('legalProducts') }}</NuxtLink>
+          <NuxtLink :to="{ path: '/dokumen' }" class="text-white hover:text-yellow-400 font-medium px-3 py-1">{{ t('documentsMenu') }}</NuxtLink>
         </li>
         <li>
           <NuxtLink to="/cascading-kinerja" class="text-white hover:text-yellow-400 font-medium px-3 py-1">{{ t('cascadeNav') }}</NuxtLink>
@@ -69,7 +69,7 @@
           <NuxtLink :to="{ path: '/visi-misi' }" class="block text-white hover:text-yellow-400 font-medium py-2 border-b border-white/5" @click="isMobileMenuOpen = false">{{ t('visionMission') }}</NuxtLink>
         </li>
         <li>
-          <NuxtLink :to="{ path: '/produk-hukum' }" class="block text-white hover:text-yellow-400 font-medium py-2 border-b border-white/5" @click="isMobileMenuOpen = false">{{ t('legalProducts') }}</NuxtLink>
+          <NuxtLink :to="{ path: '/dokumen' }" class="block text-white hover:text-yellow-400 font-medium py-2 border-b border-white/5" @click="isMobileMenuOpen = false">{{ t('documentsMenu') }}</NuxtLink>
         </li>
         <li>
           <NuxtLink to="/cascading-kinerja" class="block text-white hover:text-yellow-400 font-medium py-2 border-b border-white/5" @click="isMobileMenuOpen = false">{{ t('cascadeNav') }}</NuxtLink>
