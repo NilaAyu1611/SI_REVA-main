@@ -7,4 +7,5 @@ public record BeritaRequest(
         String gambarUrl,
         String tag,
         String tanggalTerbit,
+        String waktuTerbit,
         String linkEksternal) {}

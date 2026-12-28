@@ -3,7 +3,7 @@
     <NuxtLink :to="`/berita/${berita.id}`" class="block overflow-hidden rounded-2xl bg-slate-100" :aria-label="berita.judul">
       <img
         v-if="berita.gambarUrl && !imageFailed"
-        :src="berita.gambarUrl"
+        :src="beritaGambarSrc(berita.gambarUrl)"
         :alt="berita.judul"
         loading="lazy"
         referrerpolicy="no-referrer"
@@ -27,12 +27,15 @@
       </h3>
     </div>
 
-    <p class="mt-4 line-clamp-4 flex-grow text-sm leading-7 text-slate-500">{{ berita.ringkasan }}</p>
+    <div class="mt-4 min-h-0">
+      <p v-if="berita.ringkasan" class="berita-card-ringkasan">{{ berita.ringkasan }}</p>
+      <div v-else class="berita-card-ringkasan-slot" aria-hidden="true" />
+    </div>
 
-    <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
+    <div class="mt-auto pt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
       <span class="inline-flex items-center gap-1.5">
         <IconCalendar :size="16" />
-        {{ formatTanggalLengkap(berita.tanggalTerbit, locale) }}
+        {{ formatTanggalWaktuBerita(berita.tanggalTerbit, berita.waktuTerbit, locale) }}
       </span>
       <span v-if="tags.length" class="inline-flex items-center gap-1.5 text-[#2B3A8C]">
         <IconFolder :size="16" />
@@ -53,7 +56,7 @@
 import { computed, ref } from 'vue'
 import { IconCalendar, IconFolder, IconPhoto } from '@tabler/icons-vue'
 import { useI18n } from '@/composables/useI18n'
-import { dayOf, formatTanggalLengkap, monthLongUpper, splitTags, type BeritaItem } from '@/utils/berita'
+import { beritaGambarSrc, dayOf, formatTanggalWaktuBerita, monthLongUpper, splitTags, type BeritaItem } from '@/utils/berita'
 
 const props = defineProps<{ berita: BeritaItem }>()
 const { t, locale } = useI18n()

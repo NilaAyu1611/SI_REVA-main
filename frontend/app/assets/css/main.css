@@ -1,9 +1,18 @@
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
+@import "./berita-isi-prose.css";
+@import "./home-berita-preview.css";
+@import "./admin-manage-table.css";
 @import "nuxt-notify/styles";
 
 body, html {
 	font-family: 'Poppins', sans-serif !important;
+}
+
+/* Header publik — tanpa garis / shadow di bawah sticky nav */
+.cd-main-header {
+	border: 0 !important;
+	box-shadow: none !important;
 }
 
 #__nuxt,

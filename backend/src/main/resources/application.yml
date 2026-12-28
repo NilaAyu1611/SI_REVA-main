@@ -35,6 +35,8 @@ spring:
 sireva:
   laporan-lampiran:
     upload-dir: ${SIREVA_LAPORAN_LAMPIRAN_DIR:uploads/laporan-lampiran}
+  berita-gambar:
+    upload-dir: ${SIREVA_BERITA_GAMBAR_DIR:uploads/berita-gambar}
   web-push:
     vapid-public-key: ${WEB_PUSH_VAPID_PUBLIC_KEY:}
     vapid-private-key: ${WEB_PUSH_VAPID_PRIVATE_KEY:}

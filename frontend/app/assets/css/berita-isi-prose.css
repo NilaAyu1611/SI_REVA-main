@@ -1,0 +1,138 @@
+/* Ringkasan berita — beda dari isi artikel (kartu + detail) */
+.berita-ringkasan {
+  border-left: 4px solid #2b3a8c;
+  background: linear-gradient(105deg, #eff6ff 0%, #f8fafc 55%, #fff 100%);
+  padding: 1rem 1.25rem 1.1rem;
+  border-radius: 0 0.875rem 0.875rem 0;
+  box-shadow: 0 1px 2px rgb(43 58 140 / 0.06);
+}
+
+.berita-ringkasan__label {
+  margin: 0 0 0.4rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #2b3a8c;
+}
+
+.berita-ringkasan__text {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.75;
+  color: #1e293b;
+  text-align: justify;
+  text-justify: inter-word;
+}
+
+/* Kartu berita — ringkasan dibatasi 3 baris + … agar tinggi kartu seragam */
+.berita-card-ringkasan {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.65;
+  color: #334155;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.berita-card-ringkasan-slot {
+  min-height: calc(0.875rem * 1.65 * 3);
+}
+
+/* Isi berita — pratinjau admin + halaman publik (rata kanan–kiri) */
+.berita-isi-prose {
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  line-height: 1.9;
+  font-weight: 400;
+  color: rgb(51 65 85);
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  width: 100%;
+}
+
+.berita-isi-prose .berita-isi-p {
+  margin: 0 0 1.15rem;
+  text-align: justify !important;
+  text-justify: inter-word;
+  text-align-last: left;
+}
+
+.berita-isi-prose .berita-isi-p:last-child {
+  margin-bottom: 0;
+}
+
+.berita-isi-prose .berita-isi-ol {
+  margin: 0 0 1.15rem;
+  padding-left: 1.5rem;
+  list-style-type: decimal;
+  text-align: justify;
+  text-justify: inter-word;
+}
+
+.berita-isi-prose .berita-isi-li {
+  margin-bottom: 0.55rem;
+  padding-left: 0.35rem;
+  text-align: justify !important;
+  text-justify: inter-word;
+  text-align-last: left;
+}
+
+.berita-isi-prose .berita-isi-li::marker {
+  font-weight: 700;
+  color: #2b3a8c;
+}
+
+.berita-isi-prose .berita-isi-h3 {
+  margin: 1.35rem 0 0.65rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #1f4f85;
+  text-align: left;
+}
+
+.berita-isi-prose .berita-isi-h3:first-child {
+  margin-top: 0;
+}
+
+.berita-isi-prose .berita-isi-h2 {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #2b3a8c;
+  text-align: left;
+}
+
+.berita-isi-prose .berita-isi-strong {
+  font-weight: 700;
+  color: rgb(15 23 42);
+}
+
+.berita-isi-prose em {
+  font-style: italic;
+}
+
+.berita-isi-prose .berita-isi-underline {
+  text-decoration: underline;
+  text-decoration-color: #2663a3;
+  text-underline-offset: 0.18em;
+}
+
+.berita-isi-prose .berita-isi-mark {
+  background: linear-gradient(180deg, transparent 36%, #fef08a 36%, #fde047 90%, transparent 90%);
+  padding: 0 0.12em;
+  border-radius: 0.1em;
+  font-weight: 600;
+  color: rgb(30 41 59);
+}

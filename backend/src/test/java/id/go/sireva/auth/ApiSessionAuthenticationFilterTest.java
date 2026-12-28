@@ -90,6 +90,18 @@ class ApiSessionAuthenticationFilterTest {
     }
 
     @Test
+    void publicBeritaDetailByIdWithoutSession() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/berita/42");
+        assertTrue(ApiSessionAuthenticationFilter.isPublicRequest(request));
+    }
+
+    @Test
+    void beritaUploadPathIsNotPublic() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/berita/gambar/upload");
+        assertFalse(ApiSessionAuthenticationFilter.isPublicRequest(request));
+    }
+
+    @Test
     void protectedApiWithSessionContinuesChain() throws Exception {
         when(sessions.requireUserId(any())).thenReturn(1L);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/users");

@@ -92,11 +92,26 @@ public class ApiSessionAuthenticationFilter extends OncePerRequestFilter {
         if ("GET".equals(method) && "/api/dokumen".equals(path)) {
             return true;
         }
-        // Berita (beranda + halaman daftar/detail) tampil publik; hanya baca.
-        if ("GET".equals(method) && ("/api/berita".equals(path) || path.startsWith("/api/berita/"))) {
+        // Berita (beranda + halaman daftar/detail) tampil publik; hanya path baca yang eksplisit.
+        if ("GET".equals(method) && isPublicBeritaReadPath(path)) {
             return true;
         }
         return false;
+    }
+
+    /** Hanya daftar berita, detail by id numerik, atau file gambar yang sudah disimpan. */
+    static boolean isPublicBeritaReadPath(String path) {
+        if (path == null || path.isBlank()) {
+            return false;
+        }
+        if ("/api/berita".equals(path)) {
+            return true;
+        }
+        if (path.matches("/api/berita/\\d+")) {
+            return true;
+        }
+        return path.startsWith("/api/berita/gambar/files/")
+                && !path.substring("/api/berita/gambar/files/".length()).isBlank();
     }
 
     static boolean matchesPublicCascadingGetPrefix(String path) {

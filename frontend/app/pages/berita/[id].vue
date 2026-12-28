@@ -15,7 +15,7 @@
       <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
         <span class="inline-flex items-center gap-1.5">
           <IconCalendar :size="16" />
-          {{ formatTanggalLengkap(berita.tanggalTerbit, locale) }}
+          {{ formatTanggalWaktuBerita(berita.tanggalTerbit, berita.waktuTerbit, locale) }}
         </span>
         <span v-for="tag in tags" :key="tag" class="rounded-full bg-blue-50 px-3 py-0.5 text-xs font-semibold text-[#2B3A8C]">{{ tag }}</span>
       </div>
@@ -24,17 +24,22 @@
 
       <img
         v-if="berita.gambarUrl && !imageFailed"
-        :src="berita.gambarUrl"
+        :src="beritaGambarSrc(berita.gambarUrl)"
         :alt="berita.judul"
         referrerpolicy="no-referrer"
         class="mt-6 w-full rounded-2xl object-cover"
         @error="imageFailed = true"
       />
 
-      <p v-if="berita.ringkasan" class="mt-6 text-lg font-medium leading-8 text-slate-600">{{ berita.ringkasan }}</p>
+      <div v-if="berita.ringkasan" class="berita-ringkasan mt-6" role="doc-abstract">
+        <p class="berita-ringkasan__label">{{ t('newsSummaryLabel') }}</p>
+        <p class="berita-ringkasan__text">{{ berita.ringkasan }}</p>
+      </div>
 
-      <!-- Teks biasa (bukan HTML): baris baru dipertahankan, tidak ada risiko script dari isi berita -->
-      <div class="mt-6 whitespace-pre-line text-base leading-8 text-slate-800">{{ berita.isi }}</div>
+      <div
+        class="berita-isi-prose text-justify mt-8 w-full border-t border-slate-200/80 pt-8 text-base font-normal text-slate-700 sm:text-[1.03rem]"
+        v-html="isiHtml"
+      />
 
       <a
         v-if="berita.linkEksternal"
@@ -54,7 +59,8 @@
 import { computed, ref } from 'vue'
 import { IconArrowLeft, IconCalendar, IconExternalLink } from '@tabler/icons-vue'
 import { useI18n } from '@/composables/useI18n'
-import { formatTanggalLengkap, splitTags, type BeritaItem } from '@/utils/berita'
+import { beritaGambarSrc, formatTanggalWaktuBerita, splitTags, type BeritaItem } from '@/utils/berita'
+import { renderBeritaIsiToHtml } from '@/utils/beritaIsiFormat'
 
 const route = useRoute()
 const { t, locale } = useI18n()
@@ -66,6 +72,8 @@ const { data, pending, error } = useFetch<BeritaItem>(() => `/api/berita/${route
 })
 const berita = computed(() => (data.value && (data.value as BeritaItem).id ? (data.value as BeritaItem) : null))
 const tags = computed(() => splitTags(berita.value?.tag))
+const isiHtml = computed(() => renderBeritaIsiToHtml(berita.value?.isi))
 
 useHead(() => ({ title: berita.value ? `${berita.value.judul} - SIREVA` : 'Berita - SIREVA' }))
 </script>
+

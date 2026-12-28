@@ -1,0 +1,34 @@
+/* Tabel manajemen konten (berita, dokumen) — header biru, scroll */
+.manage-table-scroll {
+  max-height: min(70vh, 42rem);
+}
+
+.manage-table-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.manage-th {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: linear-gradient(135deg, #2b3a8c 0%, #2663a3 55%, #1f4f85 100%);
+  border-bottom: 2px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 2px 8px rgba(43, 58, 140, 0.25);
+}
+
+.manage-table-head tr th:first-child {
+  padding-left: 0.75rem;
+}
+
+.manage-table-head tr th:last-child {
+  padding-right: 1rem;
+}
+
+.manage-th--center {
+  text-align: center;
+}

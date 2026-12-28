@@ -20,6 +20,7 @@
 		"apexcharts": "^5.10.6",
 		"html2canvas": "^1.4.1",
 		"html2pdf.js": "^0.14.0",
+		"isomorphic-dompurify": "^3.19.0",
 		"nuxt": "^4.4.2",
 		"nuxt-nodemailer": "1.1.4",
 		"nuxt-notify": "1.1.4",

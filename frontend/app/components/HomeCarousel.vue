@@ -1,5 +1,5 @@
 <template>
-  <section class="relative overflow-hidden rounded-4xl border border-slate-200 bg-slate-950 shadow-xl">
+  <section class="relative overflow-hidden rounded-4xl bg-slate-950 shadow-xl ring-1 ring-slate-200/90">
     <div class="relative h-80 sm:h-105 lg:h-130">
       <div
         v-for="(slide, index) in slides"

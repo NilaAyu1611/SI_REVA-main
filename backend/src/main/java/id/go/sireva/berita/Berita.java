@@ -8,5 +8,6 @@ public record Berita(
         String gambarUrl,
         String tag,
         String tanggalTerbit,
+        String waktuTerbit,
         String linkEksternal,
         String updatedAt) {}

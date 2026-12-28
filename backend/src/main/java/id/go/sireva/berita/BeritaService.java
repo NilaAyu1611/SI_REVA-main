@@ -3,7 +3,10 @@ package id.go.sireva.berita;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.regex.Pattern;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class BeritaService {
     private static final int MAX_LIST = 200;
+    private static final Pattern UPLOADED_GAMBAR_URL = Pattern.compile(
+            "^/api/berita/gambar/files/[a-f0-9-]+\\.(png|jpe?g|webp|gif)$");
 
     private final BeritaRepository repository;
 
@@ -37,12 +42,12 @@ public class BeritaService {
 
     public Berita create(BeritaRequest request, Long actorId) {
         BeritaRequest clean = normalize(request);
-        return repository.insert(clean, parseTanggal(clean.tanggalTerbit()), actorId);
+        return repository.insert(clean, parseTanggal(clean.tanggalTerbit()), parseWaktu(clean.waktuTerbit()), actorId);
     }
 
     public Berita update(long id, BeritaRequest request) {
         BeritaRequest clean = normalize(request);
-        return repository.update(id, clean, parseTanggal(clean.tanggalTerbit()))
+        return repository.update(id, clean, parseTanggal(clean.tanggalTerbit()), parseWaktu(clean.waktuTerbit()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Berita tidak ditemukan."));
     }
 
@@ -77,9 +82,10 @@ public class BeritaService {
                 judul,
                 ringkasan,
                 isi,
-                validateOptionalLink(r.gambarUrl(), "Link gambar"),
+                validateOptionalGambarUrl(r.gambarUrl()),
                 normalizeTag(r.tag()),
                 trimToNull(r.tanggalTerbit()),
+                trimToNull(r.waktuTerbit()),
                 validateOptionalLink(r.linkEksternal(), "Link berita eksternal"));
     }
 
@@ -102,6 +108,21 @@ public class BeritaService {
             throw bad("Tag terlalu panjang (maksimal 255 karakter).");
         }
         return joined;
+    }
+
+    /** Cover: unggah internal (/api/berita/gambar/...) atau link http/https eksternal. */
+    static String validateOptionalGambarUrl(String raw) {
+        String link = trimToNull(raw);
+        if (link == null) {
+            return null;
+        }
+        if (link.length() > 2048) {
+            throw bad("Link gambar terlalu panjang (maksimal 2048 karakter).");
+        }
+        if (UPLOADED_GAMBAR_URL.matcher(link).matches()) {
+            return link;
+        }
+        return validateOptionalLink(link, "Link gambar");
     }
 
     /** Opsional; jika diisi hanya http/https (mencegah javascript: dan skema lain). */
@@ -133,6 +154,25 @@ public class BeritaService {
             return LocalDate.parse(value);
         } catch (DateTimeParseException ex) {
             throw bad("Format tanggal tayang tidak valid (gunakan yyyy-MM-dd).");
+        }
+    }
+
+    /** Jam tayang (WIB); kosong = jam saat simpan. */
+    private static LocalTime parseWaktu(String value) {
+        if (value == null) {
+            return LocalTime.now();
+        }
+        String t = value.trim();
+        if (t.isEmpty()) {
+            return LocalTime.now();
+        }
+        try {
+            if (t.length() <= 5) {
+                return LocalTime.parse(t, DateTimeFormatter.ofPattern("H:mm"));
+            }
+            return LocalTime.parse(t);
+        } catch (DateTimeParseException ex) {
+            throw bad("Format jam tayang tidak valid (gunakan HH:mm).");
         }
     }
 

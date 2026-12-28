@@ -1,0 +1,363 @@
+/* Layout berita beranda (percobaan) — kartu tetap jelas, mirip mockup editorial */
+
+.home-berita-preview__head {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .home-berita-preview__head {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+}
+
+.home-berita-preview__lead {
+  margin: 0.35rem 0 0;
+  max-width: 36rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: #64748b;
+}
+
+.home-berita-preview__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1e3a5f;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.2s ease;
+}
+
+.home-berita-preview__all:hover {
+  color: #1d4ed8;
+}
+
+.home-berita-preview__rule {
+  margin: 0 0 1.5rem;
+  border: 0;
+  border-top: 1px solid #cbd5e1;
+}
+
+.home-berita-preview__layout {
+  display: grid;
+  gap: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+  .home-berita-preview__layout {
+    grid-template-columns: minmax(0, 1.05fr) minmax(260px, 0.95fr);
+    align-items: stretch;
+    gap: 1rem;
+  }
+
+  .home-berita-preview__layout > .hb-card--featured {
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.home-berita-preview__side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+@media (min-width: 1024px) {
+  .home-berita-preview__side {
+    height: 100%;
+    gap: 0.65rem;
+  }
+
+  .home-berita-preview__side > .hb-card--side {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}
+
+.home-berita-preview__fallback {
+  display: grid;
+  gap: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .home-berita-preview__fallback {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.hb-card {
+  background: #fff;
+  border-radius: 0.75rem;
+  border: 1px solid rgb(226 232 240 / 0.9);
+  box-shadow: 0 4px 18px rgb(30 58 95 / 0.07);
+  overflow: hidden;
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.hb-card:hover {
+  box-shadow: 0 8px 28px rgb(30 58 95 / 0.1);
+}
+
+.hb-card--featured {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.hb-card--side {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0.75rem;
+  min-height: 0;
+  height: auto;
+  padding: 0.55rem 0.8rem 0.55rem 0.55rem;
+  overflow: hidden;
+}
+
+.hb-card__media {
+  display: block;
+  overflow: hidden;
+  background: #e8eef6;
+}
+
+.hb-card__media--featured {
+  flex-shrink: 0;
+  aspect-ratio: 2 / 1;
+  max-height: 11.25rem;
+}
+
+@media (min-width: 640px) {
+  .hb-card__media--featured {
+    max-height: 12.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hb-card__media--featured {
+    max-height: 13.25rem;
+  }
+}
+
+.hb-card__media--side {
+  width: 7.75rem;
+  flex-shrink: 0;
+  align-self: stretch;
+  aspect-ratio: unset;
+  min-height: 6.25rem;
+  height: auto;
+  border-radius: 0.5rem;
+  box-shadow: inset 0 0 0 1px rgb(226 232 240 / 0.85);
+}
+
+@media (min-width: 400px) {
+  .hb-card__media--side {
+    width: 8.5rem;
+    min-height: 6.75rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hb-card__media--side {
+    width: clamp(8.75rem, 38%, 10.5rem);
+    min-height: 7rem;
+  }
+}
+
+.hb-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s ease;
+}
+
+.hb-card:hover .hb-card__img {
+  transform: scale(1.03);
+}
+
+.hb-card__media-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 7rem;
+  color: rgb(71 85 105 / 0.35);
+  background: linear-gradient(145deg, #e8eef6 0%, #dce6f2 100%);
+}
+
+.hb-card--side .hb-card__media-placeholder {
+  min-height: 0;
+}
+
+.hb-card__body {
+  padding: 0.9rem 1.1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.hb-card--featured .hb-card__body {
+  flex: 1;
+}
+
+.hb-card__body--side {
+  padding: 0;
+}
+
+.hb-card--side .hb-card__body {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  padding: 0.15rem 0 0.3rem;
+}
+
+.hb-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.hb-card__tags-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  color: #2b3a8c;
+  font-weight: 600;
+}
+
+.hb-card__tag-icon {
+  flex-shrink: 0;
+  color: #2b3a8c;
+}
+
+.hb-card__tags-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hb-card--side .hb-card__tags-text {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.hb-card__meta-dot {
+  color: #94a3b8;
+}
+
+.hb-card__title {
+  margin: 0.45rem 0 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #0f172a;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.hb-card__title--side {
+  font-size: 0.9rem;
+  margin-top: 0.3rem;
+  -webkit-line-clamp: 2;
+}
+
+.hb-card__title a {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.hb-card:hover .hb-card__title a {
+  color: #1d4ed8;
+}
+
+.hb-card__excerpt {
+  margin: 0.6rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  color: #475569;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.hb-card__excerpt--featured {
+  -webkit-line-clamp: 2;
+  min-height: calc(0.8125rem * 1.65 * 2);
+  margin-top: 0.45rem;
+}
+
+.hb-card__excerpt-block--side {
+  margin-top: 0.35rem;
+  min-height: calc(0.8125rem * 1.65 * 2);
+  flex-shrink: 0;
+}
+
+.hb-card__excerpt--side {
+  -webkit-line-clamp: 2;
+  margin: 0;
+}
+
+.hb-card__excerpt-slot--featured {
+  min-height: calc(0.8125rem * 1.65 * 2);
+  margin-top: 0.45rem;
+}
+
+.hb-card__side-push {
+  flex: 1 1 0;
+  min-height: 0.35rem;
+}
+
+.hb-card--side .hb-card__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.hb-card__read {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+  padding-top: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #1e40af;
+  text-decoration: none;
+}
+
+.hb-card__read:hover {
+  color: #1e3a8a;
+}
+
+.hb-card--featured .hb-card__read {
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.hb-card--side .hb-card__read {
+  margin-top: 0;
+  flex-shrink: 0;
+  padding-top: 0.35rem;
+}
