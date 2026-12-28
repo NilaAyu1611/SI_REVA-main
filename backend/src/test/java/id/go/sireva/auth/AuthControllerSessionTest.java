@@ -41,7 +41,8 @@ class AuthControllerSessionTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, new AuthSessionService(users, passwords)))
+        mvc = MockMvcBuilders.standaloneSetup(
+                        new AuthController(auth, new AuthSessionService(users, passwords), new LoginAttemptLimiter()))
                 .build();
     }
 

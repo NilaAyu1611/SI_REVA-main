@@ -20,10 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
     private final AuthService authService;
     private final AuthSessionService sessions;
+    private final LoginAttemptLimiter loginAttempts;
 
-    public AuthController(AuthService authService, AuthSessionService sessions) {
+    public AuthController(AuthService authService, AuthSessionService sessions, LoginAttemptLimiter loginAttempts) {
         this.authService = authService;
         this.sessions = sessions;
+        this.loginAttempts = loginAttempts;
     }
 
     @PostMapping("/login")
@@ -31,8 +33,14 @@ public class AuthController {
             HttpServletRequest servletRequest,
             @RequestHeader(value = "X-Requested-With", required = false) String requestedWith) {
         sessions.requireBrowserRequest(requestedWith);
+        loginAttempts.beforeLoginAttempt(servletRequest);
         LoginResponse response = authService.login(request);
-        if (response.success()) sessions.start(servletRequest, response.user().id(), request.password());
+        if (response.success()) {
+            loginAttempts.onLoginSuccess(servletRequest);
+            sessions.start(servletRequest, response.user().id(), request.password());
+        } else {
+            loginAttempts.onLoginFailure(servletRequest);
+        }
         return ResponseEntity.ok(response);
     }
 
