@@ -5,20 +5,18 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class DokumenService {
-    static final Set<String> KATEGORI = Set.of("Perpres", "Permen PANRB", "Pedoman", "Lainnya");
-
     private final DokumenRepository repository;
+    private final DokumenKategoriService kategoriService;
 
-    public DokumenService(DokumenRepository repository) {
+    public DokumenService(DokumenRepository repository, DokumenKategoriService kategoriService) {
         this.repository = repository;
+        this.kategoriService = kategoriService;
     }
 
     public List<Dokumen> findAll() {
@@ -53,9 +51,10 @@ public class DokumenService {
             throw bad("Judul maksimal 255 karakter.");
         }
         String kategori = trimToNull(r.kategori());
-        if (kategori == null || !KATEGORI.contains(kategori)) {
-            throw bad("Kategori tidak valid.");
+        if (kategori == null) {
+            throw bad("Kategori wajib dipilih.");
         }
+        kategoriService.requireActiveKategoriNama(kategori);
         String nomor = trimToNull(r.nomor());
         if (nomor != null && nomor.length() > 120) {
             throw bad("Nomor dokumen maksimal 120 karakter.");

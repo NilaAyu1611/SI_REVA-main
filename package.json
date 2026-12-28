@@ -12,6 +12,7 @@
     "backend": "powershell -NoProfile -ExecutionPolicy Bypass -File backend/run-local.ps1",
     "backend:run": "npm run backend:build && npm run backend",
     "db:generate": "npm --prefix database run generate",
-    "db:migrate": "npm --prefix database run migrate"
+    "db:migrate": "npm --prefix database run migrate",
+    "db:apply-dokumen-kategori": "node database/apply-dokumen-kategori.mjs"
   }
 }

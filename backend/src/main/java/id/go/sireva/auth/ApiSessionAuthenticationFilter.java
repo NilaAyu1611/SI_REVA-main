@@ -92,6 +92,9 @@ public class ApiSessionAuthenticationFilter extends OncePerRequestFilter {
         if ("GET".equals(method) && "/api/dokumen".equals(path)) {
             return true;
         }
+        if ("GET".equals(method) && "/api/dokumen/kategori".equals(path)) {
+            return true;
+        }
         // Berita (beranda + halaman daftar/detail) tampil publik; hanya path baca yang eksplisit.
         if ("GET".equals(method) && isPublicBeritaReadPath(path)) {
             return true;

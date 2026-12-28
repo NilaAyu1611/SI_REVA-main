@@ -33,8 +33,16 @@ public class DokumenRepository {
     }
 
     public List<Dokumen> findAll() {
-        return jdbc.query("SELECT " + COLUMNS
-                + " FROM sireva.dokumen ORDER BY tanggal_terbit DESC NULLS LAST, id DESC", ROW_MAPPER);
+        return jdbc.query("""
+                SELECT %s
+                FROM sireva.dokumen
+                ORDER BY
+                  COALESCE(
+                    tanggal_terbit,
+                    CASE WHEN tahun IS NOT NULL THEN make_date(tahun::integer, 12, 31) END
+                  ) DESC NULLS LAST,
+                  id DESC
+                """.formatted(COLUMNS), ROW_MAPPER);
     }
 
     public Optional<Dokumen> findById(long id) {

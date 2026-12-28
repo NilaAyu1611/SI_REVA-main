@@ -42,14 +42,12 @@ const superAdminMenuItems: SidebarMenuItem[] = [
     icon: 'IconSitemap',
   },
   {
-    label: 'Manajemen Dokumen',
-    href: SIDEBAR_MENU_ROUTES.manajemenDokumen,
+    label: 'Manajemen Konten',
     icon: 'IconFileText',
-  },
-  {
-    label: 'Manajemen Berita',
-    href: SIDEBAR_MENU_ROUTES.manajemenBerita,
-    icon: 'IconNews',
+    children: [
+      { label: 'Dokumen', href: SIDEBAR_MENU_ROUTES.manajemenDokumen, icon: 'IconFileText' },
+      { label: 'Berita', href: SIDEBAR_MENU_ROUTES.manajemenBerita, icon: 'IconNews' },
+    ],
   },
   {
     label: 'Master Data',

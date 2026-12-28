@@ -39,7 +39,7 @@
                 : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300 hover:bg-blue-50'
             ]"
           >
-            {{ t(cat.label) }}
+            {{ cat.key === 'Semua' ? t(cat.label) : cat.label }}
           </button>
         </div>
         <div class="text-gray-500 font-medium bg-white px-4 py-2 rounded-xl shadow-sm border border-gray-100">
@@ -67,8 +67,8 @@
             <div :class="['px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider', badgeClass(doc.kategori)]">
               {{ categoryLabel(doc.kategori) }}
             </div>
-            <div v-if="doc.tanggalTerbit || doc.tahun" class="text-gray-400 text-sm font-medium text-right">
-              {{ doc.tanggalTerbit ? formatDate(doc.tanggalTerbit) : doc.tahun }}
+            <div v-if="displayYear(doc)" class="text-gray-400 text-sm font-medium tabular-nums">
+              {{ displayYear(doc) }}
             </div>
           </div>
 
@@ -81,22 +81,33 @@
             {{ doc.nomor }}
           </div>
 
-          <p class="text-gray-600 text-sm mb-6 flex-grow leading-relaxed">
+          <p class="text-gray-600 text-sm mb-6 flex-grow leading-relaxed line-clamp-4">
             {{ doc.deskripsi }}
           </p>
 
-          <a
-            v-if="doc.linkUrl"
-            :href="doc.linkUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="py-3 px-4 bg-[#2B6CB0] hover:bg-[#1A365D] text-white rounded-xl font-bold text-sm shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <IconExternalLink class="w-4 h-4" /> {{ t('openDocument') }}
-          </a>
+          <div v-if="doc.linkUrl" class="mt-auto flex gap-2.5">
+            <button
+              type="button"
+              class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-100"
+              :aria-label="t('documentsPreviewAria')"
+              @click="openPreview(doc)"
+            >
+              <IconEye class="h-4 w-4 shrink-0" />
+              {{ t('documentsPreview') }}
+            </button>
+            <a
+              :href="downloadHref(doc.linkUrl)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#2B6CB0] px-3 py-3 text-sm font-bold text-white shadow-md shadow-blue-500/20 transition-colors hover:bg-[#1A365D]"
+            >
+              <IconDownload class="h-4 w-4 shrink-0" />
+              {{ t('documentsDownload') }}
+            </a>
+          </div>
           <span
             v-else
-            class="py-3 px-4 bg-gray-100 text-gray-400 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed"
+            class="mt-auto py-3 px-4 bg-gray-100 text-gray-400 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed"
           >
             {{ t('linkUnavailable') }}
           </span>
@@ -113,6 +124,19 @@
         <button @click="resetFilters" class="mt-6 text-blue-600 font-bold hover:underline cursor-pointer">{{ t('resetFilter') }}</button>
       </div>
     </main>
+
+    <DokumenPreviewModal
+      :open="previewOpen"
+      :title="previewDoc?.judul ?? ''"
+      :preview-src="previewSrc"
+      :open-url="previewOpenUrl"
+      :download-url="previewDownloadUrl"
+      :preview-label="t('documentsPreview')"
+      :close-label="t('documentsClosePreview')"
+      :open-in-new-tab-label="t('documentsOpenNewTab')"
+      :download-label="t('documentsDownload')"
+      @close="closePreview"
+    />
   </div>
 </template>
 
@@ -122,10 +146,18 @@ import {
   IconSearch,
   IconSearchOff,
   IconFileDescription,
-  IconExternalLink
+  IconEye,
+  IconDownload
 } from '@tabler/icons-vue';
 import { ref, computed } from 'vue';
 import { useI18n } from '@/composables/useI18n';
+import {
+  dokumenDisplayYear,
+  dokumenPreviewUrl,
+  dokumenDownloadUrl,
+  sortDokumenNewestFirst,
+} from '@/utils/dokumenLinks';
+import { dokumenKategoriBadgeClass } from '@/utils/dokumenKategoriStyle';
 
 interface DokumenItem {
   id: number;
@@ -138,10 +170,34 @@ interface DokumenItem {
   linkUrl: string | null;
 }
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 const searchQuery = ref('');
 const activeCategory = ref('Semua');
+const previewOpen = ref(false);
+const previewDoc = ref<DokumenItem | null>(null);
+
+const previewSrc = computed(() =>
+  previewDoc.value?.linkUrl ? dokumenPreviewUrl(previewDoc.value.linkUrl) : null
+);
+const previewOpenUrl = computed(() => previewDoc.value?.linkUrl?.trim() || null);
+const previewDownloadUrl = computed(() =>
+  previewDoc.value?.linkUrl ? dokumenDownloadUrl(previewDoc.value.linkUrl) : null
+);
+
+const displayYear = (doc: DokumenItem) => dokumenDisplayYear(doc);
+const downloadHref = (linkUrl: string | null) => dokumenDownloadUrl(linkUrl) || '#';
+
+function openPreview(doc: DokumenItem) {
+  if (!doc.linkUrl?.trim()) return;
+  previewDoc.value = doc;
+  previewOpen.value = true;
+}
+
+function closePreview() {
+  previewOpen.value = false;
+  previewDoc.value = null;
+}
 
 const { data, pending, error, refresh } = useFetch<DokumenItem[]>('/api/dokumen', {
   lazy: true,
@@ -150,41 +206,40 @@ const { data, pending, error, refresh } = useFetch<DokumenItem[]>('/api/dokumen'
 
 const documents = computed(() => (Array.isArray(data.value) ? data.value : []));
 
-const categories = [
-  { key: 'Semua', label: 'categoryAll' },
-  { key: 'Perpres', label: 'categoryPerpres' },
-  { key: 'Permen PANRB', label: 'categoryPermenPANRB' },
-  { key: 'Pedoman', label: 'categoryPedoman' },
-  { key: 'Lainnya', label: 'categoryOthers' }
-];
+interface DokumenKategoriPublic {
+  id: number;
+  nama: string;
+  urutan: number;
+  warna: string;
+  aktif: boolean;
+}
 
-const CATEGORY_LABEL_KEY: Record<string, string> = Object.fromEntries(
-  categories.filter(c => c.key !== 'Semua').map(c => [c.key, c.label])
+const { data: kategoriData } = useFetch<DokumenKategoriPublic[]>('/api/dokumen/kategori', {
+  lazy: true,
+  default: () => [],
+});
+
+const kategoriList = computed(() => {
+  const list = Array.isArray(kategoriData.value) ? kategoriData.value : [];
+  return list.slice().sort((a, b) => a.urutan - b.urutan || a.nama.localeCompare(b.nama, 'id'));
+});
+
+const categories = computed(() => [
+  { key: 'Semua', label: 'categoryAll' },
+  ...kategoriList.value.map((k) => ({ key: k.nama, label: k.nama })),
+]);
+
+const kategoriWarnaByNama = computed(() =>
+  Object.fromEntries(kategoriList.value.map((k) => [k.nama, k.warna])),
 );
 
-const BADGE_CLASS: Record<string, string> = {
-  'Perpres': 'bg-indigo-100 text-indigo-700',
-  'Permen PANRB': 'bg-emerald-100 text-emerald-700',
-  'Pedoman': 'bg-amber-100 text-amber-700',
-  'Lainnya': 'bg-rose-100 text-rose-700'
-};
-
-const categoryLabel = (kategori: string) => (CATEGORY_LABEL_KEY[kategori] ? t(CATEGORY_LABEL_KEY[kategori]) : kategori);
-const badgeClass = (kategori: string) => BADGE_CLASS[kategori] || 'bg-blue-100 text-blue-700';
-
-const formatDate = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(locale.value === 'en' ? 'en-GB' : 'id-ID', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric'
-  });
-};
+const categoryLabel = (kategori: string) => kategori;
+const badgeClass = (kategori: string) =>
+  dokumenKategoriBadgeClass(kategoriWarnaByNama.value[kategori]);
 
 const filteredDocuments = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
-  return documents.value.filter(d => {
+  const filtered = documents.value.filter(d => {
     const matchesSearch =
       !q ||
       d.judul.toLowerCase().includes(q) ||
@@ -193,6 +248,7 @@ const filteredDocuments = computed(() => {
     const matchesCat = activeCategory.value === 'Semua' || d.kategori === activeCategory.value;
     return matchesSearch && matchesCat;
   });
+  return sortDokumenNewestFirst(filtered);
 });
 
 const resetFilters = () => {

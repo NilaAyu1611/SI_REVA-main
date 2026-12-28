@@ -4,7 +4,7 @@ import { appSchema } from "./base";
 export const dokumen = appSchema.table("dokumen", {
   id: bigserial("id", { mode: "number" }).primaryKey().notNull(),
   judul: varchar("judul", { length: 255 }).notNull(),
-  kategori: varchar("kategori", { length: 30 }).notNull(),
+  kategori: varchar("kategori", { length: 80 }).notNull(),
   nomor: varchar("nomor", { length: 120 }),
   tanggalTerbit: date("tanggal_terbit"),
   tahun: smallint("tahun"),
