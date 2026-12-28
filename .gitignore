@@ -30,6 +30,26 @@ yarn-error.log*
 .env.*
 !.env.example
 
+# Privat, arsip, dan impor data
+_archive/
+data-migration/
+database/seeds-dev.lokal/
+database/import-indikator-excel/
+cookies.txt
+**/cookies.txt
+*.xlsx
+*.csv
+**/README.md
+**/FINDINGS.md
+database/backfill-*.mjs
+database/check-*.mjs
+database/purge-*.mjs
+database/probe-*.mjs
+database/reconcile-*.mjs
+database/scripts/
+database/apply-*.mjs
+!database/apply-dokumen-kategori.mjs
+
 # Local IDE / agent scratch (jangan masuk repo)
 appDataDir/
 .vscode/
