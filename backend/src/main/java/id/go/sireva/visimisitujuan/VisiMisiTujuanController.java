@@ -20,6 +20,11 @@ public class VisiMisiTujuanController {
         this.service = service;
     }
 
+    @GetMapping("/visi-misi-tujuan/public")
+    public VisiMisiTujuanService.PublicVmtResponse findPublicSnapshot() {
+        return service.findPublicSnapshot();
+    }
+
     @GetMapping("/visi")
     public VisiMisiTujuanService.VisiResponse findVisi(@RequestParam(required = false) Long id) {
         return new VisiMisiTujuanService.VisiResponse(service.findVisi(id));

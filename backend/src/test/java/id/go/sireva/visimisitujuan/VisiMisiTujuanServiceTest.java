@@ -16,6 +16,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import id.go.sireva.periode.Periode;
+import id.go.sireva.periode.PeriodeRepository;
+
 @ExtendWith(MockitoExtension.class)
 class VisiMisiTujuanServiceTest {
     @Mock
@@ -27,11 +30,14 @@ class VisiMisiTujuanServiceTest {
     @Mock
     private TujuanRepository tujuanRepository;
 
+    @Mock
+    private PeriodeRepository periodeRepository;
+
     private VisiMisiTujuanService service;
 
     @BeforeEach
     void setUp() {
-        service = new VisiMisiTujuanService(visiRepository, misiRepository, tujuanRepository);
+        service = new VisiMisiTujuanService(visiRepository, misiRepository, tujuanRepository, periodeRepository);
     }
 
     @Test

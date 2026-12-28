@@ -99,6 +99,10 @@ public class ApiSessionAuthenticationFilter extends OncePerRequestFilter {
         if ("GET".equals(method) && isPublicBeritaReadPath(path)) {
             return true;
         }
+        // Visi/misi/tujuan halaman publik — periode Renstra aktif, hanya baca.
+        if ("GET".equals(method) && "/api/visi-misi-tujuan/public".equals(path)) {
+            return true;
+        }
         return false;
     }
 

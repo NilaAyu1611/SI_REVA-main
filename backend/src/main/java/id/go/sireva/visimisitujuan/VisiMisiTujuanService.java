@@ -1,24 +1,31 @@
 package id.go.sireva.visimisitujuan;
 
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import id.go.sireva.common.RenstraKodeStandar;
+import id.go.sireva.periode.Periode;
+import id.go.sireva.periode.PeriodeRepository;
 
 @Service
 public class VisiMisiTujuanService {
     private final VisiRepository visiRepository;
     private final MisiRepository misiRepository;
     private final TujuanRepository tujuanRepository;
+    private final PeriodeRepository periodeRepository;
 
     public VisiMisiTujuanService(VisiRepository visiRepository, MisiRepository misiRepository,
-            TujuanRepository tujuanRepository) {
+            TujuanRepository tujuanRepository, PeriodeRepository periodeRepository) {
         this.visiRepository = visiRepository;
         this.misiRepository = misiRepository;
         this.tujuanRepository = tujuanRepository;
+        this.periodeRepository = periodeRepository;
     }
 
     public List<Visi> findVisi(Long id) {
@@ -64,6 +71,88 @@ public class VisiMisiTujuanService {
 
     public List<Tujuan> findTujuan(Long id) {
         return tujuanRepository.find(id).stream().map(this::withNormalizedTujuanKode).toList();
+    }
+
+    /** Visi/misi/tujuan untuk halaman publik — periode Renstra operasional (is_active). */
+    public PublicVmtResponse findPublicSnapshot() {
+        List<Periode> periodes = periodeRepository.findAll();
+        long operationalPeriodeId = resolveOperationalPeriodeId(periodes);
+        long legacyPeriodeId = resolveLegacyPeriodeId(periodes);
+
+        List<Visi> visiInScope = findVisi(null).stream()
+                .filter(v -> belongsToOperationalPeriode(v.periodeId(), operationalPeriodeId, legacyPeriodeId))
+                .sorted(Comparator.comparing(Visi::id))
+                .toList();
+
+        Set<Long> visiIds = new HashSet<>();
+        for (Visi v : visiInScope) {
+            if (v.id() != null) {
+                visiIds.add(v.id());
+            }
+        }
+
+        List<Misi> misiInScope = findMisi(null).stream()
+                .filter(m -> m.visiId() != null && visiIds.contains(m.visiId().longValue()))
+                .sorted(Comparator
+                        .comparing((Misi m) -> m.visiId() != null ? m.visiId() : 0)
+                        .thenComparing(Misi::id))
+                .toList();
+
+        Set<Long> misiIds = new HashSet<>();
+        for (Misi m : misiInScope) {
+            if (m.id() != null) {
+                misiIds.add(m.id());
+            }
+        }
+
+        List<Tujuan> tujuanInScope = findTujuan(null).stream()
+                .filter(t -> t.misiId() != null && misiIds.contains(t.misiId().longValue()))
+                .sorted(Comparator.comparing(Tujuan::id))
+                .toList();
+
+        List<String> visiTexts = visiInScope.stream()
+                .map(Visi::visiText)
+                .filter(t -> t != null && !t.isBlank())
+                .map(String::trim)
+                .toList();
+        List<String> misiTexts = misiInScope.stream()
+                .map(Misi::misiText)
+                .filter(t -> t != null && !t.isBlank())
+                .map(String::trim)
+                .toList();
+        List<String> tujuanTexts = tujuanInScope.stream()
+                .map(Tujuan::tujuanText)
+                .filter(t -> t != null && !t.isBlank())
+                .map(String::trim)
+                .toList();
+
+        return new PublicVmtResponse(visiTexts, misiTexts, tujuanTexts);
+    }
+
+    private long resolveOperationalPeriodeId(List<Periode> periodes) {
+        if (periodes == null || periodes.isEmpty()) {
+            return 1L;
+        }
+        return periodes.stream()
+                .filter(p -> Boolean.TRUE.equals(p.isActive()))
+                .max(Comparator.comparing(Periode::id))
+                .map(Periode::id)
+                .orElse(periodes.get(periodes.size() - 1).id());
+    }
+
+    private long resolveLegacyPeriodeId(List<Periode> periodes) {
+        if (periodes == null || periodes.isEmpty()) {
+            return 1L;
+        }
+        return periodes.stream()
+                .min(Comparator.comparing(p -> p.tahunMulai() != null ? p.tahunMulai() : Integer.MAX_VALUE))
+                .map(Periode::id)
+                .orElse(1L);
+    }
+
+    private boolean belongsToOperationalPeriode(Integer rowPeriodeId, long operationalId, long legacyId) {
+        long resolved = rowPeriodeId != null && rowPeriodeId > 0 ? rowPeriodeId.longValue() : legacyId;
+        return resolved == operationalId;
     }
 
     public List<Tujuan> saveTujuan(TujuanRequest request) {
@@ -202,4 +291,6 @@ public class VisiMisiTujuanService {
     }
 
     public record VisiResponse(List<Visi> data) {}
+
+    public record PublicVmtResponse(List<String> visi, List<String> misi, List<String> tujuan) {}
 }

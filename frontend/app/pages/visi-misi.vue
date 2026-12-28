@@ -6,6 +6,17 @@
         <h1 class="text-4xl font-extrabold text-[#2B6CB0] border-b-2 border-[#F7D628] pb-2 inline-block uppercase">
           {{ t('visionMissionTitle') }}
         </h1>
+        <p
+          v-if="vmtError && !vmtPending"
+          class="mt-4 max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900"
+          role="status"
+        >
+          {{
+            locale === 'en'
+              ? 'Could not load vision/mission/goals from master data. Update the backend (API /api/visi-misi-tujuan/public).'
+              : 'Visi, misi, dan tujuan dari master belum bisa dimuat. Pastikan backend sudah diperbarui (API /api/visi-misi-tujuan/public).'
+          }}
+        </p>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
@@ -28,8 +39,17 @@
               <span class="w-2 h-8 bg-[#2B6CB0] mr-3 rounded-full"></span>
               {{ t('vision') }}
             </h2>
-            <p class="text-xl text-gray-700 italic leading-relaxed pl-5 border-l-2 border-gray-200">
-              {{ t('visionText') }}
+            <p
+              v-if="visiDisplay"
+              class="text-xl text-gray-700 italic leading-relaxed pl-5 border-l-2 border-gray-200 whitespace-pre-line"
+            >
+              {{ visiDisplay }}
+            </p>
+            <p v-else-if="!vmtPending" class="text-xl text-gray-500 italic leading-relaxed pl-5 border-l-2 border-gray-200">
+              —
+            </p>
+            <p v-else class="text-xl text-gray-400 italic leading-relaxed pl-5 border-l-2 border-gray-200">
+              {{ locale === 'en' ? 'Loading…' : 'Memuat…' }}
             </p>
           </div>
 
@@ -39,8 +59,8 @@
               <span class="w-2 h-8 bg-[#F6AD55] mr-3 rounded-full"></span>
               {{ t('mission') }}
             </h2>
-            <ol class="space-y-4">
-              <li v-for="(misi, index) in daftarMisi" :key="index" class="flex items-start group">
+            <ol v-if="daftarMisi.length" class="space-y-4">
+              <li v-for="(misi, index) in daftarMisi" :key="`misi-${index}-${misi.slice(0, 24)}`" class="flex items-start group">
                 <span class="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-full bg-blue-50 text-[#2B6CB0] font-bold mr-4 group-hover:bg-[#2B6CB0] group-hover:text-white transition-colors duration-200">
                   {{ index + 1 }}
                 </span>
@@ -49,6 +69,8 @@
                 </p>
               </li>
             </ol>
+            <p v-else-if="!vmtPending" class="text-gray-500 pl-5">—</p>
+            <p v-else class="text-gray-400 pl-5">{{ locale === 'en' ? 'Loading…' : 'Memuat…' }}</p>
           </div>
 
           <!-- Tujuan -->
@@ -57,8 +79,8 @@
               <span class="w-2 h-8 bg-[#2B6CB0] mr-3 rounded-full"></span>
               {{ t('goal') }}
             </h2>
-            <ol class="space-y-4">
-              <li v-for="(tujuan, index) in daftarTujuan" :key="index" class="flex items-start group">
+            <ol v-if="daftarTujuan.length" class="space-y-4">
+              <li v-for="(tujuan, index) in daftarTujuan" :key="`tujuan-${index}-${tujuan.slice(0, 24)}`" class="flex items-start group">
                 <span class="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-full bg-orange-50 text-[#F6AD55] font-bold mr-4 group-hover:bg-[#F6AD55] group-hover:text-white transition-colors duration-200">
                   {{ index + 1 }}
                 </span>
@@ -67,6 +89,8 @@
                 </p>
               </li>
             </ol>
+            <p v-else-if="!vmtPending" class="text-gray-500 pl-5">—</p>
+            <p v-else class="text-gray-400 pl-5">{{ locale === 'en' ? 'Loading…' : 'Memuat…' }}</p>
           </div>
         </div>
       </div>
@@ -77,21 +101,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from '@/composables/useI18n'
+import { usePublicVisiMisiTujuan } from '@/composables/usePublicVisiMisiTujuan'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { pending: vmtPending, error: vmtError, visiLines, misiLines, tujuanLines } =
+  usePublicVisiMisiTujuan()
 
-const daftarMisi = computed(() => [
-  t('misi1'),
-  t('misi2'),
-  t('misi3'),
-  t('misi4'),
-  t('misi5')
-])
+const visiDisplay = computed(() => visiLines.value.join('\n\n'))
 
-const daftarTujuan = computed(() => [
-  t('tujuan1'),
-  t('tujuan2')
-])
+const daftarMisi = computed(() => misiLines.value)
+
+const daftarTujuan = computed(() => tujuanLines.value)
 
 useHead({
   title: 'Visi, Misi dan Tujuan - SIREVA',

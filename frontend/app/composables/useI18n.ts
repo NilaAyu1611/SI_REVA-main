@@ -84,14 +84,6 @@ export const useI18n = () => {
       vision: 'VISI',
       mission: 'MISI',
       goal: 'TUJUAN',
-      visionText: '"Terwujudnya Kebijakan dan Kapasitas Aparatur Sipil Negara yang Berkualitas dalam rangka mewujudkan Bersama Indonesia Maju Menuju Indonesia Emas 2045"',
-      misi1: 'Mendorong terwujudnya kebijakan yang berkualitas di instansi pemerintah',
-      misi2: 'Melaksanakan transformasi pembelajaran ASN secara terintegrasi',
-      misi3: 'Menyelenggarakan pengembangan kapasitas dan pembelajaran ASN secara kolaboratif',
-      misi4: 'Menyelenggarakan mutu tata kelola pengembangan kapasitas dan pembelajaran ASN',
-      misi5: 'Melaksanakan tata kelola organisasi yang berkualitas dan berorientasi pada pengguna layanan',
-      tujuan1: 'Mewujudkan kebijakan publik dan kapasitas ASN yang berkualitas',
-      tujuan2: 'Mewujudkan tata kelola organisasi yang berkualitas dan berorientasi pada pengguna layanan',
 
       // Dokumen Page
       documentsTitle: 'Dokumen',
@@ -203,14 +195,6 @@ export const useI18n = () => {
       vision: 'VISION',
       mission: 'MISSION',
       goal: 'GOALS',
-      visionText: '"The realization of Quality Civil Service Policies and Capacity in order to jointly realize a Progressive Indonesia towards Golden Indonesia 2045"',
-      misi1: 'Promote the realization of quality policies in government agencies',
-      misi2: 'Implement integrated civil service learning transformation',
-      misi3: 'Organize collaborative civil service capacity development and learning',
-      misi4: 'Organize quality governance of capacity development and civil service learning',
-      misi5: 'Implement quality organization governance oriented to service users',
-      tujuan1: 'Realize quality public policy and civil service capacity',
-      tujuan2: 'Realize quality organization governance oriented to service users',
 
       // Dokumen Page
       documentsTitle: 'Documents',
