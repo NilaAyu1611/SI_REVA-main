@@ -43,15 +43,13 @@
             </p>
             <p v-else class="cascade-modal__ra-hint">
               <template v-if="context?.level === 'strategis'">
-                Tingkat LAN: hanya rencana aksi pada indikator strategis (bukan turunan SP/SK). Indikator tanpa
-                usulan target disembunyikan. Pengampu = unit pelaksana aktivitas.
+                Menampilkan rencana aksi indikator strategis LAN yang sudah memiliki usulan target. Pengampu: unit pelaksana aktivitas.
               </template>
               <template v-else-if="context?.level === 'program'">
-                Hanya rencana aksi pada indikator program (IKP) sasaran ini — bukan campuran sasaran program lain atau
-                turunan kegiatan.
+                Menampilkan rencana aksi Indikator Kinerja Program (IKP) pada sasaran program ini.
               </template>
               <template v-else>
-                Rencana aksi pada lingkup sasaran kegiatan yang diklik. Kolom sasaran &amp; pengampu mengikuti data masing-masing baris.
+                Menampilkan rencana aksi pada sasaran kegiatan yang dipilih.
               </template>
             </p>
             <div v-if="raRows.length" class="cascade-modal__table-wrap">
@@ -94,8 +92,7 @@
               Belum ada rencana aksi / pemantauan untuk sasaran ini.
             </p>
             <p v-else class="cascade-modal__ra-hint">
-              Angka target = PK disetujui tahun ini; realisasi = capaian numerik pemantauan per TW (selaras
-              workbench unit); persentase dihitung dari kedua angka tersebut (bukan teks narasi aktivitas).
+              Target berdasarkan Perjanjian Kinerja tahun berjalan yang telah disetujui. Persentase capaian dihitung dari realisasi triwulanan terhadap target.
             </p>
             <div v-if="capaianRows.length" class="cascade-modal__table-wrap">
               <table class="cascade-modal__table cascade-modal__table--ra cascade-modal__table--capaian">

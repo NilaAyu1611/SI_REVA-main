@@ -46,7 +46,7 @@
               type="button"
               class="cascade-public-btn cascade-public-btn--export"
               :disabled="exportLoading || printLoading"
-              title="Filter satu satker = 1 PNG tajam. Semua satker = beberapa PNG per sasaran strategis."
+              title="Unduh satu PNG sesuai filter satker &amp; tahun aktif"
               @click="exportTreePng"
             >
               <IconPhoto :size="16" />
@@ -1318,8 +1318,8 @@ const unitFilterOptions = computed(() => {
 
 /** Unit efektif untuk pohon: default unit login; kosong = tampilkan semua. */
 const effectiveUnitFilter = computed(() => {
-  if (isPublicMode.value) return "";
   const manual = filterUnit.value.trim();
+  if (isPublicMode.value) return manual;
   if (manual) return manual;
   if (showAllUnitsCascading.value) return "";
   if (defaultUnitFilterApplied.value) return "";
@@ -1650,18 +1650,20 @@ async function exportTreePng() {
   treeFittedHeightPx.value = null;
   try {
     await nextTick();
-    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     const tree = getTreeEl();
+    const viewport = getTreeViewportEl();
+    if (tree) {
+      tree.style.zoom = "1";
+      tree.style.transform = "none";
+    }
+    if (viewport) {
+      viewport.scrollLeft = 0;
+      viewport.scrollTop = 0;
+    }
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    await new Promise<void>((r) => setTimeout(r, 80));
     if (tree?.querySelector(".ss-level")) {
-      const mode = await captureCascadeTreePngSmart(tree, {
-        fileName,
-        splitWideTree: !filterUnit.value,
-      });
-      if (mode === "multi") {
-        console.info(
-          "[cascading] Export semua satker: beberapa file PNG per sasaran strategis (lebih jelas).",
-        );
-      }
+      await captureCascadeTreePngSmart(tree, { fileName });
     } else {
       await exportCascadingPng(buildFilteredTreeHtml(), String(selectedYear.value), fileName);
     }
