@@ -22,7 +22,6 @@
 		"html2pdf.js": "^0.14.0",
 		"isomorphic-dompurify": "^3.19.0",
 		"nuxt": "^4.4.2",
-		"nuxt-nodemailer": "1.1.4",
 		"nuxt-notify": "1.1.4",
 		"nuxt-ollama": "1.2.20",
 		"nuxt-swiper": "^2.0.2",
