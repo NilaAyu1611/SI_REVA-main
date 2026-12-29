@@ -1483,7 +1483,10 @@ watch(
     const tahun = Number(y);
     if (!Number.isFinite(tahun)) return;
     void (async () => {
-      await hydrateStrategisPkFromApi({ tahun });
+      // PK usulan hanya untuk sesi login; halaman publik pakai data cascading GET yang sudah terbuka.
+      if (!isPublicMode.value) {
+        await hydrateStrategisPkFromApi({ tahun });
+      }
       for (const level of ["strategis", "program", "kegiatan"] as const) {
         await hydrateLevelLaporanFromServer({ tahun, level }, { force: false });
       }
